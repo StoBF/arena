@@ -87,8 +87,9 @@ def command(argv,stdin=None,env=None,timeout=140,cwd=None):
         result=_captured_command(argv,timeout=timeout,env={k:v for k,v in os.environ.items() if not k.startswith(('PG','ARENA_'))},cwd=work)
         if result.returncode:raise RuntimeError(('pg_ctl',result.returncode,redact(result.stderr[-350:])))
         return result.stdout
+    # Tool output is parsed below; Windows would otherwise localize it.
     sub=subprocess.run(list(map(str,argv)),cwd=cwd or work,input=stdin,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
-        timeout=timeout,creationflags=subprocess.CREATE_NO_WINDOW,env=env or {k:v for k,v in os.environ.items() if not k.startswith(('PG','ARENA_'))})
+        timeout=timeout,creationflags=subprocess.CREATE_NO_WINDOW,env=env or dict({k:v for k,v in os.environ.items() if not k.startswith(('PG','ARENA_'))},LC_ALL='C',LC_MESSAGES='C'))
     if sub.returncode:
         # Never serialize a SQL error's parameter list or the environment.
         lines=redact(sub.stdout.decode("utf8","replace")).splitlines()

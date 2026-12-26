@@ -1,4 +1,5 @@
 from typing import List
+import hashlib
 import os
 import socket
 from pathlib import Path
@@ -461,6 +462,27 @@ def validate_test_database_url(database_url: str | None = None) -> None:
 validate_test_database_url()
 
 
+# SHA-256 of signing keys that were published in the repository. Store only the
+# digest here, never the key. Such a key is refused in every environment.
+_REVOKED_JWT_SECRET_SHA256 = frozenset({
+    "29c1c075ba2ac0a3f16f4ca9486343758ad6e5af52c72fca11943317e3c51c71",
+})
+
+
+def _reject_revoked_jwt_secret(secret: str) -> None:
+    if hashlib.sha256(secret.encode("utf-8")).hexdigest() not in _REVOKED_JWT_SECRET_SHA256:
+        return
+    if configuration_source("JWT_SECRET_KEY") == "process_environment":
+        place = "у змінній середовища Windows JWT_SECRET_KEY (вона важливіша за файл .env)"
+    else:
+        place = f"у рядку JWT_SECRET_KEY файлу {CONFIGURATION_FILE}"
+    raise RuntimeError(
+        "Сервер не запущено: стоїть старий ключ входу, який уже не є таємним. "
+        f"Що робити: створіть новий випадковий ключ і замініть ним старий {place}, "
+        "потім запустіть сервер знову. Кроки описані в Server/docs/SECRET_ROTATION_UK.md."
+    )
+
+
 def _validate_jwt_secret() -> None:
     env = str(settings.APP_ENV or "").strip().lower()
     secret = str(settings.JWT_SECRET_KEY or "").strip()
@@ -476,6 +498,7 @@ def _validate_jwt_secret() -> None:
         "test",
         "testing",
     }
+    _reject_revoked_jwt_secret(secret)
     if not secret:
         if env in ("development", "dev") and settings.ALLOW_DEV_JWT_SECRET_FALLBACK:
             # Explicit dev-only fallback; still non-empty so the server boots.

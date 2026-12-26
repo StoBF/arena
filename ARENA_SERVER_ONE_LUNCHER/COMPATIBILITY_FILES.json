@@ -22,7 +22,7 @@
   "Server/app/__init__.py": "aea52d27230b89ca1b732866afbe137a98e65100049a56b3293def8d5fe7dda0",
   "Server/app/auth/__init__.py": "2f65d5e4e0805972a3257620e05e284c8119675377f56d6885ebf2fe015f43f1",
   "Server/app/core/__init__.py": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-  "Server/app/core/config.py": "2e99778d35c0af4d957737ebb0e25f436787c0cde2d3831162989d696124cc39",
+  "Server/app/core/config.py": "e1ce8e763adbd63fe06d2a1f01d256eafa4cac525886588abeeb976c8322173b",
   "Server/app/core/derived_stats.py": "9d47bde5d7c3063b72c775aae9c7f828302fe3fbd5f54fb3a31c09fd614aa2ac",
   "Server/app/core/enums.py": "6fc612bac88a2cb91c7d5f1a22323b480db9075c111297f8190bb5df54b4e412",
   "Server/app/core/events.py": "647735b495ef1225bf33a0242c10f54edb1e42d44094f2b556e7ad5f9d0afe90",
