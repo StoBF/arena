@@ -647,6 +647,8 @@ def include_optional_routers(target: FastAPI, options=settings) -> None:
         target.include_router(events_router)
     if options.TOURNAMENTS_ENABLED:
         target.include_router(tournaments_router)
+    if options.ANNOUNCEMENT_CREATE_ENABLED:
+        target.include_router(announcement.create_router)
     if options.ANNOUNCEMENT_DELETE_ENABLED:
         target.include_router(announcement.delete_router)
     if options.SYSTEM_CHAT_WS_ENABLED:

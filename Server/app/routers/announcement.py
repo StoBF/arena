@@ -10,11 +10,13 @@ from app.database.session import get_session
 from app.auth import get_current_user, get_current_user_info
 
 router = APIRouter(prefix="/announcements", tags=["Announcements"])
-# Registered only with ANNOUNCEMENT_DELETE_ENABLED: there is no author/admin check yet.
+# Registered only with ANNOUNCEMENT_CREATE_ENABLED / ANNOUNCEMENT_DELETE_ENABLED:
+# there is no author/admin check yet.
+create_router = APIRouter(prefix="/announcements", tags=["Announcements"])
 delete_router = APIRouter(prefix="/announcements", tags=["Announcements"])
 
 
-@router.post(
+@create_router.post(
     "/",
     response_model=AnnouncementOut,
     summary="Create a new announcement",

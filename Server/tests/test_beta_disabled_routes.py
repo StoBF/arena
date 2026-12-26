@@ -15,7 +15,7 @@ from app.main import app, include_optional_routers
 
 
 SWITCHES = ("CLANS_ENABLED", "EVENTS_ENABLED", "TOURNAMENTS_ENABLED",
-            "ANNOUNCEMENT_DELETE_ENABLED", "SYSTEM_CHAT_WS_ENABLED")
+            "ANNOUNCEMENT_CREATE_ENABLED", "ANNOUNCEMENT_DELETE_ENABLED", "SYSTEM_CHAT_WS_ENABLED")
 
 DISABLED = {
     "CLANS_ENABLED": """
@@ -65,6 +65,7 @@ DISABLED = {
         POST /tournaments
         POST /tournaments/{tournament_id}/advance
     """,
+    "ANNOUNCEMENT_CREATE_ENABLED": "POST /announcements/",
     "ANNOUNCEMENT_DELETE_ENABLED": "DELETE /announcements/{announcement_id}",
     "SYSTEM_CHAT_WS_ENABLED": "WS /ws/system",
 }
@@ -94,7 +95,7 @@ async def test_http_route_is_unavailable(test_client, test_user_token, method, p
     headers = {"Authorization": f"Bearer {test_user_token}"} if as_player else {}
     response = await test_client.request(method, concrete(path), headers=headers,
                                          json=None if method in {"GET", "DELETE"} else {})
-    # Reading an announcement stays available, so deleting it is 405, not 404.
+    # Reading announcements stays available, so changing them is 405, not 404.
     assert response.status_code == (405 if path.startswith("/announcements") else 404), response.text
     assert response.json()["detail"] in ("Not Found", "Method Not Allowed")
 
@@ -110,7 +111,7 @@ async def test_websocket_is_unavailable(test_user_token, path, as_player):
 
 def test_no_other_address_reaches_the_frozen_code():
     modules = {"app.routers.clan", "app.routers.clan_ws", "app.routers.events", "app.routers.tournaments"}
-    names = {"delete_announcement", "ws_system"}
+    names = {"create_announcement", "delete_announcement", "ws_system"}
     exposed = [(route.path, route.endpoint.__module__) for route in app.routes if hasattr(route, "endpoint")
                and (route.endpoint.__module__ in modules or route.endpoint.__name__ in names)]
     assert exposed == []

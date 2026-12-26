@@ -280,6 +280,7 @@ class Settings:
     CLANS_ENABLED: bool = _env_bool("CLANS_ENABLED", "false")
     EVENTS_ENABLED: bool = _env_bool("EVENTS_ENABLED", "false")
     TOURNAMENTS_ENABLED: bool = _env_bool("TOURNAMENTS_ENABLED", "false")
+    ANNOUNCEMENT_CREATE_ENABLED: bool = _env_bool("ANNOUNCEMENT_CREATE_ENABLED", "false")
     ANNOUNCEMENT_DELETE_ENABLED: bool = _env_bool("ANNOUNCEMENT_DELETE_ENABLED", "false")
     SYSTEM_CHAT_WS_ENABLED: bool = _env_bool("SYSTEM_CHAT_WS_ENABLED", "false")
 
