@@ -388,5 +388,18 @@
   "arena_hero_busy": "Bohater niedostępny. Odśwież skład lub zakończ bieżącą czynność.",
   "arena_room_busy": "Pokój nie jest już dostępny. Odśwież listę.",
   "arena_change_plan": "Skład lub rozkazy uległy zmianie. Sprawdź je i potwierdź gotowość ponownie.",
-  "arena_wait_for_match": "Możesz zamknąć ten ekran i wrócić do walki z Areny."
+  "arena_wait_for_match": "Możesz zamknąć ten ekran i wrócić do walki z Areny.",
+  "arena_pick_room": "Najpierw wybierz pokój z listy.",
+  "arena_creator_choosing": "twórca wybiera bohatera",
+  "arena_hero_chosen": "Wybrany · niepotwierdzony",
+  "arena_guide_choose": "Wybierz swojego bohatera ze składu",
+  "arena_guide_confirm": "Bohater wybrany. Naciśnij „{button}”",
+  "arena_guide_rival": "Twój bohater jest potwierdzony. Czekamy na wybór przeciwnika",
+  "arena_busy_room": "Zajęty w pokoju #{room}",
+  "arena_busy_queue": "Zajęty: szuka walki",
+  "arena_busy_raid": "Zajęty w rajdzie",
+  "arena_busy_healing": "Zajęty: leczenie",
+  "arena_busy_listing": "Wystawiony na aukcję",
+  "arena_busy_dead": "Poległ",
+  "arena_busy_help": "{hero}: {reason}. Wybierz innego bohatera lub zakończ tę czynność."
 }

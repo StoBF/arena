@@ -521,6 +521,9 @@ func _refresh_preparation_board() -> void:
 	var room := _current_room.duplicate(true)
 	room["pending"] = _hero_submit_in_progress or _ready_request_in_progress
 	room["sync_unconfirmed"] = _room_sync_unconfirmed
+	# In a duel the choice stays local until confirmed. The board must show it.
+	if _is_automatic_duel() and _viewer_team_hero_ids(_current_room).is_empty():
+		room["chosen_hero_id"] = _safe_int(_selected_hero_id, 0)
 	_preparation_board.render(room, _arena_heroes(), AppState.user_id(), _mode)
 	_fit_preparation_panes()
 	var mode_label := ArenaText.text("arena_mode_five" if _mode == "five_v_five" else "arena_mode_one")
@@ -1239,6 +1242,10 @@ func _render_heroes_in_list(raw: Array, list_node: ItemList) -> void:
 	if _safe_int(_selected_hero_id, 0) > 0 and _find_hero(_selected_hero_id).is_empty():
 		_selected_hero_id = ""
 		_selected_hero_ids.clear()
+	elif _is_automatic_duel() and not _hero_submit_in_progress and _viewer_team_hero_ids(_current_room).is_empty() and _safe_int(_selected_hero_id, 0) > 0 and not _hero_is_available_for_selection(_find_hero(_selected_hero_id)):
+		# The server reports that the unconfirmed choice became busy elsewhere.
+		_selected_hero_id = ""
+		_selected_hero_ids.clear()
 	print("[ARENA] available heroes loaded count=%d ids=%s" % [_heroes.size(), str(hero_ids)])
 	if _hero_dock_row != null and _hero_list != null:
 		_hero_list.visible = false
@@ -1309,7 +1316,7 @@ func _load_room_list() -> void:
 	var items: Array = _as_array(res.get("items", []))
 	_rooms.clear()
 	for it in items:
-		if it is Dictionary and str(it.get("status","")) == "waiting" and _viewer_team_code(it).is_empty():
+		if it is Dictionary and str(it.get("status","")) == "waiting" and _viewer_team_code(it).is_empty() and _as_array(it.get("team_b_ids", [])).is_empty():
 			_rooms.append(it as Dictionary)
 
 	_render_room_list()
@@ -1333,6 +1340,8 @@ func _render_room_list() -> void:
 		var team_b: Array = _as_array(room.get("team_b_ids", [])) if room.has("team_b_ids") else []
 		var player_count: int = team_a.size() + team_b.size()
 		var text := "%s #%d · %s · %d" % [ArenaText.text("arena_room"), room_id, ArenaText.text("arena_room_" + status), player_count]
+		if str(room.get("mode", "")) == "one_v_one" and _as_array(room.get("team_a_hero_ids", [])).is_empty():
+			text += " · " + ArenaText.text("arena_creator_choosing")
 		_room_list.add_item(text)
 		if room_id == _selected_room_id:
 			_room_list.select(_room_list.item_count - 1)
@@ -2924,8 +2933,14 @@ func _on_create_room_pressed() -> void:
 
 
 func _on_join_room_pressed() -> void:
-	if _selected_room_id <= 0 or _room_action_in_progress or _lobby.waiting or _lobby.busy:
+	if _room_action_in_progress or _lobby.busy:
+		return
+	if _lobby.waiting:
+		_show_arena_feedback("arena_queue_waiting")
+		return
+	if _selected_room_id <= 0:
 		print("[ARENA] No room selected")
+		_show_arena_feedback("arena_pick_room")
 		return
 	if not _uncertain_admission.is_empty():
 		await _check_admission()
@@ -3066,9 +3081,11 @@ func _select_hero_for_room(hero: Dictionary, clicked_hero_id: Variant = null, so
 			str(_available_hero_id_types_debug()),
 			source_collection,
 		])
+		_show_arena_feedback("arena_invalid_hero")
 		return
 	if _is_ready:
 		print("[ARENA] hero select blocked reason=ready_locked room_id=%d" % _selected_room_id)
+		_show_arena_feedback("arena_plan_frozen")
 		return
 	var hero_id: int = _safe_int(hero.get("id", hero.get("hero_id", 0)), 0)
 	if hero_id <= 0:
@@ -3076,8 +3093,15 @@ func _select_hero_for_room(hero: Dictionary, clicked_hero_id: Variant = null, so
 		return
 	if not _hero_is_available_for_selection(hero):
 		print("[ARENA] hero select blocked reason=hero_unavailable hero_id=%d room_id=%d" % [hero_id, _selected_room_id])
+		_show_arena_feedback("arena_hero_busy")
+		var reason: String = ArenaText.hero_block(hero, _selected_room_id)
+		if not reason.is_empty() and _arena_feedback != null:
+			_arena_feedback.text = ArenaText.text("arena_busy_help", {"hero": _hero_name(hero), "reason": reason})
+		_fetch_arena_options()
 		return
 
+	if _arena_feedback != null and str(_arena_feedback.get_meta("feedback_key", "")) in ["arena_hero_busy", "arena_invalid_hero", "arena_duel_opened"]:
+		_show_arena_feedback("")
 	_apply_selected_hero_click(hero_id)
 	print("[ARENA] selected hero id=%d" % hero_id)
 	print("[ARENA] selected room hero_ids=%s" % str(_selected_room_hero_ids()))
@@ -3087,6 +3111,7 @@ func _select_hero_for_room(hero: Dictionary, clicked_hero_id: Variant = null, so
 
 	_update_player_preview()
 	_update_room_status_display()
+	_refresh_preparation_board()
 	if not _is_automatic_duel() and _current_room_status() == "planning":
 		_submit_selected_room_heroes("hero_click")
 	_update_ready_button_state()
@@ -3204,6 +3229,7 @@ func _submit_selected_room_heroes(trigger: String) -> bool:
 	])
 	if not hero_res.get("ok", false):
 		_show_arena_feedback(ArenaText.refusal(hero_res, "arena_hero_busy"))
+		_fetch_arena_options() # The refused hero may have become busy elsewhere.
 		_update_ready_button_state()
 		await _refresh_room_data()
 		_refresh_preparation_board()

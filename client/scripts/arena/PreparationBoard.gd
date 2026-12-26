@@ -43,6 +43,10 @@ func render(room: Dictionary, heroes: Array, viewer: int, mode: String) -> void:
 	_viewer = viewer
 	_capacity = 5 if mode in ["five_v_five", "raid", "5v5"] else 1
 	var stable := room.duplicate(true)
+	# Every poll carries a new request id and countdown. Rebuilding for them
+	# replaced all hero buttons every two seconds and swallowed clicks and drags.
+	for key: Variant in stable.keys():
+		if str(key).begins_with("_") or key == "planning_seconds_remaining": stable.erase(key)
 	if stable.get("execution") is Dictionary:
 		for key in ["queue_age_seconds","wait_seconds"]: stable.execution.erase(key)
 	var signature := str(hash(JSON.stringify([stable, heroes, viewer, mode, Words.current_locale()])))
@@ -87,7 +91,8 @@ func render(room: Dictionary, heroes: Array, viewer: int, mode: String) -> void:
 		field.add_child(row)
 		var ids: Array = room.get("team_"+side+"_hero_ids", [])
 		for slot in range(int(room.get("team_"+side+"_capacity",_capacity))):
-			var id := int(ids[slot]) if slot < ids.size() else 0
+			var preview := _chosen(side) if ids.is_empty() and slot == 0 else 0
+			var id := int(ids[slot]) if slot < ids.size() else preview
 			var hero: Dictionary = _heroes.get(id, {"id":id,"name":"#%d"%id})
 			var chip := _chip(hero, side, true) if id > 0 else HeroChip.new()
 			chip.name = "Slot_%s_%d" % [side,slot]
@@ -97,6 +102,8 @@ func render(room: Dictionary, heroes: Array, viewer: int, mode: String) -> void:
 				chip.text = "◇ %d" % (slot+1)
 				chip.tooltip_text = copy("Empty deployment slot · choose or drop your hero", "Вільне місце · оберіть або перетягніть свого героя", "Wolne miejsce · wybierz lub przeciągnij bohatera")
 				chip.disabled = not _can_edit(side)
+			elif preview > 0:
+				chip.tooltip_text = Words.text("arena_hero_chosen")
 			chip.accept_owner = viewer if _can_edit(side) else 0
 			chip.dropped.connect(func(value: int) -> void: hero_selected.emit(value))
 			row.add_child(chip)
@@ -105,7 +112,7 @@ func render(room: Dictionary, heroes: Array, viewer: int, mode: String) -> void:
 	for side: String in ["a","b"]:
 		var ids: Array = room.get("team_"+side+"_hero_ids", [])
 		var id := int(_focus[side])
-		if not _heroes.has(id) and not ids.is_empty(): id = int(ids[0])
+		if not _heroes.has(id): id = int(ids[0]) if not ids.is_empty() else _chosen(side)
 		_show_details(side, _heroes.get(id, {}))
 
 func set_compact(compact: bool) -> void:
@@ -148,7 +155,11 @@ func _add_roster(side: String) -> void:
 			chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var badge := _ready_badge(ready, int(owner))
 			if _profile_mode == "one_v_one":
-				badge = Words.text("arena_plan_accepted") if _has_id(_room.get("team_"+side+"_hero_ids"), id) else Words.text("arena_select_first")
+				badge = Words.text("arena_plan_accepted") if _has_id(_room.get("team_"+side+"_hero_ids"), id) else Words.text("arena_hero_chosen") if _chosen(side) == int(id) else Words.text("arena_select_first")
+			var blocked := _blocked(hero)
+			if not blocked.is_empty():
+				badge = blocked
+				chip.modulate.a = 0.6
 			if not team_badge:
 				chip.text += "\n#%d · %s" % [int(owner),badge]
 			row.add_child(chip)
@@ -163,13 +174,14 @@ func _chip(hero: Dictionary, side: String, slot: bool) -> HeroChip:
 	var id := int(hero.get("id", 0))
 	var hero_name := str(hero.get("name", "#%d"%id))
 	var marked := _has_id(_room.get("team_"+side+"_hero_ids"), id)
-	chip.text = ("◆ " if marked else "○ ") + hero_name
+	var chosen := _chosen(side) == id and id > 0
+	chip.text = ("◆ " if marked else "◇ " if chosen else "○ ") + hero_name
 	chip.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	chip.add_theme_font_size_override("font_size", 13)
 	chip.tooltip_text = hero_name + "\n" + copy("Click to inspect. Own heroes: click or drag to deploy.", "Огляд: натисніть. Власні герої: натисніть або перетягніть для вибору.", "Kliknij, aby obejrzeć. Własnych bohaterów wybierz kliknięciem lub przeciągnij.")
 	if not _can_edit(side):
 		chip.tooltip_text += "\n"+copy("Read only · awaiting editable, confirmed planning state.","Лише перегляд · потрібен підтверджений доступний стан планування.","Tylko podgląd · wymagany potwierdzony, dostępny stan planowania.")
-	if marked:
+	if marked or chosen:
 		chip.add_theme_stylebox_override("normal", ThemeController.grid_theme.get_stylebox("pressed", "Button"))
 	var portrait := str(hero.get("portrait_path", ""))
 	if not portrait.is_empty() and ResourceLoader.exists(portrait):
@@ -190,7 +202,7 @@ func _chip(hero: Dictionary, side: String, slot: bool) -> HeroChip:
 		chip.add_child(portrait_view)
 		chip.icon = null
 		chip.text = ""
-		var caption := _label(hero_name)
+		var caption := _label(hero_name + (" · " + Words.text("arena_hero_chosen") if chosen else ""))
 		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -200,7 +212,7 @@ func _chip(hero: Dictionary, side: String, slot: bool) -> HeroChip:
 		caption.offset_bottom = -4
 		chip.add_child(caption)
 	var own := int(hero.get("owner_id", hero.get("user_id", 0))) == _viewer
-	if own and _can_edit(side): chip.payload = {"hero_id":id,"owner":_viewer}
+	if own and _can_edit(side) and _blocked(hero).is_empty(): chip.payload = {"hero_id":id,"owner":_viewer}
 	chip.pressed.connect(func() -> void:
 		_focus[side] = id
 		_show_details(side, hero)
@@ -216,6 +228,24 @@ static func _has_id(values: Variant, id: int) -> bool:
 				return true
 	return false
 
+# The viewer's own choice, shown before the server has confirmed it.
+func _chosen(side: String) -> int:
+	return int(_room.get("chosen_hero_id", 0)) if _has_id(_room.get("team_"+side+"_ids"), _viewer) and _room.get("team_"+side+"_hero_ids", []).is_empty() else 0
+
+func _blocked(hero: Dictionary) -> String:
+	if int(hero.get("owner_id", hero.get("user_id", 0))) != _viewer: return ""
+	return Words.hero_block(hero, int(_room.get("id", 0)))
+
+func _guide(room: Dictionary) -> String:
+	if _profile_mode != "one_v_one" or str(room.get("status", "")) != "waiting": return ""
+	for side: String in ["a", "b"]:
+		if not _has_id(room.get("team_"+side+"_ids"), _viewer): continue
+		if room.get("team_"+side+"_hero_ids", []).is_empty():
+			return Words.text("arena_guide_confirm", {"button": Words.text("arena_commit_hero")}) if _chosen(side) > 0 else Words.text("arena_guide_choose")
+		var rivals: Array = room.get("team_b_ids" if side == "a" else "team_a_ids", [])
+		return Words.text("arena_duel_waiting" if rivals.is_empty() else "arena_guide_rival")
+	return ""
+
 func _can_edit(side: String) -> bool:
 	if _profile_mode == "one_v_one" and not _room.get("team_"+side+"_hero_ids", []).is_empty():
 		return false
@@ -226,7 +256,8 @@ func _can_edit(side: String) -> bool:
 func _state_message(room: Dictionary) -> String:
 	var execution: Dictionary = room.get("execution",{})
 	var state := str(execution.get("state",""))
-	var value := copy("PREPARATION","ПІДГОТОВКА","PRZYGOTOWANIE")
+	var guide := _guide(room)
+	var value := guide if not guide.is_empty() else copy("PREPARATION","ПІДГОТОВКА","PRZYGOTOWANIE")
 	if room.get("execution_admission_error") == "EXECUTION_QUEUE_FULL":
 		value = copy("SIMULATION QUEUE FULL · commitments retained","ЧЕРГА СИМУЛЯЦІЙ ЗАПОВНЕНА · вибір збережено","KOLEJKA SYMULACJI PEŁNA · wybór zachowany")
 	elif state in ["QUEUED","RETRY_PENDING"]:

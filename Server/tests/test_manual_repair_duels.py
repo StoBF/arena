@@ -42,7 +42,8 @@ async def test_creator_commits_while_alone_and_keeps_multiple_rooms(test_client,
     uid, auth, heroes = players[0]
     rooms = [await create(test_client,auth), await create(test_client,auth)]
     public = await test_client.get("/battle/room/?mode=one_v_one",headers=auth)
-    assert not {r["id"] for r in rooms} & {r["id"] for r in public.json()["items"]}
+    # A fresh draft is public: a guest may enter and commit before the creator.
+    assert {r["id"] for r in rooms} <= {r["id"] for r in public.json()["items"]}
     for room, hero in zip(rooms,heroes):
         response = await commit(test_client,auth,room["id"],hero)
         assert response.status_code == 200, response.text
@@ -84,6 +85,51 @@ async def test_parallel_joiners_and_second_commit_start_once(test_client, duel_p
     assert simulation.call_count == 1
     ready = await test_client.post(f"/battle/room/{room['id']}/ready",headers=a,json={})
     assert ready.status_code == 409
+
+@pytest.mark.asyncio
+async def test_guest_may_enter_draft_and_commit_first(test_client, async_session, duel_players):
+    players, simulation = duel_players
+    a_id, a, ah = players[0]
+    b_id, b, bh = players[1]
+    _, c, ch = players[2]
+    room = await create(test_client,a)
+    path = f"/battle/room/{room['id']}"
+    listed = (await test_client.get("/battle/room/?mode=one_v_one",headers=b)).json()["items"]
+    assert room["id"] in {r["id"] for r in listed}
+    assert (await test_client.post(path+"/join",headers=b,json={"hero_ids":[ah[0]]})).status_code == 400
+    joined = await test_client.post(path+"/join",headers=b,json={})
+    assert joined.status_code == 200, joined.text
+    assert joined.json()["team_b_ids"] == [b_id] and joined.json()["status"] == "waiting"
+    # Somebody else's, foreign-room and outsider commitments stay refused.
+    assert (await commit(test_client,b,room["id"],ah[0])).status_code == 400
+    assert (await commit(test_client,c,room["id"],ch[0])).status_code == 403
+    other = await create(test_client,b)
+    assert (await commit(test_client,b,other["id"],bh[1])).status_code == 200
+    assert (await commit(test_client,b,room["id"],bh[1])).status_code == 400
+    first = await commit(test_client,b,room["id"],bh[0])
+    assert first.status_code == 200, first.text
+    assert first.json()["status"] == "waiting" and first.json()["commitment_state"] == "waiting"
+    assert simulation.call_count == 0
+    second = await commit(test_client,a,room["id"],ah[0])
+    assert second.status_code == 200, second.text
+    assert second.json()["team_a_hero_ids"] == [ah[0]] and second.json()["team_b_hero_ids"] == [bh[0]]
+    assert second.json()["commitment_state"] == "queued"
+    await asyncio.sleep(0)
+    assert simulation.call_count == 1
+
+@pytest.mark.asyncio
+async def test_abandoned_draft_leaves_the_public_list(test_client, async_session, duel_players):
+    players, _ = duel_players
+    _, a, ah = players[0]
+    _, b, _ = players[1]
+    old_draft, old_committed = await create(test_client,a), await create(test_client,a)
+    assert (await commit(test_client,a,old_committed["id"],ah[0])).status_code == 200
+    for room in (old_draft, old_committed):
+        saved = await async_session.get(BattleRoom,room["id"],populate_existing=True)
+        saved.created_at = datetime.utcnow()-timedelta(hours=2)
+    await async_session.commit()
+    listed = {r["id"] for r in (await test_client.get("/battle/room/?mode=one_v_one",headers=b)).json()["items"]}
+    assert old_committed["id"] in listed and old_draft["id"] not in listed
 
 @pytest.mark.asyncio
 async def test_timeout_preserves_committed_duel_and_explicit_cancel_releases(test_client, async_session, duel_players):

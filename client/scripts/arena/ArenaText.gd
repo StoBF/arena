@@ -71,6 +71,20 @@ static func refusal(response: Dictionary, fallback: String) -> String:
 		return "arena_connection_retry"
 	return fallback
 
+# Why an own hero cannot be placed, in server terms. Empty means it can.
+static func hero_block(hero: Dictionary, room_id: int) -> String:
+	if hero.get("available_for_gameplay", true) == true:
+		return ""
+	if hero.get("is_dead", false) == true or hero.get("is_permadead", false) == true:
+		return text("arena_busy_dead")
+	var activity := str(hero.get("activity", ""))
+	if activity == "room":
+		var held := int(hero.get("activity_room_id", 0)) if hero.get("activity_room_id") != null else 0
+		return "" if held > 0 and held == room_id else text("arena_busy_room", {"room": held}) if held > 0 else text("arena_hero_unavailable")
+	if activity in ["queue", "raid", "healing", "listing"]:
+		return text("arena_busy_" + activity)
+	return text("arena_busy_listing") if hero.get("is_on_auction", false) == true else text("arena_hero_unavailable")
+
 static func current_locale() -> String:
 	if locale.is_empty():
 		var config := ConfigFile.new()

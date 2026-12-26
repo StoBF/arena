@@ -425,5 +425,18 @@
   "arena_hero_busy": "Hero unavailable. Refresh the roster or resolve the active activity.",
   "arena_room_busy": "This room is no longer open. Refresh the list.",
   "arena_change_plan": "Your lineup or orders changed. Review them and confirm again.",
-  "arena_wait_for_match": "You can leave this view and resume the fight from Arena."
+  "arena_wait_for_match": "You can leave this view and resume the fight from Arena.",
+  "arena_pick_room": "Choose a room in the list first.",
+  "arena_creator_choosing": "creator is choosing a hero",
+  "arena_hero_chosen": "Chosen · not confirmed",
+  "arena_guide_choose": "Choose your hero in the roster",
+  "arena_guide_confirm": "Hero chosen. Press “{button}”",
+  "arena_guide_rival": "Your hero is confirmed. Waiting for the opponent’s choice",
+  "arena_busy_room": "Busy in room #{room}",
+  "arena_busy_queue": "Busy: searching for a battle",
+  "arena_busy_raid": "Busy in a raid",
+  "arena_busy_healing": "Busy: healing",
+  "arena_busy_listing": "Up for auction",
+  "arena_busy_dead": "Fallen",
+  "arena_busy_help": "{hero}: {reason}. Choose another hero or finish that activity."
 }

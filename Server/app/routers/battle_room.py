@@ -806,6 +806,9 @@ def _missing_replay_manifest_detail(
     return base_detail
 
 
+DRAFT_LISTING_AGE = timedelta(minutes=30)
+
+
 def _team_size_for_mode(mode: BattleRoomMode) -> int:
     if mode == BattleRoomMode.five_v_five:
         return 5
@@ -940,7 +943,7 @@ def _room_dict(room: BattleRoom) -> dict:
     return {
         "id":                 room.id,
         "state_version":      int(getattr(room, "state_version", 1) or 1),
-        "commitment_state":   ("draft" if not room.team_a_hero_ids else "queued" if room.mode == BattleRoomMode.one_v_one and room.status == BattleRoomStatus.planning else room.status.value),
+        "commitment_state":   ("draft" if not (room.team_a_hero_ids or room.team_b_hero_ids) else "queued" if room.mode == BattleRoomMode.one_v_one and room.status == BattleRoomStatus.planning else room.status.value),
         "mode":               room.mode.value,
         "team_size":          cap,
         "max_heroes_per_side": cap,
@@ -1913,8 +1916,6 @@ async def join_room(
         raise HTTPException(400, "Already in team A")
     if room.team_b_ids:
         raise HTTPException(409, "Another player already joined this room")
-    if room.mode == BattleRoomMode.one_v_one and not room.team_a_hero_ids:
-        raise HTTPException(409, "The creator has not committed a hero yet")
 
     heroes: List[Hero] = []
     if body.hero_ids:
@@ -2539,14 +2540,17 @@ async def list_rooms(
             BattleRoomStatus.simulating,
         ]))
 
+    # Either player may commit first, so a guest must be able to find a room
+    # whose creator is still choosing. Old drafts are abandoned: keep them out.
     query = query.where(or_(BattleRoom.mode != BattleRoomMode.one_v_one,
-        func.jsonb_array_length(cast(BattleRoom.team_a_hero_ids, JSONB)) > 0))
+        func.jsonb_array_length(cast(BattleRoom.team_a_hero_ids, JSONB)) > 0,
+        BattleRoom.created_at > _utcnow_naive() - DRAFT_LISTING_AGE))
     query = query.limit(limit).offset(offset)
     result = await db.execute(query)
     rooms = list(result.scalars().all())
 
     return {
-        "items": [_room_dict(r) for r in rooms if r.mode != BattleRoomMode.one_v_one or r.team_a_hero_ids],
+        "items": [_room_dict(r) for r in rooms],
         "limit": limit,
         "offset": offset,
     }
