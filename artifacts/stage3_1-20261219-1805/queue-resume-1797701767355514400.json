@@ -1,0 +1,465 @@
+{
+  "crash": true,
+  "started": "2026-12-19T17:29:34.643758+00:00",
+  "host": "Windows-10-10.0.19045-SP0",
+  "first": {
+    "claims": 0,
+    "blocks": 1,
+    "failures": 1,
+    "recoveries": 0,
+    "heartbeats": 6,
+    "launches": 1,
+    "peak_rss": 88690688,
+    "cpu_s": 3.296875,
+    "max_block_s": 30.516353499959223,
+    "max_queue_s": 0.0,
+    "last_pid": 22404,
+    "yields": 0,
+    "spawn_s": 0.01593310001771897,
+    "imports_s": 23.84876159997657,
+    "compute_s": 1.3612920999294147,
+    "ipc_s": 0.011888000066392124,
+    "checkpoint_s": 1.3247424999717623,
+    "start_s": 3.4605295000365004,
+    "cold_wall_s": 24.149124299990945
+  },
+  "resumed": {
+    "claims": 0,
+    "blocks": 39,
+    "failures": 0,
+    "recoveries": 0,
+    "heartbeats": 32,
+    "launches": 1,
+    "peak_rss": 93782016,
+    "cpu_s": 25.875,
+    "max_block_s": 31.56762779993005,
+    "max_queue_s": 0.0,
+    "last_pid": 14172,
+    "yields": 0,
+    "spawn_s": 0.006361400126479566,
+    "imports_s": 23.5992975999834,
+    "compute_s": 77.8425507999491,
+    "ipc_s": 21.40968520019669,
+    "checkpoint_s": 48.16705599962734,
+    "start_s": 48.45635300001595,
+    "cold_wall_s": 24.876309200073592
+  },
+  "blocks": [
+    [
+      1,
+      1,
+      31.4763,
+      "QUEUED"
+    ],
+    [
+      3,
+      2,
+      32.4481,
+      "QUEUED"
+    ],
+    [
+      4,
+      3,
+      4.2509,
+      "QUEUED"
+    ],
+    [
+      5,
+      4,
+      4.7109,
+      "QUEUED"
+    ],
+    [
+      6,
+      5,
+      4.9712,
+      "QUEUED"
+    ],
+    [
+      7,
+      6,
+      5.2907,
+      "QUEUED"
+    ],
+    [
+      8,
+      7,
+      4.1831,
+      "QUEUED"
+    ],
+    [
+      9,
+      8,
+      5.7233,
+      "QUEUED"
+    ],
+    [
+      10,
+      9,
+      6.1648,
+      "QUEUED"
+    ],
+    [
+      11,
+      10,
+      4.4015,
+      "QUEUED"
+    ],
+    [
+      12,
+      11,
+      4.7607,
+      "QUEUED"
+    ],
+    [
+      13,
+      12,
+      5.1564,
+      "QUEUED"
+    ],
+    [
+      14,
+      13,
+      5.4617,
+      "QUEUED"
+    ],
+    [
+      15,
+      14,
+      6.1909,
+      "QUEUED"
+    ],
+    [
+      16,
+      15,
+      5.1439,
+      "QUEUED"
+    ],
+    [
+      17,
+      16,
+      6.5048,
+      "QUEUED"
+    ],
+    [
+      18,
+      17,
+      7.9426,
+      "QUEUED"
+    ],
+    [
+      19,
+      18,
+      8.0718,
+      "QUEUED"
+    ],
+    [
+      20,
+      19,
+      8.021,
+      "QUEUED"
+    ],
+    [
+      21,
+      20,
+      8.7149,
+      "QUEUED"
+    ],
+    [
+      22,
+      21,
+      8.8519,
+      "QUEUED"
+    ],
+    [
+      23,
+      22,
+      9.9274,
+      "QUEUED"
+    ],
+    [
+      24,
+      23,
+      7.1826,
+      "QUEUED"
+    ],
+    [
+      25,
+      24,
+      7.2291,
+      "QUEUED"
+    ],
+    [
+      26,
+      25,
+      8.1675,
+      "QUEUED"
+    ],
+    [
+      27,
+      26,
+      9.5576,
+      "QUEUED"
+    ],
+    [
+      28,
+      27,
+      8.6461,
+      "QUEUED"
+    ],
+    [
+      29,
+      28,
+      7.3215,
+      "QUEUED"
+    ],
+    [
+      30,
+      29,
+      5.9294,
+      "QUEUED"
+    ],
+    [
+      31,
+      30,
+      6.1615,
+      "QUEUED"
+    ],
+    [
+      32,
+      31,
+      7.3315,
+      "QUEUED"
+    ],
+    [
+      33,
+      32,
+      6.5264,
+      "QUEUED"
+    ],
+    [
+      34,
+      33,
+      6.5854,
+      "QUEUED"
+    ],
+    [
+      35,
+      34,
+      7.6266,
+      "QUEUED"
+    ],
+    [
+      36,
+      35,
+      8.1281,
+      "QUEUED"
+    ],
+    [
+      37,
+      36,
+      9.2353,
+      "QUEUED"
+    ],
+    [
+      38,
+      37,
+      7.7189,
+      "QUEUED"
+    ],
+    [
+      39,
+      38,
+      8.9057,
+      "QUEUED"
+    ],
+    [
+      40,
+      39,
+      8.9197,
+      "QUEUED"
+    ],
+    [
+      41,
+      40,
+      9.2739,
+      "COMPLETED"
+    ]
+  ],
+  "before": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "killed_owned_pid": 22404,
+  "interrupted": {
+    "state": "QUEUED",
+    "block_index": 1,
+    "attempts": 1,
+    "generation": 2,
+    "last_error": "TRAINING_EOFERROR",
+    "quota": "HELD",
+    "receipt": "STARTED",
+    "attempt": 2,
+    "process_pid": null,
+    "report": null,
+    "waiting": 12.191123,
+    "elapsed": null,
+    "blocks": 1,
+    "bytes": 3662,
+    "claims": 1,
+    "effects": 0,
+    "mastery": 0,
+    "xp": 0,
+    "deliveries": 0,
+    "failures": 0,
+    "postings": 0,
+    "holds": 0
+  },
+  "late_generation_rejected": true,
+  "hashes": {
+    "snapshot": "d216b5499b7d68487fabf8e427a3acaa0b7f440467f268a0eb45e4dd6126f920",
+    "protocol": "01a12941ece0a124736543d8daa423d3e7c676e11f7ddd4661d1fa06c0c71543",
+    "episodes": "b8af7d7bf652a760377528c7374c0c5b43d60bfdb3a1d3179ab5efa027f89c31",
+    "policy": "c82b41c7e8b0c2adb99d8c8ffdef65e40d35932ba16f22522dc0d4715690af44",
+    "report": "52a160dd05fb266cdada232d2fffa588f63fe614312bede2fe955594ad2f6595",
+    "last_block": "490d5a9e92fd196034713dfec94691627b87dd872956ff24f19ea4343e8f6f86"
+  },
+  "after": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "final": {
+    "state": "COMPLETED",
+    "block_index": 40,
+    "attempts": 1,
+    "generation": 41,
+    "last_error": null,
+    "quota": "CONSUMED",
+    "receipt": "DELIVERED",
+    "attempt": 41,
+    "process_pid": null,
+    "report": {
+      "late": 5,
+      "rule": {
+        "late": 5,
+        "damage": 614,
+        "blocked": 0,
+        "guarded": 74,
+        "stalled": 0,
+        "stamina": 252.0,
+        "attempts": 42,
+        "controls": 24,
+        "eligible": 42,
+        "episodes": 192,
+        "excluded": 0,
+        "activated": 42,
+        "confirmed": 3,
+        "truncated": 0,
+        "success_rate": 0.07142857142857142,
+        "false_reactions": 0,
+        "insufficient_stamina": 0
+      },
+      "after": {
+        "late": 5,
+        "damage": 629,
+        "blocked": 0,
+        "guarded": 74,
+        "stalled": 0,
+        "stamina": 108.0,
+        "attempts": 18,
+        "controls": 24,
+        "eligible": 42,
+        "episodes": 192,
+        "excluded": 0,
+        "activated": 18,
+        "confirmed": 1,
+        "truncated": 0,
+        "success_rate": 0.05555555555555555,
+        "false_reactions": 0,
+        "insufficient_stamina": 0
+      },
+      "before": {
+        "late": 5,
+        "damage": 636,
+        "blocked": 0,
+        "guarded": 74,
+        "stalled": 0,
+        "stamina": 0,
+        "attempts": 0,
+        "controls": 24,
+        "eligible": 42,
+        "episodes": 192,
+        "excluded": 0,
+        "activated": 0,
+        "confirmed": 0,
+        "truncated": 0,
+        "success_rate": null,
+        "false_reactions": 0,
+        "insufficient_stamina": 0
+      },
+      "paired": {
+        "base": {
+          "n": 42,
+          "ci95": [
+            -0.208644,
+            0.439121
+          ],
+          "mean": 0.115238
+        },
+        "rule": {
+          "n": 42,
+          "ci95": [
+            -0.775427,
+            0.198284
+          ],
+          "mean": -0.288571
+        }
+      },
+      "reason": "regression",
+      "schema": "dodge_report_v1",
+      "mastery": 3,
+      "attempts": 18,
+      "controls": 24,
+      "promoted": false,
+      "confirmed": 1,
+      "delivered": true,
+      "opportunities": 42,
+      "evidence_digest": "b8af7d7bf652a760377528c7374c0c5b43d60bfdb3a1d3179ab5efa027f89c31",
+      "false_reactions": 0,
+      "policy_checksum": "01b5c1fc23f408754e9dbf9942ed959d6972bbdaa1ead9f069a034c00188833a",
+      "policy_revision": 0,
+      "protocol_digest": "01a12941ece0a124736543d8daa423d3e7c676e11f7ddd4661d1fa06c0c71543",
+      "insufficient_stamina": 0,
+      "training_opportunities": 24
+    },
+    "waiting": 12.191123,
+    "elapsed": 383.613679,
+    "blocks": 40,
+    "bytes": 2588127,
+    "claims": 0,
+    "effects": 1,
+    "mastery": 3,
+    "xp": 0,
+    "deliveries": 1,
+    "failures": 0,
+    "postings": 0,
+    "holds": 0
+  },
+  "lost_accept": true,
+  "lost_final": true,
+  "count": 320,
+  "elapsed": 390.8719527000794,
+  "checks": {
+    "training_reconciliation": 0,
+    "hero_progress_reconciliation": 0,
+    "wallet_reconciliation": 0,
+    "hero_activity_reconciliation": 0,
+    "service_delivery_reconciliation": 0,
+    "fatal_case_reconciliation": 0
+  },
+  "stopped": true
+}

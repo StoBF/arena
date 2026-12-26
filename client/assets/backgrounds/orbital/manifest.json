@@ -1,0 +1,218 @@
+{
+  "generator": "OpenAI built-in imagegen",
+  "prepared": "2026-11-25",
+  "notes": "Reference board supplied by user has panels approximately 887 x 444; individual images were generated for target displays. Referenced login and battle/roster boards were not attached. Background art has no controls or text.",
+  "assets": [
+    {
+      "id": "auth",
+      "source": "C:\\Users\\Dell\\.codex\\generated_images\\01a21390-8e99-74d0-9ba8-7057cfa4774e\\exec-96e1a57d-769d-44c2-9252-454ae2f9593a.png",
+      "source_exists": true,
+      "source_size": [
+        1672,
+        941
+      ],
+      "source_sha256": "9015ea8c45a0ff327108b5066436d2ec54caf586d2bb2f7f9a978b4777411f20",
+      "runtime": "client/assets/backgrounds/orbital/auth.jpg",
+      "runtime_size": [
+        1599,
+        900
+      ],
+      "bytes": 242833,
+      "sha256": "4fb1bb9c0a9ba3fa8aa5c0251143fa482687006c9f50269ab5075efefc7a1269",
+      "attribution": "Original generated artwork, OpenAI built-in imagegen",
+      "description": "Orbital concourse, blue planet and five distant hero silhouettes toward the right, quiet left side for the form.",
+      "prompt": "A wide original game background for Hero Manager: an orbital concourse overlooking a blue planet, five small distant hero silhouettes grouped toward the right. Dark quiet architectural space across the left half for an actual login form. Cinematic grounded sci-fi, dark graphite metal and subtle cyan lights, restrained amber, atmospheric depth. Background painting only: no text, logos, labels, frames, UI, gradients or controls.",
+      "routes": [
+        "Login",
+        "Register"
+      ]
+    },
+    {
+      "id": "hub",
+      "source": "C:\\Users\\Dell\\.codex\\generated_images\\01a21390-8e99-74d0-9ba8-7057cfa4774e\\exec-2f307882-fc7c-4da0-bbd8-f0efe8f5027b.png",
+      "source_exists": true,
+      "source_size": [
+        1774,
+        887
+      ],
+      "source_sha256": "ae5afb1a97f195c344e151d9a9eed5664365ac2c11132a119117a10e571254de",
+      "runtime": "client/assets/backgrounds/orbital/hub.jpg",
+      "runtime_size": [
+        1600,
+        800
+      ],
+      "bytes": 254993,
+      "sha256": "ddbbcd63186dd94364883bcd63806b02d5dc58543bac1f61b91e8f92343c9582",
+      "attribution": "Original generated artwork, OpenAI built-in imagegen",
+      "description": "Orbital command room with blue planet horizon and quiet areas for navigation and hero details.",
+      "prompt": "A wide original game background for Hero Manager: orbital command room and a blue planet horizon through wide windows, graphite metal, subtle cyan circuit lights, calm areas for real navigation, roster and hero details. Cinematic grounded sci-fi environment, spacious dark composition. Background painting only: no text, logos, labels, frames, UI, gradients or controls; no people.",
+      "routes": [
+        "PlayerHub"
+      ]
+    },
+    {
+      "id": "hero",
+      "source": "C:\\Users\\Dell\\.codex\\generated_images\\01a21390-8e99-74d0-9ba8-7057cfa4774e\\exec-d2c1d1c7-edb3-48e2-8b3b-c9ebf314f3e7.png",
+      "source_exists": true,
+      "source_size": [
+        1774,
+        887
+      ],
+      "source_sha256": "b871ad88c4852bfdd36d02ec737d8f57ff8ff88230ce469621d0475e78b8d00f",
+      "runtime": "client/assets/backgrounds/orbital/hero.jpg",
+      "runtime_size": [
+        1600,
+        800
+      ],
+      "bytes": 267158,
+      "sha256": "e7a4676b1b4437aef8aa3fb3e743c40d4ccc0fc4fc1ff3438016cb54bd5ea693",
+      "attribution": "Original generated artwork, OpenAI built-in imagegen",
+      "description": "Hero resonance chamber with empty central dais, angular graphite and cyan conduits.",
+      "prompt": "A wide original game background for Hero Manager: a futuristic hero resonance chamber with an empty central dais for the actual 3D character preview, angular graphite architecture and subtle cyan energy conduits. Quiet surroundings for real stats panels. Cinematic grounded sci-fi environment, softly lit, spacious. Background painting only: no text, logos, labels, frames, UI, gradients or controls; no people.",
+      "routes": [
+        "Hero",
+        "HeroDetail",
+        "Generate",
+        "DeletedHeroes (darker)"
+      ]
+    },
+    {
+      "id": "arena",
+      "source": "C:\\Users\\Dell\\.codex\\generated_images\\01a21390-8e99-74d0-9ba8-7057cfa4774e\\exec-811caf8e-7624-4e5a-9767-5a0c2b77310b.png",
+      "source_exists": true,
+      "source_size": [
+        1672,
+        941
+      ],
+      "source_sha256": "724f0c28dc8bc9e2e5010556ea61d97e54710365013686c762d4838cf116484a",
+      "runtime": "client/assets/backgrounds/orbital/arena.jpg",
+      "runtime_size": [
+        1599,
+        900
+      ],
+      "bytes": 279591,
+      "sha256": "40c1bad7091cd5be4e4e7700e668fece91c7845d99477adb032218e1366849da",
+      "attribution": "Original generated artwork, OpenAI built-in imagegen",
+      "description": "Dim PvP observation deck overlooking a distant arena and planet.",
+      "prompt": "A wide original game background for Hero Manager: a dim PvP observation deck inside an orbital sports circuit, overlooking a distant arena and planet, quiet graphite architecture and cyan accents, generous unobstructed space for real gameplay panels. Cinematic grounded sci-fi environment. Background painting only: no text, logos, labels, frames, UI, gradients or controls; no people.",
+      "routes": [
+        "Arena / PvP"
+      ]
+    },
+    {
+      "id": "raid",
+      "source": "C:\\Users\\Dell\\.codex\\generated_images\\01a21390-8e99-74d0-9ba8-7057cfa4774e\\exec-8370ddf9-b4b6-4e68-9de2-028743b27f09.png",
+      "source_exists": true,
+      "source_size": [
+        1774,
+        887
+      ],
+      "source_sha256": "524ec3cb85a151b46d7889a0f79220de37d4cf8ed3219848f8d68d1a74d58561",
+      "runtime": "client/assets/backgrounds/orbital/raid.jpg",
+      "runtime_size": [
+        1600,
+        800
+      ],
+      "bytes": 242980,
+      "sha256": "4fa8b42feb3bd17f22bf7b08b8ea3bbd7db27a6d578854c52d9be1d75b02329e",
+      "attribution": "Original generated artwork, OpenAI built-in imagegen",
+      "description": "Underground basalt vault with circular sealed door and cyan conduits.",
+      "prompt": "A wide original game background for Hero Manager: an underground basalt vault with a large circular sealed door, angular graphite technology and subtle cyan conduits, empty central foreground for an actual boss preview, atmospheric and restrained. Cinematic grounded sci-fi environment. Background painting only: no text, logos, labels, frames, UI, gradients or controls; no people.",
+      "routes": [
+        "Arena / Raid"
+      ]
+    },
+    {
+      "id": "warehouse",
+      "source": "C:\\Users\\Dell\\.codex\\generated_images\\01a21390-8e99-74d0-9ba8-7057cfa4774e\\exec-025e4e32-b89a-48d0-b4bf-eb9f1f078907.png",
+      "source_exists": true,
+      "source_size": [
+        1744,
+        902
+      ],
+      "source_sha256": "1ec3e8c003517ee2c8b047f2fc590a5dcc85703b23e61b4e0448288b4426cb9a",
+      "runtime": "client/assets/backgrounds/orbital/warehouse.jpg",
+      "runtime_size": [
+        1600,
+        828
+      ],
+      "bytes": 273878,
+      "sha256": "50b79e1c6b622cb5136aa77b851ae512062b0bfb1db6656f1418054f8298429e",
+      "attribution": "Original generated artwork, OpenAI built-in imagegen",
+      "description": "Cold orbital warehouse supply bay with cargo shelves flanking an open floor.",
+      "prompt": "Wide original background for Hero Manager game, a cold orbital warehouse supply bay with organized dark sci-fi cargo shelves and equipment crates flanking an open central floor. Subtle cyan practical lighting, dark graphite materials, restrained composition. Background only, no people, labels, text, UI, borders, gradients or logos.",
+      "routes": [
+        "Warehouse"
+      ]
+    },
+    {
+      "id": "forge",
+      "source": "C:\\Users\\Dell\\.codex\\generated_images\\01a21390-8e99-74d0-9ba8-7057cfa4774e\\exec-06e73a1c-747c-4d83-bc4c-f0d09f23ed11.png",
+      "source_exists": true,
+      "source_size": [
+        1672,
+        941
+      ],
+      "source_sha256": "00ff084fce1b7f53a7f0998fc32485f77783a9064b7ffef39d768e703b46f765",
+      "runtime": "client/assets/backgrounds/orbital/forge.jpg",
+      "runtime_size": [
+        1599,
+        900
+      ],
+      "bytes": 388860,
+      "sha256": "ea880169d5ca6ae9f145ce9e6ef0820893cfd646cc72265aa164b95be416571f",
+      "attribution": "Original generated artwork, OpenAI built-in imagegen",
+      "description": "Orbital forge fabrication bay with amber furnace at right.",
+      "prompt": "Wide original background for Hero Manager game, an orbital forge fabrication bay with a glowing amber industrial furnace on the right, dark angular graphite machinery and open work floor. Restrained orange and cyan practical lighting, space for actual game panels. Background only, no people, labels, text, UI, borders, gradients or logos.",
+      "routes": [
+        "Warehouse / recipe modal"
+      ]
+    },
+    {
+      "id": "auction",
+      "source": "C:\\Users\\Dell\\.codex\\generated_images\\01a21390-8e99-74d0-9ba8-7057cfa4774e\\exec-54d1878c-75d2-4ff5-b7bf-f378f062ed49.png",
+      "source_exists": true,
+      "source_size": [
+        1672,
+        941
+      ],
+      "source_sha256": "157f5df825c258e4187a5d3b95b2ea5b1a172a0cb13af0c64e01fcc8373e4209",
+      "runtime": "client/assets/backgrounds/orbital/auction.jpg",
+      "runtime_size": [
+        1599,
+        900
+      ],
+      "bytes": 317091,
+      "sha256": "01433f5810d5d55b50a80a16528ecb82eac4b6477d551ac9b3374a5fbacbf41f",
+      "attribution": "Original generated artwork, OpenAI built-in imagegen",
+      "description": "Refined dark orbital auction exchange overlooking a planet.",
+      "prompt": "Wide original background for Hero Manager game, a refined dark orbital auction exchange chamber overlooking a planet through a large panoramic window. Open central floor, understated cyan and amber lighting and graphite architecture. Background only, no people, labels, text, UI, borders, gradients or logos.",
+      "routes": [
+        "Auction"
+      ]
+    },
+    {
+      "id": "medical",
+      "source": "C:\\Users\\Dell\\.codex\\generated_images\\01a21390-8e99-74d0-9ba8-7057cfa4774e\\exec-a55e8118-84d9-4acc-b147-f9dc82a8a70f.png",
+      "source_exists": true,
+      "source_size": [
+        1672,
+        941
+      ],
+      "source_sha256": "4aab550cd5dfba41b45249a1ba778db91ef373aa27c3a8850e02dc7f23abcb12",
+      "runtime": "client/assets/backgrounds/orbital/medical.jpg",
+      "runtime_size": [
+        1599,
+        900
+      ],
+      "bytes": 152354,
+      "sha256": "1bae1594af3b708c60ad4c9e06913e4dce72ad08f1861e37133bd9402ab0fed0",
+      "attribution": "Original generated artwork, OpenAI built-in imagegen",
+      "description": "Muted mint futuristic recovery bay with treatment pods at the sides.",
+      "prompt": "Wide original background for Hero Manager game, a muted mint-lit futuristic medical recovery bay, graphite construction, two compact treatment pods at the sides and an open quiet center. Soft subdued light, suitable behind dense game panels. Background only, no people, labels, text, UI, borders, gradients or logos.",
+      "routes": [
+        "Medical"
+      ]
+    }
+  ]
+}

@@ -19,7 +19,7 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean, Column, DateTime, Enum, Float,
     ForeignKey, Integer, JSON, Numeric, String, Text,
-    UniqueConstraint, CheckConstraint,
+    UniqueConstraint, CheckConstraint, Index, text,
 )
 from sqlalchemy.orm import relationship
 
@@ -207,10 +207,31 @@ class HeroHealOrder(Base):
 
     status           = Column(Enum(HealStatus), nullable=False, default=HealStatus.in_progress)
     completed_at     = Column(DateTime, nullable=True)
+    body_status_at_start = Column(String(32), nullable=True)
+    body_updated_at_start = Column(DateTime, nullable=True)
+    completion_review_reason = Column(String(128), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("hero_id", "part_name", name="uq_heal_order_part"),
+        Index("uq_heal_order_active_part", "hero_id", "part_name", unique=True,
+              postgresql_where=text("status IN ('queued', 'in_progress')"),
+              sqlite_where=text("status IN ('queued', 'in_progress')")),
     )
+
+
+class HeroHealingOperation(Base):
+    """Immutable command/payment receipt; old orders retain their original payer."""
+    __tablename__ = "hero_healing_operations"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    operation_id = Column(String(128), nullable=False)
+    payload_checksum = Column(String(64), nullable=False)
+    operation_kind = Column(String(16), nullable=False)
+    order_id = Column(Integer, ForeignKey("hero_heal_orders.id"), nullable=False)
+    currency_transaction_id = Column(Integer, ForeignKey("currency_transactions.id"), nullable=True)
+    amount = Column(Numeric(10, 2), nullable=False)
+    result_json = Column(JSON, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    __table_args__ = (UniqueConstraint("user_id", "operation_id", name="uq_healing_operation"),)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

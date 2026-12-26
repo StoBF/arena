@@ -23,7 +23,7 @@ from sqlalchemy.orm import joinedload
 
 from app.core.enums import AuctionStatus
 from app.database.models.hero import Hero
-from app.database.models.models import Auction, Equipment, InventorySlot, Item, ItemInstance, Stash
+from app.database.models.models import Auction, Equipment, InventorySlot, Item, ItemInstance, Stash, ItemOwnership, ItemLocationState
 
 from app.services.hero_operational_state import hero_loadout_change_denial_reason
 
@@ -81,6 +81,31 @@ async def fetch_item_operational_snapshot(
     if not inst:
         return None
 
+    canonical = (await session.execute(
+        select(ItemOwnership).where(ItemOwnership.item_instance_id == int(item_instance_id))
+    )).scalars().first()
+    if canonical is not None:
+        state = str(canonical.location_type)
+        lock_reason = {
+            ItemLocationState.AUCTION_ESCROW.value: "This item is listed on auction and cannot be used.",
+            ItemLocationState.CRAFT_RESERVED.value: "This item is reserved for crafting and cannot be moved.",
+            ItemLocationState.EQUIPPED.value: "This item is equipped and cannot be moved from the warehouse.",
+            ItemLocationState.QUARANTINED.value: "This item is quarantined pending ownership conflict resolution.",
+        }.get(state)
+        if state == ItemLocationState.EQUIPPED.value and canonical.hero_id is not None:
+            hero = await session.get(Hero, int(canonical.hero_id))
+            if hero is not None:
+                lock_reason = await hero_loadout_change_denial_reason(session, hero) or lock_reason
+        return ItemOperationalSnapshot(
+            item_instance_id=int(inst.id), template_item_id=int(inst.template_item_id),
+            owner_user_id=int(canonical.owner_user_id),
+            in_inventory_grid=state == ItemLocationState.WAREHOUSE.value,
+            equipped_hero_id=int(canonical.hero_id) if canonical.hero_id is not None else None,
+            equipped_slot=str(canonical.equipment_slot) if canonical.equipment_slot else None,
+            active_auction_id=int(canonical.auction_id) if canonical.auction_id is not None else None,
+            lock_reason=lock_reason,
+        )
+
     grid = await session.execute(
         select(InventorySlot.id).where(InventorySlot.item_instance_id == item_instance_id).limit(1)
     )
@@ -133,6 +158,11 @@ async def validate_item_instance_owner(session: AsyncSession, user_id: int, item
 
 
 async def validate_item_instance_not_auction_listed(session: AsyncSession, item_instance_id: int) -> None:
+    canonical = (await session.execute(
+        select(ItemOwnership).where(ItemOwnership.item_instance_id == int(item_instance_id)).with_for_update()
+    )).scalars().first()
+    if canonical is not None and canonical.location_type == ItemLocationState.AUCTION_ESCROW.value:
+        raise HTTPException(status_code=409, detail={"code": "ITEM_AUCTION_RESERVED", "message": "This item is reserved by an auction."})
     aid = await _active_instance_auction_id(session, item_instance_id)
     if aid is not None:
         raise HTTPException(
@@ -143,6 +173,11 @@ async def validate_item_instance_not_auction_listed(session: AsyncSession, item_
 
 async def validate_item_instance_not_equipped_elsewhere(session: AsyncSession, item_instance_id: int) -> None:
     """Grid-only mutations: an instance must not still be referenced by equipment."""
+    canonical = (await session.execute(
+        select(ItemOwnership).where(ItemOwnership.item_instance_id == int(item_instance_id)).with_for_update()
+    )).scalars().first()
+    if canonical is not None and canonical.location_type == ItemLocationState.EQUIPPED.value:
+        raise HTTPException(status_code=409, detail={"code": "ITEM_ALREADY_EQUIPPED", "message": "This item is equipped and cannot be moved."})
     res = await session.execute(select(Equipment.id).where(Equipment.item_instance_id == item_instance_id).limit(1))
     if res.scalars().first() is not None:
         raise HTTPException(
@@ -188,6 +223,12 @@ async def validate_item_for_equip_instance_to_hero(
 ) -> Tuple[ItemInstance, Hero]:
     """Pre-checks for equipping a grid instance (caller still validates slot/template)."""
     inst = await validate_item_instance_owner(session, user_id, item_instance_id)
+    canonical = (await session.execute(
+        select(ItemOwnership).where(ItemOwnership.item_instance_id == int(item_instance_id)).with_for_update()
+    )).scalars().first()
+    if canonical is not None and canonical.location_type != ItemLocationState.WAREHOUSE.value:
+        code = "ITEM_AUCTION_RESERVED" if canonical.location_type == ItemLocationState.AUCTION_ESCROW.value else "ITEM_LOCATION_CONFLICT"
+        raise HTTPException(status_code=409, detail={"code": code, "message": "Item is not available in the warehouse."})
     await validate_item_instance_not_auction_listed(session, item_instance_id)
     hr = await session.execute(select(Hero).where(Hero.id == hero_id))
     hero = hr.scalars().first()
@@ -253,6 +294,7 @@ async def validate_item_instance_for_auction_listing(
     seller_id: int,
     item_id: int,
     item_instance_id: int,
+    expected_version: int | None = None,
 ) -> ItemInstance:
     """
     Unique item lot: instance must be owned, match template, sit in seller grid,
@@ -277,11 +319,15 @@ async def validate_item_instance_for_auction_listing(
     tpl = await session.get(Item, item_id)
     if not tpl:
         raise HTTPException(status_code=400, detail="Item template not found.")
-    if item_template_uses_stash_stack_auctions(tpl):
-        raise HTTPException(
-            status_code=400,
-            detail="Stackable resources must be listed from stash, not as a unique instance lot.",
-        )
+    canonical = (await session.execute(
+        select(ItemOwnership).where(ItemOwnership.item_instance_id == int(item_instance_id)).with_for_update()
+    )).scalars().first()
+    if canonical is not None and canonical.location_type == ItemLocationState.QUARANTINED.value:
+        raise HTTPException(status_code=409, detail={"code": "ITEM_QUARANTINED", "message": "This item is quarantined pending ownership conflict resolution."})
+    if canonical is not None and expected_version is not None and int(canonical.version) != int(expected_version):
+        raise HTTPException(status_code=409, detail={"code": "STALE_ITEM_VERSION", "message": "The item changed; refresh and retry."})
+    if canonical is not None and canonical.location_type != ItemLocationState.WAREHOUSE.value:
+        raise HTTPException(status_code=409, detail={"code": "ITEM_LOCATION_CONFLICT", "message": "Only a warehouse item can be listed."})
     eq = await session.execute(
         select(Equipment.id).where(Equipment.item_instance_id == item_instance_id).limit(1)
     )

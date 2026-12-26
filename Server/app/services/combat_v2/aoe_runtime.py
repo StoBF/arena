@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from app.services.combat_v2.causal_trace import producer as causal_producer
+from app.services.combat_v2.tactical_contract import active as tactical
+from app.services.combat_v2 import qualified_geometry as qg
+
 import math
 from dataclasses import dataclass
 from typing import Literal
@@ -83,6 +87,7 @@ def build_aoe_profile(skill: CompiledSkill) -> AoeProfile | None:
     )
 
 
+@causal_producer
 def select_affected_targets(
     *,
     context: SimulationContext,
@@ -142,6 +147,7 @@ def select_affected_targets(
     return ordered[: int(profile.max_targets)]
 
 
+@causal_producer
 def _candidate_in_shape(
     *,
     caster: CombatantRuntime,
@@ -223,6 +229,13 @@ def _in_line(
     candidate: CombatantRuntime,
     profile: AoeProfile,
 ) -> bool:
+    if tactical():
+        qg.point(caster.position_x_cm,caster.position_z_cm)
+        qg.point(primary_target.position_x_cm,primary_target.position_z_cm)
+        qg.point(candidate.position_x_cm,candidate.position_z_cm)
+        dx,dz=primary_target.position_x_cm-caster.position_x_cm,primary_target.position_z_cm-caster.position_z_cm
+        if dx==dz==0:return False
+        return qg.line_contains(dx,dz,candidate.position_x_cm-caster.position_x_cm,candidate.position_z_cm-caster.position_z_cm,profile.length_cm or 0,profile.radius_cm or 0)
     origin_x_cm = int(caster.position_x_cm)
     origin_z_cm = int(caster.position_z_cm)
     target_dx = int(primary_target.position_x_cm) - origin_x_cm
@@ -250,6 +263,13 @@ def _in_cone(
     candidate: CombatantRuntime,
     profile: AoeProfile,
 ) -> bool:
+    if tactical():
+        qg.point(caster.position_x_cm,caster.position_z_cm)
+        qg.point(primary_target.position_x_cm,primary_target.position_z_cm)
+        qg.point(candidate.position_x_cm,candidate.position_z_cm)
+        dx,dz=primary_target.position_x_cm-caster.position_x_cm,primary_target.position_z_cm-caster.position_z_cm
+        if dx==dz==0:return False
+        return qg.cone_contains(dx,dz,candidate.position_x_cm-caster.position_x_cm,candidate.position_z_cm-caster.position_z_cm,profile.length_cm or 0,profile.angle_deg or 0)
     origin_x_cm = int(caster.position_x_cm)
     origin_z_cm = int(caster.position_z_cm)
     target_dx = int(primary_target.position_x_cm) - origin_x_cm

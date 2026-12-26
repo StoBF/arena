@@ -433,6 +433,7 @@ def test_requires_vision_false_ignores_distance() -> None:
         team_id="a",
         hero_id=1,
         user_id=1,
+        spawn_x_cm=1200,
         spawn_z_cm=-1800,
         vision_range_cm=50,
         skills=[sk],
@@ -442,11 +443,12 @@ def test_requires_vision_false_ignores_distance() -> None:
         team_id="b",
         hero_id=2,
         user_id=2,
+        spawn_x_cm=1200,
         spawn_z_cm=1800,
         skills=[],
     )
-    caster = CombatantRuntime(snapshot=caster_snap, hp=200, stamina=100, position_x_cm=0, position_z_cm=-1800, facing_deg=0)
-    target = CombatantRuntime(snapshot=target_snap, hp=200, stamina=100, position_x_cm=0, position_z_cm=1800, facing_deg=180)
+    caster = CombatantRuntime(snapshot=caster_snap, hp=200, stamina=100, position_x_cm=1200, position_z_cm=-1800, facing_deg=0)
+    target = CombatantRuntime(snapshot=target_snap, hp=200, stamina=100, position_x_cm=1200, position_z_cm=1800, facing_deg=180)
     ctx = SimulationContext.from_initial_state(
         _initial_state(participants=[caster_snap, target_snap], battle_uuid="vision-off")
     )

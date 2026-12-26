@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.services.combat_v2.causal_trace import producer as causal_producer
+
 import math
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -55,16 +57,25 @@ class PerceptionRuntime:
     def profile_for(self, combatant: CombatantRuntime) -> PerceptionProfile:
         return build_perception_profile(combatant.snapshot)
 
+    @causal_producer
     def update_all(self, context: "SimulationContext") -> None:
         for team_id in ("a", "b"):
             self._update_team(context=context, team_id=team_id)  # type: ignore[arg-type]
         for combatant in context.combatants_by_id.values():
             state = self._team_states[combatant.snapshot.team_id]
+            combatant.visible_target_ids = sorted(state.visible_enemy_ids)
             combatant.target_visible = (
                 combatant.current_target_id in state.visible_enemy_ids
                 if combatant.current_target_id is not None
                 else False
             )
+            combatant.primary_target_id = (
+                combatant.current_target_id
+                if combatant.current_target_id in state.visible_enemy_ids
+                else None
+            )
+            if combatant.primary_target_id is not None:
+                combatant.last_seen_target_tick = int(context.current_tick)
             combatant.perception_state = {
                 "visible_enemy_ids": sorted(state.visible_enemy_ids),
                 "last_known_enemy_positions": dict(sorted(state.last_known_enemy_positions.items())),
@@ -80,10 +91,70 @@ class PerceptionRuntime:
     def visible_enemy_ids_for(self, combatant: CombatantRuntime) -> set[str]:
         return set(self._team_states[combatant.snapshot.team_id].visible_enemy_ids)
 
+    def seen_this_tick(self, actor: CombatantRuntime, tick: int) -> set[str]:
+        """Do not reveal new windups during the lost-contact grace period."""
+        state = self._team_states[actor.snapshot.team_id]
+        return {cid for cid in state.visible_enemy_ids
+                if state.known_targets_by_id[cid].last_visible_tick == tick}
+
     def last_known_position_for(self, *, actor: CombatantRuntime, target_id: str) -> dict[str, int] | None:
         value = self._team_states[actor.snapshot.team_id].last_known_enemy_positions.get(target_id)
         return dict(value) if value is not None else None
 
+    def reveal_attacker_to_victim(
+        self,
+        *,
+        context: "SimulationContext",
+        victim: CombatantRuntime,
+        attacker: CombatantRuntime,
+        reason: str = "revealed_by_damage",
+    ) -> None:
+        """Reveal an unseen damage source to the victim team deterministically."""
+
+        if victim.snapshot.team_id == attacker.snapshot.team_id:
+            return
+        state = self._team_states[victim.snapshot.team_id]
+        target_id = attacker.snapshot.combatant_id
+        known = state.known_targets_by_id.get(target_id)
+        if known is None:
+            known = KnownTargetState(target_id=target_id)
+            state.known_targets_by_id[target_id] = known
+        was_visible = known.visible
+        known.visible = True
+        known.last_seen_position_cm = _position(attacker)
+        known.last_visible_tick = int(context.current_tick)
+        known.last_lost_tick = None
+        if known.first_spotted_tick is None:
+            known.first_spotted_tick = int(context.current_tick)
+        if victim.snapshot.combatant_id not in known.spotted_by:
+            known.spotted_by.append(victim.snapshot.combatant_id)
+            known.spotted_by.sort()
+        state.visible_enemy_ids.add(target_id)
+        state.last_known_enemy_positions[target_id] = _position(attacker)
+        victim.visible_target_ids = sorted(state.visible_enemy_ids)
+        victim.revealed_by_damage_from[target_id] = int(context.current_tick)
+        victim.perception_state = {
+            "visible_enemy_ids": sorted(state.visible_enemy_ids),
+            "last_known_enemy_positions": dict(sorted(state.last_known_enemy_positions.items())),
+        }
+        if was_visible:
+            return
+        context.emitter.emit(
+            tick=context.current_tick,
+            phase=context.current_phase,
+            event_type=CombatV2EventType.TARGET_REVEALED,
+            actor=victim,
+            targets=[attacker],
+            payload={
+                "target_id": target_id,
+                "revealed_by": victim.snapshot.combatant_id,
+                "position": _position(attacker),
+                "reason": reason,
+            },
+            importance=22,
+        )
+
+    @causal_producer
     def search_waypoint_for(self, context: "SimulationContext", combatant: CombatantRuntime) -> dict[str, int]:
         state = self._team_states[combatant.snapshot.team_id]
         for target_id in sorted(state.last_known_enemy_positions):
@@ -97,6 +168,7 @@ class PerceptionRuntime:
         combatant.current_search_waypoint_cm = dict(waypoints[index])
         return dict(waypoints[index])
 
+    @causal_producer
     def _update_team(self, *, context: "SimulationContext", team_id: TeamId) -> None:
         self._evaluated_teams.add(team_id)
         state = self._team_states[team_id]
@@ -119,10 +191,10 @@ class PerceptionRuntime:
 
             spotted_by = currently_visible.get(target_id, [])
             if spotted_by:
-                observers = sorted(spotted_by, key=lambda item: item[0].snapshot.combatant_id)
+                visible_observers = sorted(spotted_by, key=lambda item: item[0].snapshot.combatant_id)
                 was_visible = known.visible
                 known.visible = True
-                known.spotted_by = [observer.snapshot.combatant_id for observer, _ in observers]
+                known.spotted_by = [observer.snapshot.combatant_id for observer, _ in visible_observers]
                 known.last_seen_position_cm = _position(enemy)
                 known.last_visible_tick = int(context.current_tick)
                 known.last_lost_tick = None
@@ -131,7 +203,9 @@ class PerceptionRuntime:
                 state.visible_enemy_ids.add(target_id)
                 state.last_known_enemy_positions[target_id] = _position(enemy)
                 if not was_visible:
-                    observer, profile = observers[0]
+                    observer, profile = visible_observers[0]
+                    if context.first_contact_tick_recorded is None:
+                        context.first_contact_tick_recorded = int(context.current_tick)
                     context.emitter.emit(
                         tick=context.current_tick,
                         phase=context.current_phase,
@@ -220,6 +294,11 @@ def build_perception_profile(snapshot: CombatantSnapshot) -> PerceptionProfile:
 
 
 def _search_waypoints(context: "SimulationContext", team_id: TeamId) -> list[dict[str, int]]:
+    if context.arena_runtime is not None:
+        explicit = context.arena_runtime.get_search_waypoints(team_id)
+        if explicit:
+            return [{"x": int(row["x"]), "z": int(row["z"])} for row in explicit]
+
     bounds = context.arena_runtime.get_bounds() if context.arena_runtime is not None else None
     if bounds is None:
         return [{"x": 0, "z": 0}, {"x": -300, "z": 300}, {"x": 300, "z": -300}]
@@ -250,6 +329,10 @@ def _search_waypoint_index(combatant: CombatantRuntime, waypoint_count: int) -> 
 
 
 def _distance_cm(source: CombatantRuntime, target: CombatantRuntime) -> int:
+    from app.services.combat_v2.qualified_contract import active
+    if active(source):
+        from app.services.combat_v2.qualified_geometry import distance
+        return distance(source.position_x_cm, source.position_z_cm, target.position_x_cm, target.position_z_cm)
     dx = int(target.position_x_cm) - int(source.position_x_cm)
     dz = int(target.position_z_cm) - int(source.position_z_cm)
     return int(round(math.sqrt(float(dx * dx + dz * dz))))

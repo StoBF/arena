@@ -1,12 +1,13 @@
-from dotenv import load_dotenv
-load_dotenv()  # тепер os.getenv() підхоплює ваш .env
+import os
+# app.core.config owns the single installation dotenv and source precedence.
+# An earlier implicit load_dotenv() here could load a different legacy file,
+# make it look like process configuration, and split API/migration DB targets.
 
 import logging
-import os
 import urllib.parse
 import asyncpg
 import asyncio
-from contextlib import asynccontextmanager, suppress
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from app.core.log_config import setup_logging
 
 from fastapi import FastAPI, Request
@@ -14,6 +15,7 @@ from fastapi.responses import JSONResponse
 from starlette.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
+from fastapi.encoders import jsonable_encoder
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from sqlalchemy.exc import SQLAlchemyError
 import time
@@ -24,13 +26,19 @@ from slowapi.errors import RateLimitExceeded
 from sqlalchemy import text
 from app.core.redis_cache import redis_cache
 
-from app.core.config import settings
+from app.core.config import settings, validate_crafting_operational_settings
+from app.services.combat_v2.authority_mode import resolve_combat_v2_authority_decision
 from app.database.session import create_db_and_tables, AsyncSessionLocal, engine
 from app.routers import auth, hero, auction, bid, announcement, inventory, equipment, chat
-from app.tasks.cleanup import delete_old_heroes_task
+from app.routers import training
+from app.tasks.cleanup import delete_old_heroes_task, cleanup_contact_previews_task
 from app.tasks.auctions import close_expired_auctions_task, run_auction_sweep_once
+from app.tasks.crafting import craft_completion_task, new_worker_state
 from app.services.tactical_room_cleanup import cleanup_stale_tactical_rooms
 from app.routers.health import router as health_router
+from app.routers.control_center import router as control_center_router
+from app.services.connection_presence import ConnectionPresence, WebSocketPresenceMiddleware
+from app.services.control_center_startup import managed_startup, verify_existing_database
 from app.routers.battle import router as battle_router
 from app.routers.raid import router as raid_router
 from app.routers.craft import router as craft_router
@@ -54,12 +62,14 @@ from app.routers.raid_boss import (
     coalition_router as raid_coalition_router,
     access_router as raid_access_router,
 )
+from app.routers.raid_lifecycle import router as raid_lifecycle_router
 from app.routers.daily_quests import router as daily_quests_router
 from app.routers.betting import router as betting_router
 from app.routers.healing import router as healing_router
 from app.routers.resurrection import router as resurrection_router
 from app.routers.currency_shop import router as currency_shop_router
 from app.routers.alliance import router as alliance_router
+from app.routers.sponsorship import router as sponsorship_router
 
 setup_logging()
 
@@ -131,46 +141,80 @@ def _run_alembic_upgrade() -> None:
 
 
 def _combat_v2_replay_generation_status() -> str:
-    mode = str(settings.COMBAT_V2_AUTHORITY_MODE or "").strip().lower()
-    require_allowlist = bool(settings.COMBAT_V2_REQUIRE_ALLOWLIST_FOR_AUTHORITY)
-    allowlist = str(settings.COMBAT_V2_ROOM_ALLOWLIST or "").strip()
-    if mode in ("full_authority", "authority_with_legacy_fallback"):
-        if require_allowlist:
-            return "enabled_for_allowlisted_rooms" if allowlist else "disabled_by_empty_allowlist"
-        return "enabled"
-    if mode == "dual_run_compare":
-        if not settings.COMBAT_V2_DUAL_RUN_PERSIST_COMPLETED:
-            return "compare_only_no_completed_replay"
-        if require_allowlist:
-            return "dual_run_persist_for_allowlisted_rooms" if allowlist else "disabled_by_empty_allowlist"
-        return "dual_run_persist_enabled"
-    if mode == "prepare_only":
-        return "prepare_only_no_completed_replay"
-    return "disabled"
+    decision = resolve_combat_v2_authority_decision()
+    if decision.effective_mode.value == "dual_run_compare" and not settings.COMBAT_V2_DUAL_RUN_PERSIST_COMPLETED:
+        return "compare_only_no_completed_replay"
+    return decision.effective_mode.value
 
 
 def _log_combat_v2_config() -> None:
+    decision = resolve_combat_v2_authority_decision()
     logging.info(
-        "combat_v2.config mode=%s require_allowlist=%s room_allowlist=%s replay_generation=%s app_env=%s",
-        settings.COMBAT_V2_AUTHORITY_MODE,
-        str(bool(settings.COMBAT_V2_REQUIRE_ALLOWLIST_FOR_AUTHORITY)).lower(),
-        settings.COMBAT_V2_ROOM_ALLOWLIST or "",
+        "combat_v2.config requested_mode=%s effective_mode=%s reason=%s valid=%s "
+        "require_allowlist=%s allowlist_entry_count=%s fallback_allowed=%s replay_generation=%s app_env=%s source=%s",
+        decision.requested_mode,
+        decision.effective_mode.value,
+        decision.reason_code.value,
+        decision.configuration_valid,
+        str(decision.allowlist_required).lower(),
+        decision.allowlist_entry_count,
+        str(decision.fallback_allowed).lower(),
         _combat_v2_replay_generation_status(),
-        settings.APP_ENV,
+        decision.environment,
+        decision.configuration_source,
     )
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    managed = managed_startup()
+    app.state.control_started_at = time.monotonic()
+    # Operational state is owned by this FastAPI app instance.  It is reset on
+    # every lifespan entry so test apps and multiple workers cannot inherit a
+    # stale readiness result from another process.
+    app.state.startup_complete = False
+    app.state.shutdown_in_progress = False
+    app.state.startup_checks = {
+        "database_initialization": False,
+        "seed_bootstrap": False,
+        "auction_initialization": False,
+        "stale_room_initialization": False,
+        "background_tasks": False,
+        "startup_failure": False,
+        "crafting_configuration": False,
+    }
+    app.state.crafting_worker_state = new_worker_state()
+    try:
+        validate_crafting_operational_settings()
+        app.state.startup_checks["crafting_configuration"] = True
+    except Exception:
+        app.state.startup_checks["startup_failure"] = True
+        logging.exception("[CRAFT] invalid operational worker configuration")
     _log_combat_v2_config()
-    await wait_for_postgres_ready()
-    await create_database_if_not_exists()
-    await create_db_and_tables()
+    database_ready = True
+    try:
+        if managed:
+            # The desktop has already authenticated, backed up and upgraded
+            # through its single serialized preparation owner. Lifespan only
+            # admits the verified schema; it never races that owner.
+            await verify_existing_database(engine, settings.DATABASE_URL)
+        else:
+            await wait_for_postgres_ready()
+            await create_database_if_not_exists()
+            await create_db_and_tables()
+        app.state.startup_checks["database_initialization"] = True
+    except Exception:
+        # Keep the process alive for diagnostics.  /health/live remains useful
+        # for restart decisions while /health/ready returns 503 until the DB
+        # probe recovers.  No request path is admitted by this state.
+        database_ready = False
+        app.state.startup_checks["startup_failure"] = True
+        logging.exception("[STARTUP] database initialization failed; serving diagnostics only")
 
     # Apply any pending Alembic migrations before accepting traffic (optional).
     # IMPORTANT: In production, migrations are typically run externally before Uvicorn starts.
     # Running Alembic again here can hang startup due to locks or environment mismatch.
-    if settings.RUN_ALEMBIC_ON_STARTUP:
+    if not managed and settings.RUN_ALEMBIC_ON_STARTUP and database_ready:
         loop = asyncio.get_event_loop()
         try:
             await asyncio.wait_for(
@@ -178,36 +222,55 @@ async def lifespan(app: FastAPI):
                 timeout=max(5.0, float(settings.ALEMBIC_STARTUP_TIMEOUT_SECONDS)),
             )
         except asyncio.TimeoutError:
+            app.state.startup_checks["startup_failure"] = True
             logging.error(
                 "[ALEMBIC] startup upgrade timed out after %ss; continuing startup without waiting",
                 settings.ALEMBIC_STARTUP_TIMEOUT_SECONDS,
             )
         except Exception:
+            app.state.startup_checks["startup_failure"] = True
             logging.exception("[ALEMBIC] startup upgrade failed; continuing startup")
     else:
-        logging.info("[ALEMBIC] startup auto-upgrade disabled (RUN_ALEMBIC_ON_STARTUP=false)")
+        logging.info(
+            "[ALEMBIC] lifespan upgrade skipped (enabled=%s database_ready=%s; managed preparation owns migrations)",
+            settings.RUN_ALEMBIC_ON_STARTUP,
+            database_ready,
+        )
 
     # Seed reference data (resources, armor items, set bonuses)
     try:
-        from app.database.seeds.resources_seed import seed_resources
-        from app.database.seeds.armor_seed import seed_armor
-        async with AsyncSessionLocal() as _seed_session:
-            await seed_resources(_seed_session)
-            await seed_armor(_seed_session)
+        if not database_ready:
+            raise RuntimeError("database initialization unavailable")
+        if not managed:
+            from app.database.seeds.resources_seed import seed_resources
+            from app.database.seeds.armor_seed import seed_armor
+            async with AsyncSessionLocal() as _seed_session:
+                await seed_resources(_seed_session)
+                await seed_armor(_seed_session)
+        app.state.startup_checks["seed_bootstrap"] = True
     except Exception:
         logging.exception("[SEED] startup seed failed; continuing")
 
-    if settings.REDIS_URL:
-        await redis_cache.connect()
+    if settings.REDIS_URL and database_ready:
+        try:
+            await redis_cache.connect()
+        except Exception:
+            app.state.startup_checks["startup_failure"] = True
+            logging.exception("[REDIS] startup connection failed; serving diagnostics only")
 
     try:
+        if not database_ready:
+            raise RuntimeError("database initialization unavailable")
         async with AsyncSessionLocal() as session:
             async with session.begin():
                 await run_auction_sweep_once(session)
+        app.state.startup_checks["auction_initialization"] = True
     except Exception:
         logging.exception("[AUCTION] startup sweep failed; continuing application startup")
 
     try:
+        if not database_ready:
+            raise RuntimeError("database initialization unavailable")
         async with AsyncSessionLocal() as session:
             async with session.begin():
                 result = await cleanup_stale_tactical_rooms(
@@ -220,22 +283,50 @@ async def lifespan(app: FastAPI):
                     result.get("checked", 0),
                     settings.TACTICAL_ROOM_STALE_MINUTES,
                 )
+        app.state.startup_checks["stale_room_initialization"] = True
     except Exception:
         logging.exception("[ROOM CLEANUP] startup stale tactical sweep failed; continuing application startup")
 
-    cleanup_task = asyncio.create_task(delete_old_heroes_task())
-    auctions_task = asyncio.create_task(close_expired_auctions_task())
+    execution_stack = AsyncExitStack()
+    if database_ready:
+        try:
+            from app.services.battle_execution.application import automatic_duel_runtime
+            await execution_stack.enter_async_context(automatic_duel_runtime(app, settings))
+            app.state.startup_checks["automatic_duel_execution"] = True
+        except Exception:
+            app.state.startup_checks["automatic_duel_execution"] = False
+            app.state.startup_checks["startup_failure"] = True
+            logging.exception("[DUEL] durable execution startup failed")
+    cleanup_task = asyncio.create_task(delete_old_heroes_task()) if database_ready else None
+    contact_cleanup_task = asyncio.create_task(cleanup_contact_previews_task()) if database_ready else None
+    auctions_task = asyncio.create_task(close_expired_auctions_task()) if database_ready else None
+    crafting_task = asyncio.create_task(craft_completion_task(worker_state=app.state.crafting_worker_state)) if (
+        database_ready and app.state.startup_checks["crafting_configuration"] and settings.CRAFT_WORKER_ENABLED
+    ) else None
     app.state.cleanup_task = cleanup_task
+    app.state.contact_cleanup_task = contact_cleanup_task
     app.state.auctions_task = auctions_task
+    app.state.crafting_task = crafting_task
+    app.state.startup_checks["background_tasks"] = bool(
+        database_ready and cleanup_task is not None and auctions_task is not None
+        and (crafting_task is not None or not settings.CRAFT_WORKER_ENABLED)
+    )
+    app.state.startup_complete = True
 
     try:
         yield
     finally:
-        for task in (cleanup_task, auctions_task):
+        app.state.shutdown_in_progress = True
+        app.state.startup_complete = False
+        app.state.startup_checks["background_tasks"] = False
+        for task in (cleanup_task, contact_cleanup_task, auctions_task, crafting_task):
+            if task is None:
+                continue
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
 
+        await execution_stack.aclose()
         await engine.dispose()
 
         if settings.REDIS_URL:
@@ -243,6 +334,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Hero Manager API", openapi_tags=tags_metadata, lifespan=lifespan)
+app.state.control_presence = ConnectionPresence()
+app.add_middleware(WebSocketPresenceMiddleware, registry=app.state.control_presence)
 
 # Rate limiter
 limiter = Limiter(key_func=get_remote_address, default_limits=["10/second"])
@@ -383,12 +476,21 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
         content={"detail": exc.detail},
     )
 
+from app.domain.management_health import ManagementHealthError
+
+@app.exception_handler(ManagementHealthError)
+async def management_health_exception_handler(request: Request, exc: ManagementHealthError):
+    return JSONResponse(status_code=409, content={"detail": {
+        "code": exc.code, "field": exc.field,
+        "message": "Hero health data requires review; no automatic repair was applied.",
+    }})
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     logging.error(f"Validation error: {exc.errors()}")
     return JSONResponse(
         status_code=422,
-        content={"detail": exc.errors()},
+        content=jsonable_encoder({"detail": exc.errors()}),
     )
 
 @app.exception_handler(SQLAlchemyError)
@@ -413,6 +515,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 # Підключення маршрутів
 app.include_router(auth.router, prefix="/auth", tags=["Auth"])
 app.include_router(hero.router)
+app.include_router(training.router)
 app.include_router(auction.router)
 app.include_router(bid.router)
 app.include_router(announcement.router)
@@ -497,6 +600,7 @@ async def wait_for_postgres_ready() -> None:
 
 # Add health router
 app.include_router(health_router)
+app.include_router(control_center_router)
 
 # Add domain routers
 app.include_router(battle_router)
@@ -520,14 +624,18 @@ app.include_router(raid_boss_router)
 app.include_router(raid_rooms_router)
 app.include_router(raid_coalition_router)
 app.include_router(raid_access_router)
+app.include_router(raid_lifecycle_router)
 
 # Game Systems v1
 app.include_router(daily_quests_router)
 app.include_router(betting_router)
+from app.routers.fixed_betting import router as fixed_betting_router
+app.include_router(fixed_betting_router)
 app.include_router(healing_router)
 app.include_router(resurrection_router)
 app.include_router(currency_shop_router)
 app.include_router(alliance_router)
+app.include_router(sponsorship_router)
 
 if __name__ == "__main__":
     import uvicorn

@@ -32,12 +32,28 @@ var facing_deg: int = 0
 var runtime_state: String = "ready"
 var current_control_state: String = "none"
 var current_action: String = ""
+var last_hit_zone: String = ""
+const AnatomyContract := preload("res://scripts/combat_replay/ReplayAnatomyContract.gd")
+var anatomy_version: int = 1
+var zone_order: Array = AnatomyContract.LEGACY_ZONES.duplicate()
+var zone_trauma: Dictionary = {"HEAD": 0.0, "TORSO": 0.0, "ARMS": 0.0, "LEGS": 0.0}
+var injuries: Dictionary = {}
+var chain_depth: int = 0
+var initiative_until_tick: int = 0
+var initiative_reason: String = ""
+var parry_active_until_tick: int = 0
+var parry_recovery_until_tick: int = 0
 var current_target_id: String = ""
 var last_movement_intent: String = ""
 var last_movement_reason: String = ""
 var last_movement_path_debug: Dictionary = {}
 var active_zone_memberships: Dictionary = {}
 var last_terrain_event: Dictionary = {}
+var guard_active: bool = false
+var guard_lockout_until_tick: int = 0
+var posture_current: float = 100.0
+var posture_max: float = 100.0
+var knockdown_phase: String = ""
 var is_dead: bool = false
 
 var _active_effects_by_key: Dictionary = {}
@@ -51,8 +67,16 @@ var _move_start_cm: Vector2 = Vector2.ZERO
 var _move_end_cm: Vector2 = Vector2.ZERO
 var _move_start_time_ms: float = 0.0
 var _move_end_time_ms: float = 0.0
+var _move_path_points_cm: Array[Vector2] = []
+var _move_path_segment_start_times_ms: Array[float] = []
+var _move_path_segment_end_times_ms: Array[float] = []
 var _flash_color: Color = Color.TRANSPARENT
 var _flash_alpha: float = 0.0
+var _feedback_time_ms := 0.0
+var _flash_started_ms := -1.0
+var _flash_peak_alpha := 0.0
+var _pulse_started_ms := -1.0
+var _feedback_reduced_motion := false
 
 var _background: ColorRect
 var _name_label: Label
@@ -61,6 +85,8 @@ var _detail_label: Label
 var _missing_ui_warnings: Dictionary = {}
 var _ui_build_failed: bool = false
 var _visual_3d: Node
+var _batch_ui_updates := false
+var _ui_update_pending := false
 
 
 func _ready() -> void:
@@ -74,10 +100,25 @@ func _ready() -> void:
 
 func bind_3d_visual(visual: Node) -> void:
 	_visual_3d = visual
+	_call_visual_3d("set_ui_batching", [_batch_ui_updates])
 	_sync_3d_state()
 
 
+func set_ui_batching(enabled: bool) -> void:
+	_batch_ui_updates = enabled
+	_call_visual_3d("set_ui_batching", [enabled])
+	if not enabled and _ui_update_pending:
+		_ui_update_pending = false
+		_refresh_ui()
+
+
+func get_3d_visual() -> Node:
+	return _visual_3d
+
+
 func configure_from_snapshot(snapshot: Dictionary) -> void:
+	restore_anatomy_state(snapshot)
+	last_hit_zone = ""
 	combatant_id = str(snapshot.get("combatant_id", combatant_id))
 	hero_id = int(snapshot.get("hero_id", hero_id))
 	user_id = int(snapshot.get("user_id", user_id))
@@ -102,6 +143,18 @@ func configure_from_snapshot(snapshot: Dictionary) -> void:
 
 
 func apply_runtime_state(state: Dictionary) -> void:
+	restore_anatomy_state(state)
+	last_hit_zone = str(state.get("last_hit_zone") if state.get("last_hit_zone") != null else "")
+	chain_depth = int(state.get("chain_depth", 0))
+	initiative_until_tick = int(state.get("initiative_until_tick", 0))
+	initiative_reason = str(state.get("initiative_reason") if state.get("initiative_reason") != null else "")
+	parry_active_until_tick = int(state.get("parry_active_until_tick", 0))
+	parry_recovery_until_tick = int(state.get("parry_recovery_until_tick", 0))
+	guard_active = bool(state.get("guard_active", false))
+	guard_lockout_until_tick = int(state.get("guard_lockout_until_tick", 0))
+	posture_current = float(state.get("posture_current", posture_current))
+	posture_max = float(state.get("posture_max", posture_max))
+	knockdown_phase = ("get_up" if bool(state.get("knockdown_get_up_started", false)) else "downed") if bool(state.get("is_downed", false)) else ""
 	if state.has("hero_id"):
 		hero_id = int(state.get("hero_id", hero_id))
 	if state.has("team_id"):
@@ -149,6 +202,8 @@ func set_view_position(view_position: Vector2) -> void:
 
 
 func set_facing(value: int) -> void:
+	if is_warden_special_locked():
+		return
 	facing_deg = value
 	_call_visual_3d("set_facing", [facing_deg])
 	queue_redraw()
@@ -279,7 +334,10 @@ func set_target_marker(value: bool) -> void:
 
 
 func set_debug_tick(value: int) -> void:
-	_debug_current_tick = max(0, value)
+	var next_tick := maxi(0, value)
+	if next_tick == _debug_current_tick:
+		return
+	_debug_current_tick = next_tick
 	_call_visual_3d("set_debug_tick", [_debug_current_tick])
 	_refresh_ui()
 
@@ -296,7 +354,10 @@ func set_active_effects(raw_effects: Variant) -> void:
 		for raw_effect in raw_effects:
 			if not (raw_effect is Dictionary):
 				continue
-			var effect: Dictionary = raw_effect
+			var effect: Dictionary = raw_effect.duplicate(true)
+			var payload: Dictionary = effect.get("payload", {})
+			for key in ["hit_zone", "localized_effect", "guard_posture_received_pct", "stagger_received_pct"]:
+				if payload.has(key): effect[key] = payload[key]
 			var effect_key: String = str(effect.get("effect_instance_id", effect.get("control_state", effect.get("effect_type", "effect"))))
 			_active_effects_by_key[effect_key] = effect.duplicate(true)
 	_recompute_control_state()
@@ -319,11 +380,31 @@ func remove_effect(effect_key: String) -> void:
 	_refresh_ui()
 
 
-func snap_to_world_position(world_position_cm: Vector2) -> void:
+func snap_to_world_position(world_position_cm: Vector2, preserve_locomotion: bool = false) -> void:
 	position_cm = world_position_cm
 	_snap_render_position()
-	_call_visual_3d("snap_to_world_position", [position_cm])
+	_call_visual_3d("snap_to_world_position", [position_cm, preserve_locomotion])
 	_refresh_ui()
+
+
+func set_locomotion_forced(value: bool) -> void:
+	_call_visual_3d("set_locomotion_forced", [value])
+
+
+func begin_traversal(state: Dictionary, tick_duration_ms: float) -> void:
+	_call_visual_3d("begin_traversal", [state, tick_duration_ms])
+
+
+func finish_traversal(state: Dictionary, tick_duration_ms: float, interrupted: bool) -> void:
+	_call_visual_3d("finish_traversal", [state, tick_duration_ms, interrupted])
+
+
+func restore_terminal_airborne(state: Dictionary, tick_duration_ms: float = 100.0) -> void:
+	_call_visual_3d("restore_terminal_airborne", [state, tick_duration_ms])
+
+
+func track_traversal_segment(payload: Dictionary, start_ms: float, duration_ms: float) -> void:
+	_call_visual_3d("track_traversal_segment", [payload, start_ms, duration_ms])
 
 
 func move_to_world_position(
@@ -331,6 +412,7 @@ func move_to_world_position(
 	start_time_ms: float,
 	duration_ms: float = _DEFAULT_MOVE_DURATION_MS,
 ) -> void:
+	_clear_move_path()
 	var render_position: Vector2 = get_render_position_cm(start_time_ms)
 	_move_start_cm = render_position
 	_move_end_cm = world_position_cm
@@ -342,7 +424,45 @@ func move_to_world_position(
 	_refresh_ui()
 
 
+func move_along_world_path(
+	path_points_cm: Array[Vector2],
+	start_time_ms: float,
+	duration_ms: float = _DEFAULT_MOVE_DURATION_MS,
+) -> void:
+	var sanitized_points: Array[Vector2] = _dedupe_path_points(path_points_cm)
+	if sanitized_points.size() < 2:
+		if sanitized_points.size() == 1:
+			move_to_world_position(sanitized_points[0], start_time_ms, duration_ms)
+		return
+
+	_move_path_points_cm = sanitized_points
+	_move_path_segment_start_times_ms.clear()
+	_move_path_segment_end_times_ms.clear()
+	_move_start_cm = sanitized_points[0]
+	_move_end_cm = sanitized_points[sanitized_points.size() - 1]
+	_move_start_time_ms = start_time_ms
+	_move_end_time_ms = start_time_ms + max(50.0, duration_ms)
+	position_cm = _move_end_cm
+	_display_position_cm = _move_start_cm
+
+	var total_distance: float = _path_total_distance(_move_path_points_cm)
+	var cursor_ms: float = _move_start_time_ms
+	var total_duration_ms: float = max(50.0, duration_ms)
+	for index: int in range(0, _move_path_points_cm.size() - 1):
+		var segment_distance: float = _move_path_points_cm[index].distance_to(_move_path_points_cm[index + 1])
+		var ratio: float = segment_distance / total_distance if total_distance > 2.0 else 1.0 / float(max(1, _move_path_points_cm.size() - 1))
+		var segment_duration: float = max(1.0, total_duration_ms * ratio)
+		_move_path_segment_start_times_ms.append(cursor_ms)
+		cursor_ms = min(_move_end_time_ms, cursor_ms + segment_duration)
+		_move_path_segment_end_times_ms.append(cursor_ms)
+
+	_call_visual_3d("move_along_world_path", [_move_path_points_cm, start_time_ms, duration_ms])
+	_refresh_ui()
+
+
 func get_render_position_cm(current_time_ms: float) -> Vector2:
+	if _move_path_points_cm.size() >= 2:
+		return _render_position_on_path(current_time_ms)
 	if _move_end_time_ms <= _move_start_time_ms:
 		_display_position_cm = position_cm
 		return _display_position_cm
@@ -361,36 +481,33 @@ func get_render_position_cm(current_time_ms: float) -> Vector2:
 	return _display_position_cm
 
 
-func pulse_attack() -> void:
-	if not is_inside_tree():
-		return
-	scale = Vector2.ONE
-	var tween: Tween = create_tween()
-	tween.tween_property(self, "scale", Vector2(1.06, 1.06), 0.08)
-	tween.tween_property(self, "scale", Vector2.ONE, 0.10)
+func pulse_attack(event_time_ms: float = -1.0) -> void:
+	_pulse_started_ms = event_time_ms if event_time_ms >= 0.0 else _feedback_time_ms
+	_read_feedback_preferences()
+	_update_feedback_clock()
 
 
-func flash_damage() -> void:
-	_call_visual_3d("flash_damage")
-	_animate_flash(Color(1.0, 0.22, 0.22, 1.0), 0.34)
+func flash_damage(event_time_ms: float = -1.0) -> void:
+	_call_visual_3d("flash_damage", [event_time_ms])
+	_animate_flash(Color(1.0, 0.22, 0.22, 1.0), 0.34, event_time_ms)
 
 
-func flash_heal() -> void:
-	_call_visual_3d("flash_heal")
-	_animate_flash(Color(0.22, 1.0, 0.42, 1.0), 0.28)
+func flash_heal(event_time_ms: float = -1.0) -> void:
+	_call_visual_3d("flash_heal", [event_time_ms])
+	_animate_flash(Color(0.22, 1.0, 0.42, 1.0), 0.28, event_time_ms)
 
 
-func flash_effect(effect_category: String) -> void:
-	_call_visual_3d("flash_effect", [effect_category])
+func flash_effect(effect_category: String, event_time_ms: float = -1.0) -> void:
+	_call_visual_3d("flash_effect", [effect_category, event_time_ms])
 	match effect_category:
 		"buff":
-			_animate_flash(Color(0.35, 0.92, 1.0, 1.0), 0.22)
+			_animate_flash(Color(0.35, 0.92, 1.0, 1.0), 0.22, event_time_ms)
 		"debuff":
-			_animate_flash(Color(0.96, 0.58, 0.22, 1.0), 0.22)
+			_animate_flash(Color(0.96, 0.58, 0.22, 1.0), 0.22, event_time_ms)
 		"control":
-			_animate_flash(Color(1.0, 0.46, 0.20, 1.0), 0.26)
+			_animate_flash(Color(1.0, 0.46, 0.20, 1.0), 0.26, event_time_ms)
 		_:
-			_animate_flash(Color(1.0, 1.0, 1.0, 1.0), 0.18)
+			_animate_flash(Color(1.0, 1.0, 1.0, 1.0), 0.18, event_time_ms)
 
 
 func mark_death() -> void:
@@ -403,14 +520,50 @@ func mark_death() -> void:
 
 
 func play_replay_action(logical_action: String) -> void:
-	_call_visual_3d("play_logical_action", [logical_action])
+	play_timed_replay_action(logical_action)
+
+
+func set_warden_phase(phase: int, transition_start_ms: float) -> void:
+	_call_visual_3d("set_warden_phase", [phase, transition_start_ms])
+
+
+func set_warden_state(phase: int, exposure_start_ms: float, exposure_end_ms: float) -> void:
+	_call_visual_3d("set_warden_state", [phase, exposure_start_ms, exposure_end_ms])
+
+
+func show_warden_plate_glint(time_ms: float) -> void:
+	_call_visual_3d("show_warden_plate_glint", [time_ms])
+
+
+func set_warden_exposure(start_ms: float, end_ms: float) -> void:
+	_call_visual_3d("set_warden_exposure", [start_ms, end_ms])
+
+
+func set_warden_telegraph(action: String, origin_cm: Vector2, facing_deg: float, radius_m: float, start_ms: float, impact_ms: float) -> void:
+	_call_visual_3d("set_warden_telegraph", [action, origin_cm, facing_deg, radius_m, start_ms, impact_ms])
+
+
+func is_warden_v2() -> bool:
+	return _visual_3d != null and is_instance_valid(_visual_3d) and _visual_3d.has_method("is_warden_v2") and bool(_visual_3d.call("is_warden_v2"))
+
+
+func is_warden_special_locked() -> bool:
+	return _visual_3d != null and is_instance_valid(_visual_3d) and _visual_3d.has_method("is_warden_special_locked") and bool(_visual_3d.call("is_warden_special_locked"))
 
 
 func play_timed_replay_action(logical_action: String, timing: Dictionary = {}) -> void:
+	if knockdown_phase != "" and logical_action not in ["knockdown_front", "knockdown_back", "get_up", "death"]:
+		return
 	_call_visual_3d("play_timed_action", [logical_action, timing])
 
 
+func return_to_idle_if_free() -> void:
+	_call_visual_3d("return_to_idle_if_free")
+
+
 func set_3d_replay_time(current_time_ms: float) -> void:
+	_feedback_time_ms = maxf(0.0, current_time_ms)
+	_update_feedback_clock()
 	_call_visual_3d("set_replay_time", [current_time_ms])
 
 
@@ -447,10 +600,20 @@ func get_debug_snapshot() -> Dictionary:
 		"cooldowns": _cooldown_summary(),
 		"cooldowns_until_tick": _cooldowns_until_tick.duplicate(true),
 		"active_effects": _active_effects_summary(),
+		"last_hit_zone": last_hit_zone,
+		"anatomy_version": anatomy_version,
+		"zone_order": zone_order.duplicate(),
+		"zone_trauma": zone_trauma.duplicate(true),
+		"injuries": injuries.duplicate(true),
 		"current_action": current_action,
 		"incoming_target_count": _incoming_target_count,
 		"is_target_marker": _is_target_marker,
 		"is_dead": is_dead,
+		"knockdown_phase": knockdown_phase,
+		"guard_active": guard_active, "posture_current": posture_current, "posture_max": posture_max,
+		"chain_depth": chain_depth, "initiative_until_tick": initiative_until_tick, "initiative_reason": initiative_reason,
+		"parry_active_until_tick": parry_active_until_tick, "parry_recovery_until_tick": parry_recovery_until_tick,
+		"guard_lockout_until_tick": guard_lockout_until_tick, "current_tick": _debug_current_tick,
 	}
 
 
@@ -598,6 +761,9 @@ func _build_ui() -> void:
 
 
 func _refresh_ui() -> void:
+	if _batch_ui_updates:
+		_ui_update_pending = true
+		return
 	if not _has_complete_ui() and not _ui_build_failed:
 		_build_ui()
 	if _background == null:
@@ -627,6 +793,9 @@ func _refresh_ui() -> void:
 	state_bits.append(current_control_state if current_control_state != "" else "none")
 	if effect_count > 0:
 		state_bits.append("fx:%d" % effect_count)
+	for zone in zone_order:
+		if injuries.has(zone):
+			state_bits.append(injury_label(zone))
 	if cooldown_count > 0:
 		state_bits.append("cd:%d" % cooldown_count)
 	if current_target_id != "":
@@ -676,12 +845,29 @@ func _recompute_control_state() -> void:
 	current_control_state = strongest_state if strongest_rank > 0 else "none"
 
 
+func injury_label(zone: String) -> String:
+	var names: Dictionary = AnatomyContract.NAMES
+	return "%s injury (%s)" % [names.get(zone, zone), str(injuries.get(zone, "")).capitalize()]
+
+
+func apply_trauma_state(payload: Dictionary, update_injury: bool) -> void:
+	var zone: String = str(payload.get("hit_zone", ""))
+	if not zone_trauma.has(zone):
+		return
+	zone_trauma[zone] = float(payload.get("trauma_after", zone_trauma[zone]))
+	if update_injury:
+		injuries[zone] = str(payload.get("new_severity", payload.get("severity", "MINOR")))
+		_refresh_ui()
+
+
 func _active_effects_summary() -> Array[String]:
 	var summary: Array[String] = []
 	for effect_key in _active_effects_by_key.keys():
 		var effect: Dictionary = _active_effects_by_key[effect_key]
 		var category: String = str(effect.get("effect_category", effect.get("category", "effect")))
 		var label: String = str(effect.get("control_state", effect.get("stat_key", effect.get("effect_type", effect_key))))
+		if not str(effect.get("localized_effect", "")).is_empty():
+			label = str(effect["localized_effect"])
 		var expires_at: int = int(effect.get("expires_at_tick", -1))
 		summary.append("%s:%s@%d" % [category, label, expires_at])
 	summary.sort()
@@ -736,17 +922,77 @@ func _snap_render_position() -> void:
 	_move_end_cm = position_cm
 	_move_start_time_ms = 0.0
 	_move_end_time_ms = 0.0
+	_clear_move_path()
 
 
-func _animate_flash(color: Color, alpha: float) -> void:
+func _clear_move_path() -> void:
+	_move_path_points_cm.clear()
+	_move_path_segment_start_times_ms.clear()
+	_move_path_segment_end_times_ms.clear()
+
+
+func _dedupe_path_points(path_points_cm: Array[Vector2]) -> Array[Vector2]:
+	var sanitized: Array[Vector2] = []
+	for point: Vector2 in path_points_cm:
+		if sanitized.is_empty() or sanitized[sanitized.size() - 1] != point:
+			sanitized.append(point)
+	return sanitized
+
+
+func _path_total_distance(path_points_cm: Array[Vector2]) -> float:
+	var total: float = 0.0
+	for index: int in range(0, max(0, path_points_cm.size() - 1)):
+		total += path_points_cm[index].distance_to(path_points_cm[index + 1])
+	return max(1.0, total)
+
+
+func _render_position_on_path(current_time_ms: float) -> Vector2:
+	if current_time_ms <= _move_start_time_ms:
+		_display_position_cm = _move_path_points_cm[0]
+		return _display_position_cm
+	if current_time_ms >= _move_end_time_ms:
+		_display_position_cm = position_cm
+		return _display_position_cm
+
+	for index: int in range(0, _move_path_segment_start_times_ms.size()):
+		var segment_start: float = _move_path_segment_start_times_ms[index]
+		var segment_end: float = _move_path_segment_end_times_ms[index]
+		if current_time_ms < segment_start or current_time_ms > segment_end:
+			continue
+		var progress: float = clamp((current_time_ms - segment_start) / max(1.0, segment_end - segment_start), 0.0, 1.0)
+		_display_position_cm = _move_path_points_cm[index].lerp(_move_path_points_cm[index + 1], progress)
+		return _display_position_cm
+
+	_display_position_cm = position_cm
+	return _display_position_cm
+
+
+func _animate_flash(color: Color, alpha: float, event_time_ms: float = -1.0) -> void:
 	_flash_color = color
-	_flash_alpha = alpha
-	queue_redraw()
-	if not is_inside_tree():
-		return
-	var tween: Tween = create_tween()
-	tween.tween_property(self, "_flash_alpha", 0.0, 0.24)
-	tween.finished.connect(queue_redraw)
+	_flash_started_ms = event_time_ms if event_time_ms >= 0.0 else _feedback_time_ms
+	_read_feedback_preferences()
+	_flash_peak_alpha = minf(alpha, 0.12) if _feedback_reduced_motion else alpha
+	_update_feedback_clock()
+
+
+func _read_feedback_preferences() -> void:
+	var settings := get_node_or_null("/root/ClientSettings") if is_inside_tree() else null
+	_feedback_reduced_motion = settings != null and settings.reduced_motion_enabled()
+
+
+func _update_feedback_clock() -> void:
+	var age := _feedback_time_ms - _flash_started_ms
+	var next_alpha := _flash_peak_alpha * (1.0 - clampf(age / 240.0, 0.0, 1.0)) if _flash_started_ms >= 0.0 and age >= 0.0 else 0.0
+	if not is_equal_approx(next_alpha, _flash_alpha):
+		_flash_alpha = next_alpha
+		queue_redraw()
+	var pulse_age := _feedback_time_ms - _pulse_started_ms
+	var pulse := 0.0
+	if not _feedback_reduced_motion and _pulse_started_ms >= 0.0 and pulse_age >= 0.0 and pulse_age < 180.0:
+		pulse = pulse_age / 80.0 if pulse_age < 80.0 else 1.0 - (pulse_age - 80.0) / 100.0
+	var next_scale := Vector2.ONE * (1.0 + 0.06 * pulse)
+	if not scale.is_equal_approx(next_scale):
+		scale = next_scale
 
 
 func _to_int(value: Variant, default_value: int = 0) -> int:
@@ -799,6 +1045,8 @@ func _warn_missing_ui_node_once(node_name: String) -> void:
 
 
 func _sync_3d_state() -> void:
+	_call_visual_3d("set_guard_active", [guard_active])
+	_call_visual_3d("set_knockdown_phase", [knockdown_phase])
 	_call_visual_3d("set_hp", [hp, max_hp])
 	_call_visual_3d("set_stamina", [stamina])
 	_call_visual_3d("set_runtime_state", [runtime_state])
@@ -816,3 +1064,22 @@ func _call_visual_3d(method_name: String, args: Array = []) -> void:
 	if not _visual_3d.has_method(method_name):
 		return
 	_visual_3d.callv(method_name, args)
+
+
+func set_knockdown_phase(value: String) -> void:
+	knockdown_phase = value
+	_call_visual_3d("set_knockdown_phase", [value])
+
+
+func set_guard_active(value: bool) -> void:
+	guard_active = value
+	_call_visual_3d("set_guard_active", [value])
+
+
+func restore_anatomy_state(state: Dictionary) -> void:
+	anatomy_version = int(state.get("anatomy_version", 1))
+	zone_order = (AnatomyContract.ZONES if anatomy_version == 2 else AnatomyContract.LEGACY_ZONES).duplicate()
+	zone_trauma = {}
+	for zone in zone_order:
+		zone_trauma[zone] = float(state.get("zone_trauma", {}).get(zone, 0.0))
+	injuries = state.get("injuries", {}).duplicate(true)

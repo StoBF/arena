@@ -1,13 +1,13 @@
 {
 	"arena_id": "arena_skirmish_v2",
 	"arena_version": 1,
-	"checksum": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+	"checksum": "sha256:3d0179bcc0ca92f538f13b4e0f028c05093d159700de3bc2c25bbf0c7a54dfc9",
 	"units": "cm",
 	"bounds": {
-		"min_x": -1200,
-		"max_x": 1200,
-		"min_z": -900,
-		"max_z": 900
+		"min_x": -2400,
+		"max_x": 2400,
+		"min_z": -1800,
+		"max_z": 1800
 	},
 	"spawn_zones": [
 		{
@@ -20,10 +20,10 @@
 			"metadata": {
 				"visual_label": "Team A Spawn"
 			},
-			"min_x": -1100,
-			"max_x": -850,
-			"min_z": -300,
-			"max_z": 300,
+			"min_x": -2275,
+			"max_x": -1925,
+			"min_z": -450,
+			"max_z": 450,
 			"team": "A",
 			"facing_deg": 90,
 			"slot_order": "center_out"
@@ -38,10 +38,10 @@
 			"metadata": {
 				"visual_label": "Team B Spawn"
 			},
-			"min_x": 850,
-			"max_x": 1100,
-			"min_z": -300,
-			"max_z": 300,
+			"min_x": 1925,
+			"max_x": 2275,
+			"min_z": -450,
+			"max_z": 450,
 			"team": "B",
 			"facing_deg": 270,
 			"slot_order": "center_out"
@@ -49,20 +49,55 @@
 	],
 	"obstacles": [
 		{
+			"id": "center_left_ruin",
+			"shape": "rect",
+			"tags": [
+				"blocking",
+				"vision_blocking",
+				"projectile_blocking",
+				"stone"
+			],
+			"metadata": {
+				"visual_prefab": "center_left_ruin"
+			},
+			"min_x": -950,
+			"max_x": -450,
+			"min_z": 170,
+			"max_z": 430
+		},
+		{
+			"id": "center_right_ruin",
+			"shape": "rect",
+			"tags": [
+				"blocking",
+				"vision_blocking",
+				"projectile_blocking",
+				"stone"
+			],
+			"metadata": {
+				"visual_prefab": "center_right_ruin"
+			},
+			"min_x": 450,
+			"max_x": 950,
+			"min_z": -430,
+			"max_z": -170
+		},
+		{
 			"id": "central_ruin_pillar",
 			"shape": "rect",
 			"tags": [
 				"blocking",
 				"vision_blocking",
+				"projectile_blocking",
 				"stone"
 			],
 			"metadata": {
 				"visual_prefab": "ruin_pillar"
 			},
-			"min_x": -120,
-			"max_x": 120,
-			"min_z": -160,
-			"max_z": 160
+			"min_x": -180,
+			"max_x": 180,
+			"min_z": -260,
+			"max_z": 260
 		},
 		{
 			"id": "north_broken_wall",
@@ -70,16 +105,17 @@
 			"tags": [
 				"blocking",
 				"vision_blocking",
+				"projectile_blocking",
 				"stone",
 				"ruin_wall"
 			],
 			"metadata": {
 				"visual_prefab": "north_broken_wall"
 			},
-			"min_x": -560,
-			"max_x": -80,
-			"min_z": -360,
-			"max_z": -250
+			"min_x": -1050,
+			"max_x": -150,
+			"min_z": -790,
+			"max_z": -610
 		},
 		{
 			"id": "south_broken_wall",
@@ -87,16 +123,17 @@
 			"tags": [
 				"blocking",
 				"vision_blocking",
+				"projectile_blocking",
 				"stone",
 				"ruin_wall"
 			],
 			"metadata": {
 				"visual_prefab": "south_broken_wall"
 			},
-			"min_x": 80,
-			"max_x": 560,
-			"min_z": 250,
-			"max_z": 360
+			"min_x": 150,
+			"max_x": 1050,
+			"min_z": 610,
+			"max_z": 790
 		}
 	],
 	"terrain_zones": [
@@ -110,10 +147,10 @@
 			"metadata": {
 				"visual_material": "worn_stone"
 			},
-			"min_x": -1200,
-			"max_x": 1200,
-			"min_z": -900,
-			"max_z": 900,
+			"min_x": -2400,
+			"max_x": 2400,
+			"min_z": -1800,
+			"max_z": 1800,
 			"movement_cost_multiplier": 1.0
 		}
 	],
@@ -129,10 +166,10 @@
 			"metadata": {
 				"visual_prefab": "left_cover_stone"
 			},
-			"min_x": -760,
-			"max_x": -560,
-			"min_z": -180,
-			"max_z": 120,
+			"min_x": -1575,
+			"max_x": -1225,
+			"min_z": -650,
+			"max_z": -150,
 			"cover_type": "light"
 		},
 		{
@@ -145,10 +182,10 @@
 			"metadata": {
 				"visual_prefab": "broken_wall"
 			},
-			"min_x": -450,
-			"max_x": -120,
-			"min_z": -650,
-			"max_z": -520,
+			"min_x": -900,
+			"max_x": -300,
+			"min_z": -970,
+			"max_z": -750,
 			"cover_type": "light"
 		},
 		{
@@ -162,10 +199,10 @@
 			"metadata": {
 				"visual_prefab": "right_cover_stone"
 			},
-			"min_x": 560,
-			"max_x": 760,
-			"min_z": -120,
-			"max_z": 180,
+			"min_x": 1225,
+			"max_x": 1575,
+			"min_z": 150,
+			"max_z": 650,
 			"cover_type": "light"
 		}
 	],
@@ -180,10 +217,10 @@
 			"metadata": {
 				"visual_prefab": "raised_platform"
 			},
-			"min_x": 260,
-			"max_x": 760,
-			"min_z": 360,
-			"max_z": 720,
+			"min_x": 650,
+			"max_x": 1350,
+			"min_z": 750,
+			"max_z": 1250,
 			"elevation_cm": 120
 		}
 	],
@@ -198,9 +235,9 @@
 			"metadata": {
 				"visual_material": "shallow_water"
 			},
-			"center_x": -520,
-			"center_z": 420,
-			"radius": 180,
+			"center_x": -1200,
+			"center_z": 800,
+			"radius": 260,
 			"depth_cm": 35,
 			"movement_cost_multiplier": 1.3500000000000001
 		}
@@ -217,9 +254,9 @@
 			"metadata": {
 				"visual_prefab": "small_fire"
 			},
-			"center_x": 520,
-			"center_z": -420,
-			"radius": 140,
+			"center_x": 1200,
+			"center_z": -800,
+			"radius": 220,
 			"hazard_type": "fire",
 			"tick_interval": 5,
 			"damage": 8,
@@ -241,13 +278,95 @@
 			"metadata": {
 				"visual_prefab": "middle_gap_barrier"
 			},
-			"x1": -360,
+			"x1": -450,
 			"z1": 80,
-			"x2": 360,
+			"x2": 450,
 			"z2": 80,
 			"thickness_cm": 60,
 			"difficulty": 1,
 			"stamina_cost": 5
+		}
+	],
+	"search_waypoints": [
+		{
+			"id": "center_search",
+			"shape": "circle",
+			"tags": [
+				"search",
+				"center"
+			],
+			"metadata": {
+
+			},
+			"center_x": 0,
+			"center_z": 0,
+			"radius": 180,
+			"priority": 100,
+			"radius_cm": 180
+		},
+		{
+			"id": "highground_search",
+			"shape": "circle",
+			"tags": [
+				"search",
+				"highground"
+			],
+			"metadata": {
+
+			},
+			"center_x": 1000,
+			"center_z": 1000,
+			"radius": 220,
+			"priority": 60,
+			"radius_cm": 220
+		},
+		{
+			"id": "north_flank_search",
+			"shape": "circle",
+			"tags": [
+				"search",
+				"north_flank"
+			],
+			"metadata": {
+
+			},
+			"center_x": 0,
+			"center_z": -1200,
+			"radius": 220,
+			"priority": 80,
+			"radius_cm": 220
+		},
+		{
+			"id": "south_flank_search",
+			"shape": "circle",
+			"tags": [
+				"search",
+				"south_flank"
+			],
+			"metadata": {
+
+			},
+			"center_x": 0,
+			"center_z": 1200,
+			"radius": 220,
+			"priority": 80,
+			"radius_cm": 220
+		},
+		{
+			"id": "water_flank_search",
+			"shape": "circle",
+			"tags": [
+				"search",
+				"water_flank"
+			],
+			"metadata": {
+
+			},
+			"center_x": -1200,
+			"center_z": 800,
+			"radius": 220,
+			"priority": 40,
+			"radius_cm": 220
 		}
 	],
 	"client_metadata": {

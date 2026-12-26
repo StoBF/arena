@@ -537,6 +537,7 @@ async def test_planning_timer_expiry_cancels_room_and_releases_heroes(
     planning_room_users,
     clean_battle_state,
     async_session,
+    monkeypatch,
 ):
     from app.routers import battle_room as battle_room_router
 
@@ -807,8 +808,13 @@ async def test_simulate_and_persist_uses_orders_and_directives(
     planning_room_users,
     clean_battle_state,
     async_session,
+    monkeypatch,
 ):
     from app.routers import battle_room as battle_room_router
+
+    # This legacy projection test uses minimal heroes without Combat V2 stats.
+    # Dedicated authority-mode tests below cover the Combat V2 paths.
+    monkeypatch.setattr(settings, "COMBAT_V2_AUTHORITY_MODE", "disabled")
 
     ua, ta, ub, tb = planning_room_users
     ha = await _hero(async_session, ua.id, "SimA")

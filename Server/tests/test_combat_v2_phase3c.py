@@ -85,6 +85,7 @@ def _participant(
     move_speed_cm_per_tick: int = 100,
     basic_attack_range_cm: int = 100,
     max_hp: int = 50,
+    spawn_x_cm: int = 900,
 ) -> CombatantSnapshot:
     return CombatantSnapshot(
         combatant_id=combatant_id,
@@ -119,7 +120,7 @@ def _participant(
         basic_attack_interval_ticks=1,
         preferred_range_cm=basic_attack_range_cm,
         occupancy_radius_cm=60,
-        spawn_x_cm=0,
+        spawn_x_cm=spawn_x_cm,
         spawn_z_cm=spawn_z_cm,
         spawn_facing_deg=0 if team_id == "a" else 180,
         order_stance="attack",
@@ -141,7 +142,7 @@ def _initial_state(
     battle_uuid: str | None = None,
 ) -> InitialBattleState:
     return InitialBattleState(
-        battle_uuid=battle_uuid or f"battle-{uuid4().hex}",
+        battle_uuid=battle_uuid or str(uuid4()),
         room_id=1,
         mode="one_v_one",
         arena_id="arena_skirmish_v2",
@@ -386,7 +387,7 @@ def test_silence_does_not_interrupt_active_cast_and_blocks_later_cast_start():
     cast_starts = _events_for_actor(result.events, actor_id="b0", event_type=CombatV2EventType.SKILL_CAST_START)
     cast_commits = _events_for_actor(result.events, actor_id="b0", event_type=CombatV2EventType.SKILL_CAST_COMMIT)
     interrupted = _events_for_actor(result.events, actor_id="b0", event_type=CombatV2EventType.SKILL_INTERRUPTED)
-    attacks = _events_for_actor(result.events, actor_id="b0", event_type=CombatV2EventType.ATTACK)
+    attacks = _events_for_actor(result.events, actor_id="b0", event_type=CombatV2EventType.BASIC_ATTACK_START)
 
     assert len(cast_starts) == 1
     assert len(cast_commits) == 1
@@ -495,7 +496,7 @@ def test_interrupted_final_state_and_event_order_are_deterministic_across_runs()
         spawn_z_cm=200,
         move_speed_cm_per_tick=0,
     )
-    initial_state = _initial_state([attacker, caster], battle_uuid=f"battle-{uuid4().hex}")
+    initial_state = _initial_state([attacker, caster], battle_uuid=str(uuid4()))
 
     first = run_battle(initial_state, max_ticks=2)
     second = run_battle(initial_state, max_ticks=2)
@@ -513,4 +514,3 @@ def test_interrupted_final_state_and_event_order_are_deterministic_across_runs()
     assert caster_state["cast_target_ids"] == []
     assert caster_state["stamina"] == 50
     assert caster_state["cooldowns_until_tick"] == {}
-

@@ -1,4 +1,18 @@
 extends RefCounted
+## Stable IDs/codes only for the catalog registry; names remain localized UI text.
+static var _registry: Dictionary = {}
+
+func _catalog() -> Dictionary:
+	if _registry.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://assets/icons/catalog_registry.json"))
+		if parsed is Dictionary: _registry = parsed
+	return _registry
+
+func _registered(kind: String, identifier: String) -> Dictionary:
+	var path := str(_catalog().get(kind,{}).get(identifier,""))
+	if not path.is_empty() and ResourceLoader.exists(path):
+		return {"has_texture":true,"texture":load(path),"color":Color.WHITE,"initials":"","code":identifier,"path":path}
+	return {}
 
 func icon_info(category: String, code: String) -> Dictionary:
 	var normalized_code: String = _normalize_code(code)
@@ -27,6 +41,9 @@ func icon_info(category: String, code: String) -> Dictionary:
 func item_icon_info(item: Dictionary) -> Dictionary:
 	var template: Dictionary = item_template(item)
 	var item_type: String = str(template.get("type", "item")).to_lower()
+	if item_type in ["resource", "material"]:
+		var registered := _registered("item_templates",str(template.get("id",item.get("template_item_id",item.get("item_id",0)))))
+		if not registered.is_empty(): return registered
 	var category: String = "items"
 	if item_type in ["resource", "material"]:
 		category = "resources"
@@ -35,6 +52,8 @@ func item_icon_info(item: Dictionary) -> Dictionary:
 
 
 func recipe_icon_info(recipe: Dictionary) -> Dictionary:
+	var registered := _registered("recipes",str(recipe.get("id",recipe.get("recipe_id",0))))
+	if not registered.is_empty(): return registered
 	var code: String = _recipe_code(recipe)
 	return icon_info("recipes", code)
 
@@ -52,6 +71,9 @@ func resource_code(requirement: Dictionary) -> String:
 	if resource_candidate is Dictionary:
 		resource = resource_candidate as Dictionary
 	var item_template_candidate: Variant = requirement.get("item_template", {})
+	var template_id := int(requirement.get("item_template_id",0))
+	if item_template_candidate is Dictionary: template_id = int(item_template_candidate.get("id",template_id))
+	if _catalog().get("item_templates",{}).has(str(template_id)): return "item_template_%d"%template_id
 	if item_template_candidate is Dictionary:
 		var item_template: Dictionary = item_template_candidate as Dictionary
 		var item_name: String = str(item_template.get("name", "")).strip_edges()
@@ -72,6 +94,11 @@ func resource_code(requirement: Dictionary) -> String:
 func _icon_path(category: String, code: String) -> String:
 	if code == "":
 		return ""
+	if category == "resources":
+		if code.begins_with("item_template_"):
+			return str(_catalog().get("item_templates",{}).get(code.trim_prefix("item_template_"),""))
+		var registered := str(_catalog().get("resources",{}).get(code,""))
+		if not registered.is_empty(): return registered
 	match category:
 		"resources":
 			return "res://assets/icons/resources/%s.png" % code

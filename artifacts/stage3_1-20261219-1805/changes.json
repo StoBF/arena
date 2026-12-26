@@ -1,0 +1,137 @@
+{
+  "base": "33ee873ad89eea229d9ab7c943ef9862e39403c6",
+  "baseline": "baseline.json",
+  "stage3_drift": [],
+  "paths": {
+    "ARENA_SERVER_ONE_LUNCHER/COMPATIBILITY_FILES.json": {
+      "before": "6c54f21d0e08224c5e8bf0183f1091f0f0f9789709ce4a0dc43a037bb374a084",
+      "after": "52c0c9aabce0bbccc23e0658079afb2b6097d2a8379bce5a91907322914af267",
+      "prior_local_edit": true
+    },
+    "Server/app/services/battle_execution/contract.py": {
+      "before": "3133c7e3eccd54a0a2ac69257c3443867143e85b95af6f2bb9a73ed26d3378f4",
+      "after": "f08bafcc65558f55547ba1843941a3fba12cd393095848529c979b6fe9377327",
+      "prior_local_edit": true
+    },
+    "Server/app/services/battle_execution/execution.py": {
+      "before": "33e7518446510fbb645ba8fbaf1aa10fecce82a0b8cd485c47e60fe2777a1463",
+      "after": "ba6bcd04ffde9db385db5b4d7dcd973a36aa284db116572678fe632d60734620",
+      "prior_local_edit": true
+    },
+    "Server/app/services/battle_execution/training_compute.py": {
+      "before": "8a70240e0ca1d230a1a4d54bf3a22f66c2f5bf1c960ecbf483af4fbd82f4c3ed",
+      "after": "c2524315d3d0ec15c2098177d6e573b504abe875205a5e3918cebb507d108e42",
+      "prior_local_edit": true
+    },
+    "Server/app/services/battle_execution/training_worker.py": {
+      "before": "44f216eeae1ac7fe2e50134a9859c9d00f5f582653da2206ddb060a63b470a22",
+      "after": "f0edb31e249c20666bb6f3cce971ee54fd9e0ef835a76837dbeef256d7afcf77",
+      "prior_local_edit": true
+    },
+    "Server/app/services/combat_v2/dodge_curriculum.py": {
+      "before": null,
+      "after": "4800b8a0e8c7f611d9fff04579ae91f0a4ab65b9e9ec17f3ba199ae603e8871a",
+      "prior_local_edit": false
+    },
+    "Server/app/services/combat_v2/dodge_learning.py": {
+      "before": "8b2aff26abec41a4675cf54e4188718ee7f8dc92450c4dcf11a1297d03a75563",
+      "after": "c50cac2d2e03706509c12f0b79e0ecab99b5f965837267b4c5364b3fea36818c",
+      "prior_local_edit": true
+    },
+    "Server/app/services/combat_v2/dodge_policy.py": {
+      "before": "1487dd6a3a15d76148abcbf6b85b93595d751f71a7121bc9b863c4788c7f96ad",
+      "after": "67da89efc881032d83012ba554d6b43975dbb475275cff62cf740b689db103e0",
+      "prior_local_edit": true
+    },
+    "Server/app/services/combat_v2/simulation_kernel.py": {
+      "before": "44bdd351084b54a343b79430c0bbb8f7d283f48b786fa4372ddbcb9ecf799a16",
+      "after": "396a078d4c1a95e127bfe8d0b2e163f08612df9c35bf3bef018fec5501676760",
+      "prior_local_edit": true
+    },
+    "Server/app/services/hero_training.py": {
+      "before": "da48d609810769dd12344fa0bb5e33e9c8ebe0244e5ff7912487eb764b0ab9da",
+      "after": "c49d2e39ba88db6d0c3735e08f45e3be509f81571884b4547bf55c30f6878944",
+      "prior_local_edit": true
+    },
+    "Server/tests/stage3_1_trace.py": {
+      "before": null,
+      "after": "38f328670b7746f8c9d237110b2b7ebe5366605389810981cd0f3ce3c54d6b32",
+      "prior_local_edit": false
+    },
+    "Server/tests/test_stage2_consent.py": {
+      "before": "7a490e050d9350b61315f272033e698a871699835e79192846087e5d5da7480d",
+      "after": "469e5a3043da60a29751d7891ad2ef3881067373edbb0da308a38fe7967eaf0a",
+      "prior_local_edit": true
+    },
+    "Server/tests/test_stage3_1_equipment.py": {
+      "before": null,
+      "after": "5d899f20c946512a3aebe7ef994396c310f20337bd2454fc5423cf36c4b26040",
+      "prior_local_edit": false
+    },
+    "Server/tests/test_stage3_1_legacy.py": {
+      "before": null,
+      "after": "87b2cb11e5cca7ee001d9deadf28deb0ba671d51b758de4105f586e1df392700",
+      "prior_local_edit": false
+    },
+    "Server/tests/test_stage3_1_model.py": {
+      "before": null,
+      "after": "aa65c6e2b1bc3f075ddef686d8400897bc22c1da96280b243758fc0c84c9c246",
+      "prior_local_edit": false
+    },
+    "Server/tests/test_stage3_1_queue.py": {
+      "before": null,
+      "after": "7d9fc28fc43ef70fe5a0eceee349d8b43d5b9a960f56196de4953ede4d8cb4c6",
+      "prior_local_edit": false
+    },
+    "Server/tests/test_stage3_1_queue_pressure.py": {
+      "before": null,
+      "after": "9b321d763f825ccfe20e196043fa9542d2f4f4029b988b2e5d58c1ac4c3c1be4",
+      "prior_local_edit": false
+    },
+    "Server/tests/test_stage3_1_trace.py": {
+      "before": null,
+      "after": "472e95e37357da93778b07425dd6ce397e0690f100c209d11b297be91d344f96",
+      "prior_local_edit": false
+    },
+    "Server/tests/test_stage3_worker.py": {
+      "before": "bc69a096e36dd951693aebdb8d6f66c640cd94273ca4f939520766044e945642",
+      "after": "5c4fbec7a7ce9853573b16a4aeb5cf4f0a6cd5faab25981c4d973eba9d23aaf8",
+      "prior_local_edit": true
+    }
+  },
+  "counts": {
+    "modified": 11,
+    "added": 8,
+    "deleted": 0,
+    "already_dirty": 11
+  },
+  "manifest": {
+    "sha256": "52c0c9aabce0bbccc23e0658079afb2b6097d2a8379bce5a91907322914af267",
+    "records": 516,
+    "missing_runtime": []
+  },
+  "diff_check": 0,
+  "migration": {
+    "before": "0062_dodge_lesson",
+    "after": "0062_dodge_lesson",
+    "changes": []
+  },
+  "versions": {
+    "mode": "one_v_one",
+    "rules": "pvp_legacy_r1_5",
+    "features": "visible_contact_v2",
+    "policy": "active_dodge_policy_v2",
+    "method": "supported_context_v2",
+    "exercise": "visible_dodge_1v1_v2",
+    "legacy_readers": [
+      "active_dodge_policy_v1",
+      "visible_dodge_1v1_v1"
+    ],
+    "experiment_protocol_sha256": "6cd6d64ee7e86567e3257ff11dca37dedeec96c21afac4c0e1f4f7ebc7e6916d",
+    "queue_protocol_sha256": "c3945d5072f0fd52d34e3fdc3dc3a10cbd4ffc0276db67367602bf74d564e117"
+  },
+  "default_switches": {
+    "ARENA_TRAINING_ENABLED": false,
+    "ARENA_LEARNED_DODGE_ENABLED": false
+  }
+}

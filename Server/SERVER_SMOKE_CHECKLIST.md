@@ -21,6 +21,26 @@ From `app/main.py` `lifespan`:
 
 **Active routers (subset, from `main.py`):** `/auth`, `/heroes`, `/auctions`, `/bids`, `/inventory`, `/equipment`, `/chat/*`, `/health`, `/server`, `/craft`, plus many others (battle, clan, raid_boss, etc.).
 
+## Operational probes
+
+`GET /health/live` is the liveness probe for restart decisions. It returns
+`200` with `PROCESS_ALIVE` when the process can return diagnostics and does not
+depend on PostgreSQL, Redis, or authority configuration.
+
+`GET /health/ready` is the traffic-readiness probe. It returns `200` only when
+PostgreSQL responds, the exact Alembic revision
+`0026_replay_version_contract` is present, canonical authority configuration
+is valid, configured Redis responds (or Redis is intentionally disabled), and
+lifespan/background startup is complete. Failure returns `503` with a typed
+`not_ready` body (`NOT_READY`) and stable check codes; success includes
+`ready=true` and `READY`. It never runs migrations or exposes credentials. The
+legacy `/health` endpoint remains a backward-compatible diagnostic summary and
+must not be used as a traffic gate.
+
+The production Docker Compose healthcheck calls `/health/ready` using Python's
+standard library (the image does not require `curl`): interval 10 seconds,
+timeout 5 seconds, 12 retries, and a 20-second start period.
+
 ---
 
 ## 2. First 10 endpoints to test manually

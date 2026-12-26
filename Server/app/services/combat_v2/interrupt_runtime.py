@@ -37,6 +37,9 @@ def interrupt_active_cast(
         return False
 
     skill = lookup_cast_skill(caster, caster.current_cast_skill_id)
+    from app.services.combat_v2.vault_warden_kit_v2 import is_warden_r2
+    if is_warden_r2(caster.snapshot) and caster.warden_action_state.get("status") == "windup":
+        caster.warden_action_state["status"] = "interrupted"
     target_id = caster.cast_target_ids[0] if caster.cast_target_ids else None
     context.emitter.emit(
         tick=context.current_tick,
@@ -50,6 +53,11 @@ def interrupt_active_cast(
             "target_id": target_id,
             "reason": "interrupted",
             "interrupted_by_control": reason,
+            **({"warden_action": caster.warden_action_state["key"],
+                "action_id": caster.warden_action_state["action_id"],
+                "active_tick": caster.warden_action_state["impact_tick"],
+                "recovery_until_tick": caster.warden_action_state["end_tick"]}
+               if is_warden_r2(caster.snapshot) and caster.warden_action_state.get("action_id") else {}),
         },
         importance=28,
         cinematic_tags=["skill_interrupt"],

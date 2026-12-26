@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,6 +48,11 @@ from app.database.models.raid_v2 import (
 from app.services.raid_boss import (
     SpawnService, AccessService, RoomService,
     RaidBattleService, RaidRewardService,
+)
+from app.services.raid_gate import require_admin_operation_enabled, require_compat_encounter_enabled, require_compat_v2_write_enabled as require_v2_write_enabled, require_actor_user
+from app.services.raid_authorization import (
+    require_hero_owner, require_clan_member, require_room_access,
+    require_room_creator,
 )
 
 router = APIRouter(prefix="/raid-bosses", tags=["raid-boss"])
@@ -229,10 +234,14 @@ class AccessRankingOut(BaseModel):
 async def list_active_spawns(
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
+    response: Response = None,
 ):
     """List all currently open raid boss spawns."""
     svc = SpawnService(db)
-    await svc.tick()
+    # Reads must never advance/expire spawns.  A scheduler is a separate
+    # operational concern and is currently disabled by the safety freeze.
+    if response is not None:
+        response.headers["X-Raid-Scheduler-State"] = "disabled"
     return await svc.list_active_spawns()
 
 
@@ -340,8 +349,9 @@ async def seed_bosses(
     _user=Depends(get_current_user_info),
 ):
     """Seed all 9 boss templates. Safe to call multiple times (idempotent)."""
+    require_admin_operation_enabled(_user)
     svc = SpawnService(db)
-    templates = await svc.ensure_templates_exist()
+    templates = await svc.ensure_templates_exist(_user)
     return {"seeded": len(templates), "codes": [t.code for t in templates]}
 
 
@@ -352,11 +362,12 @@ async def manual_spawn(
     _user=Depends(get_current_user_info),
 ):
     """Manually create a spawn for a template (admin/testing)."""
+    require_admin_operation_enabled(_user)
     template = await db.get(RaidBossTemplate, template_id)
     if not template:
         raise HTTPException(404, "Template not found")
     svc   = SpawnService(db)
-    spawn = await svc.schedule_next_spawn(template)
+    spawn = await svc.schedule_next_spawn(template, _user)
     # Immediately open it
     spawn.status = SpawnStatus.open
     await db.commit()
@@ -373,6 +384,9 @@ async def create_room(
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
 ):
+    require_compat_encounter_enabled()
+    if payload.clan_id is not None:
+        await require_clan_member(db, user, payload.clan_id, officer=False)
     svc = RoomService(db)
     room = await svc.create_room(
         spawn_id        = payload.spawn_id,
@@ -393,6 +407,7 @@ async def get_room(
     room = await svc.get_room(room_id)
     if not room:
         raise HTTPException(404, "Room not found")
+    await require_room_access(db, _user, room)
     participants = await svc.get_participants(room_id)
     return {
         "room":         RoomOut.model_validate(room).model_dump(),
@@ -409,6 +424,11 @@ async def join_room(
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
 ):
+    require_compat_encounter_enabled()
+    require_actor_user(_user["user_id"], payload.user_id)
+    await require_hero_owner(db, _user, payload.hero_id)
+    if payload.clan_id is not None:
+        await require_clan_member(db, _user, payload.clan_id, officer=False)
     svc = RoomService(db)
     try:
         p = await svc.join_room(room_id, payload.user_id,
@@ -426,6 +446,18 @@ async def set_ready(
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
 ):
+    require_compat_encounter_enabled()
+    room = await db.get(RaidRoom, room_id)
+    if not room:
+        raise HTTPException(404, "Room not found")
+    await require_room_access(db, _user, room)
+    participant_result = await db.execute(select(RaidParticipant).where(
+        RaidParticipant.room_id == room_id,
+        RaidParticipant.hero_id == hero_id,
+        RaidParticipant.user_id == _user["user_id"],
+    ))
+    if participant_result.scalar_one_or_none() is None:
+        raise HTTPException(403, detail={"code": "RAID_HERO_OWNERSHIP_FORBIDDEN", "message": "Hero is not your participant in this room."})
     svc = RoomService(db)
     await svc.set_ready(room_id, hero_id, ready)
     return {"ok": True}
@@ -437,6 +469,11 @@ async def lock_roster(
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
 ):
+    require_compat_encounter_enabled()
+    room = await db.get(RaidRoom, room_id)
+    if not room:
+        raise HTTPException(404, "Room not found")
+    require_room_creator(_user, room)
     svc = RoomService(db)
     try:
         room = await svc.lock_roster(room_id)
@@ -452,10 +489,12 @@ async def start_raid(
     _user=Depends(get_current_user_info),
 ):
     """Lock and immediately run the raid simulation."""
+    require_compat_encounter_enabled()
     svc = RoomService(db)
     room = await svc.get_room(room_id)
     if not room:
         raise HTTPException(404, "Room not found")
+    require_room_creator(_user, room)
     from app.database.models.raid_v2 import RoomStatus
     if room.status == RoomStatus.preparing:
         await svc.lock_roster(room_id)
@@ -508,6 +547,10 @@ async def get_raid_result(
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
 ):
+    room = await db.get(RaidRoom, room_id)
+    if not room:
+        raise HTTPException(404, "Room not found")
+    await require_room_access(db, _user, room)
     log_result = await db.execute(
         select(RaidBattleLog).where(RaidBattleLog.room_id == room_id)
     )
@@ -571,6 +614,8 @@ async def create_coalition(
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
 ):
+    require_v2_write_enabled()
+    await require_clan_member(db, _user, payload.leader_clan_id, officer=True)
     svc = RoomService(db)
     try:
         coalition = await svc.create_coalition(
@@ -591,6 +636,11 @@ async def invite_clan(
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
 ):
+    require_v2_write_enabled()
+    coalition = await db.get(RaidCoalition, coalition_id)
+    if not coalition:
+        raise HTTPException(404, "Coalition not found")
+    await require_clan_member(db, _user, coalition.leader_clan_id, officer=True)
     svc = RoomService(db)
     try:
         invite = await svc.invite_clan(coalition_id, payload.clan_id, payload.hero_slots)
@@ -606,6 +656,8 @@ async def accept_invite(
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
 ):
+    require_v2_write_enabled()
+    await require_clan_member(db, _user, clan_id, officer=True)
     svc = RoomService(db)
     try:
         invite = await svc.accept_invite(coalition_id, clan_id)
@@ -623,6 +675,7 @@ async def get_coalition(
     coalition = await db.get(RaidCoalition, coalition_id)
     if not coalition:
         raise HTTPException(404, "Coalition not found")
+    await require_clan_member(db, _user, coalition.leader_clan_id, officer=False)
     result = await db.execute(
         select(RaidCoalitionClan).where(
             RaidCoalitionClan.coalition_id == coalition_id
@@ -672,6 +725,7 @@ async def add_access_points(
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
 ):
+    require_v2_write_enabled()
     svc = AccessService(db)
-    row = await svc.add_points(clan_id, points, cycle)
+    row = await svc.add_points(clan_id, points, cycle, _user)
     return {"clan_id": clan_id, "points": row.points, "cycle_key": row.cycle_key}

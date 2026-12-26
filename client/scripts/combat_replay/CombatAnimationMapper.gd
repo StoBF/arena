@@ -1,6 +1,15 @@
 extends RefCounted
 
+const TimingPolicy := preload("res://scripts/combat_replay/AnimationTimingPolicy.gd")
+
 const _ACTION_SCENE_CANDIDATES := {
+	"hit_light": ["res://3d_models/Character/Hitt_Chast/exported-model.glb"],
+	"hit_medium": ["res://3d_models/Character/Hit_Head/exported-model .glb"],
+	"hit_heavy": ["res://3d_models/Character/Hit_Knockback/exported-model.glb"],
+	"knockdown_front": ["res://3d_models/Character/Hit_Knockback/exported-model.glb"],
+	"knockdown_back": ["res://3d_models/Character/Hit_Knockback/exported-model.glb"],
+	"get_up": ["res://3d_models/Character/StandUP/exported-model.glb"],
+	"hit_knockback": ["res://3d_models/Character/Hit_Knockback/exported-model.glb"],
 	"idle": [
 		"res://3d_models/Character/Fight_idle/exported-model (1).glb",
 		"res://3d_models/Character/Stand/Idle.fbx",
@@ -17,6 +26,36 @@ const _ACTION_SCENE_CANDIDATES := {
 		"res://3d_models/Character/Fightr_right_jab/exported-model (1).glb",
 		"res://3d_models/Character/Melee_Hook/exported-model (1).glb",
 	],
+	"basic_jab": [
+		"res://3d_models/Character/Punch_Jab/exported-model.glb",
+		"res://3d_models/Character/Fight_left_jab/exported-model.glb",
+	],
+	"basic_cross": [
+		"res://3d_models/Character/Punch_Cross/exported-model.glb",
+		"res://3d_models/Character/Fightr_right_jab/exported-model (1).glb",
+	],
+	"basic_hook": [
+		"res://3d_models/Character/Melee_Hook/exported-model (1).glb",
+		"res://3d_models/Character/Punch_Cross/exported-model.glb",
+	],
+	"basic_heavy": [
+		"res://3d_models/Character/OverhandThrow/exported-model.glb",
+		"res://3d_models/Character/Melee_Hook/exported-model (1).glb",
+	],
+	"basic_tired_light": [
+		"res://3d_models/Character/Punch_Jab/exported-model.glb",
+		"res://3d_models/Character/Fight_left_jab/exported-model.glb",
+	],
+	"counter_punch": [
+		"res://3d_models/Character/Punch_Cross/exported-model.glb",
+		"res://3d_models/Character/Fightr_right_jab/exported-model (1).glb",
+		"res://3d_models/Character/Melee_Hook/exported-model (1).glb",
+	],
+	"heavy_attack": [
+		"res://3d_models/Character/Melee_Hook/exported-model (1).glb",
+		"res://3d_models/Character/OverhandThrow/exported-model.glb",
+		"res://3d_models/Character/Punch_Cross/exported-model.glb",
+	],
 	"skill_cast_start": [
 		"res://3d_models/Character/Speel_simple_enter/exported-model.glb",
 		"res://3d_models/Character/PowerUP/exported-model.glb",
@@ -32,8 +71,8 @@ const _ACTION_SCENE_CANDIDATES := {
 		"res://3d_models/Character/Skill_1/exported-model.glb",
 	],
 	"projectile_throw": [
-		"res://3d_models/Character/Throw_fierboll/exported-model.glb",
 		"res://3d_models/Character/Spell Simple Shoot_fierboll/exported-model.glb",
+		"res://3d_models/Character/Throw_fierboll/exported-model.glb",
 		"res://3d_models/Character/OverhandThrow/exported-model.glb",
 	],
 	"hit_body": [
@@ -56,6 +95,10 @@ const _ACTION_SCENE_CANDIDATES := {
 		"res://3d_models/Character/Hit_Knockback_RM/exported-model.glb",
 		"res://3d_models/Character/Hit_Knockback/exported-model.glb",
 	],
+	"dodge": [
+		"res://3d_models/Character/Dush_RM_Skill/exported-model.glb",
+		"res://3d_models/Character/Idle_fwd_Loop/exported-model.glb",
+	],
 	"stand_up": [
 		"res://3d_models/Character/StandUP/exported-model.glb",
 		"res://3d_models/Character/Stand/Character_Entry.fbx",
@@ -63,12 +106,38 @@ const _ACTION_SCENE_CANDIDATES := {
 }
 
 const _FALLBACK_ACTION := {
+	"hit_arm": "hit_body",
+	"hit_leg": "hit_body",
+	"parry_start": "idle",
+	"parry_success": "hit_body",
+	"parry_failed": "hit_head",
+	"parry_deflected": "hit_body",
+	"guard_idle": "idle",
+	"block_light": "hit_body",
+	"block_heavy": "hit_head",
+	"perfect_block": "hit_body",
+	"guard_break": "hit_head",
+	"hit_light": "hit_body",
+	"hit_medium": "hit_head",
+	"hit_heavy": "knockback",
+	"hit_knockback": "knockback",
+	"knockdown_front": "knockback",
+	"knockdown_back": "knockback",
+	"get_up": "stand_up",
 	"skill_cast_loop": "idle",
 	"skill_cast_release": "basic_attack",
 	"projectile_throw": "skill_cast_release",
+	"basic_jab": "basic_attack",
+	"basic_cross": "basic_attack",
+	"basic_hook": "basic_attack",
+	"basic_heavy": "heavy_attack",
+	"basic_tired_light": "basic_attack",
+	"counter_punch": "basic_cross",
+	"heavy_attack": "basic_attack",
 	"hit_body": "idle",
 	"hit_head": "hit_body",
 	"knockback": "hit_body",
+	"dodge": "move",
 	"stun_idle": "idle",
 	"death": "knockback",
 	"stand_up": "idle",
@@ -142,6 +211,14 @@ func play_best_animation(root: Node, logical_action: String, desired_duration_ms
 		if selected_name == StringName(""):
 			return
 
+	var animation: Animation = player.get_animation(selected_name)
+	if animation != null:
+		animation.loop_mode = Animation.LOOP_LINEAR if action_loops(action_key) else Animation.LOOP_NONE
+	# Repeated MOVE/STOP and duplicate replay events must not restart an
+	# animation that is already playing.  A finished one-shot is restarted only
+	# when a new authoritative action reaches this boundary.
+	if player.is_playing() and player.current_animation == selected_name:
+		return
 	player.speed_scale = _playback_speed_for_duration(player, selected_name, desired_duration_ms)
 	player.play(selected_name)
 	_log_play_once(action_key, player, selected_name)
@@ -159,10 +236,28 @@ func selected_animation_name(player: AnimationPlayer, logical_action: String) ->
 func canonical_action(logical_action: String) -> String:
 	var action_key: String = logical_action.strip_edges().to_lower()
 	match action_key:
-		"run":
+		"run", "walk":
+			return "move"
+		"engage", "chase", "pressure":
+			return "move"
+		"retreat", "kite", "backpedal", "hold_range", "reposition":
 			return "move"
 		"attack":
 			return "basic_attack"
+		"jab", "basic_jab":
+			return "basic_jab"
+		"cross", "basic_cross":
+			return "basic_cross"
+		"hook", "basic_hook":
+			return "basic_hook"
+		"basic_heavy":
+			return "basic_heavy"
+		"tired_light", "basic_tired_light":
+			return "basic_tired_light"
+		"counter", "counter_attack", "counter_punch":
+			return "counter_punch"
+		"crit", "critical", "heavy":
+			return "heavy_attack"
 		"cast":
 			return "skill_cast_start"
 		"cast_start":
@@ -171,6 +266,10 @@ func canonical_action(logical_action: String) -> String:
 			return "skill_cast_release"
 		"projectile_cast":
 			return "projectile_throw"
+		"fireball", "fireball_shoot", "shoot":
+			return "projectile_throw"
+		"skill", "skill_attack", "control_skill", "skill_control":
+			return "skill_cast_release"
 		"hit":
 			return "hit_body"
 		"hit_react":
@@ -179,6 +278,27 @@ func canonical_action(logical_action: String) -> String:
 			return "stun_idle"
 		_:
 			return action_key
+
+
+func action_loops(logical_action: String) -> bool:
+	var action_key := canonical_action(logical_action)
+	return action_key in ["idle", "move", "skill_cast_loop", "stun_idle", "guard_idle"]
+
+
+func action_is_terminal(logical_action: String) -> bool:
+	return canonical_action(logical_action) == "death"
+
+
+func action_policy(logical_action: String) -> Dictionary:
+	var action_key := canonical_action(logical_action)
+	return {
+		"semantic": action_key,
+		"loop": action_loops(action_key),
+		"interruptible": not action_is_terminal(action_key),
+		"priority": 100 if action_is_terminal(action_key) else (50 if not action_loops(action_key) else 10),
+		"return_state": "terminal" if action_is_terminal(action_key) else ("locomotion" if not action_loops(action_key) else action_key),
+		"fallback": str(_FALLBACK_ACTION.get(action_key, "idle")),
+	}
 
 
 func _select_animation_name(
@@ -210,21 +330,39 @@ func _tokens_for_action(action_key: String) -> Array[String]:
 			return ["move", "fwd", "walk", "run", "loop"]
 		"basic_attack":
 			return ["basicattack", "punch", "jab", "hook", "attack"]
+		"basic_jab":
+			return ["punchjab", "leftjab", "jab", "punch"]
+		"basic_cross":
+			return ["punchcross", "rightjab", "cross", "jab"]
+		"basic_hook":
+			return ["meleehook", "hook", "punch"]
+		"basic_heavy":
+			return ["overhandthrow", "meleehook", "hook", "heavy"]
+		"basic_tired_light":
+			return ["punchjab", "leftjab", "jab", "punch"]
+		"counter_punch":
+			return ["punchcross", "rightjab", "hook", "punch"]
+		"heavy_attack":
+			return ["heavyattack", "hook", "overhand", "cross", "attack"]
 		"skill_cast_start":
 			return ["skillcaststart", "enter", "power", "cast"]
 		"skill_cast_loop":
 			return ["skillcastloop", "idle", "loop", "spell"]
 		"skill_cast_release", "projectile_throw":
 			return ["skillcastrelease", "projectilethrow", "shoot", "throw", "skill", "fire"]
+		"hit_arm", "hit_leg":
+			return ["hitbody", "chast", "body"]
 		"hit_body":
 			return ["hitbody", "hit", "chast", "body"]
 		"hit_head":
 			return ["hithead", "head", "hit"]
-		"knockback", "death":
+		"knockback", "death", "knockdown_front", "knockdown_back":
 			return ["knockback", "hit"]
 		"stun_idle":
 			return ["stunidle", "stun", "idle", "loop"]
-		"stand_up":
+		"dodge":
+			return ["dodge", "dash", "dush", "move", "fwd"]
+		"stand_up", "get_up":
 			return ["standup", "stand"]
 		_:
 			return ["idle", "stand"]
@@ -243,7 +381,7 @@ func _playback_speed_for_duration(
 	if animation == null:
 		return 1.0
 	var source_duration_ms: float = max(1.0, float(animation.length) * 1000.0)
-	return clamp(source_duration_ms / max(1.0, desired_duration_ms), 0.20, 5.0)
+	return float(TimingPolicy.timing(source_duration_ms, desired_duration_ms)["speed"])
 
 
 func _normalize_animation_name(value: String) -> String:

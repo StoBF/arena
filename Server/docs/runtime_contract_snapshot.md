@@ -1242,3 +1242,207 @@ This section documents **Combat V2 simulation** behavior that is implemented in 
 - **Stun** can interrupt an **interruptible** active cast (see `interrupt_runtime`).
 - **Silence** blocks **starting** a new cast (`can_start_skill_cast`) but does **not** interrupt a cast already in progress; comments in `interrupt_runtime.py`, `effect_runtime.py`, and tests lock this behavior.
 
+### Closed mechanics test — verified ordinary-chat appendix, 2026-11-17
+
+Hand-maintained current-runtime addition; the generated schema/routes above remain historical. Verified on owned PostgreSQL 15.18, schema `0053_recipe_widget_policy`, Godot 4.5, one local API process. No new migration was introduced by this chat change; the existing 0052 unique `chat_messages.event_key` provides send idempotence.
+
+| Method | Route | Verified contract |
+|---|---|---|
+| POST | `/chat/session` | Bearer auth; returns signed owner-bound `session`, committed integer `cursor`, `session_id`; new login creates a new boundary |
+| GET | `/chat/live` | Bearer auth; query `session`, `channel=general/trade/private`, nonnegative `after`; returns ascending canonical `items`, `cursor`, `has_more`, at most 200; private participant filter enforced before LIMIT |
+| GET | `/chat/live-inbox` | Bearer auth plus owner-bound session; unread private previews strictly after this session's floor |
+| WS | `/ws/live` | Query access `token`, signed `session`, ordinary `channel`, `after`; invalid purpose/owner/channel rejected; current account and access expiry checked |
+
+Send frame: `{nonce: UUID, text: 1..2000 characters, to: positive recipient ID for private}`. Successful commit emits `{type: stored, id, nonce}`; rejected input emits `{type: error, text}`. Canonical message frames include durable ID/channel/sender/recipient/text/server timestamp/display fields; control `{type: cursor, cursor}` frames are not messages. Repeated identical UUID intent returns the same row; conflicting body/channel/recipient is rejected.
+
+Live delivery reads PostgreSQL in short transactions every 150 ms; SHARE table locks prevent a cursor from skipping lower allocated IDs still held by legacy insert transactions. Locks end before socket IO. This does not depend on an in-process connection dictionary or optional Redis. Only the one-process local topology was runtime-qualified; no multi-worker throughput claim is made.
+
+The Godot client retains per-channel cursors/cache within one authenticated session, deduplicates canonical IDs, recovers the initialization race and reconnect backlog, and reauthenticates on token renewal. Logout/new login clears account caches. Eight failed reconnect attempts expose an explicit same-UUID retry for unconfirmed sends. Input clears only after stored confirmation. Existing archived history records/routes remain intact and separate from default live chat; tactical room chat keeps its own membership-checked transport.
+
+Client presentation revision `raid_boss.vault_warden_v1` explicitly resolves only canonical `mvp_vault_warden` with its saved local Oscar key. Canonical content `mvp-vault-warden-r1`, frozen server snapshots, nonfatal/reward/respawn authorities and combat reach are unchanged. See `docs/closed-test` for measured live-path evidence and scope limits.
+
+### Vault Warden r2 — experimental, unpublished
+
+An exact `raid_boss` / `mvp_vault_warden` / `mvp-vault-warden-r2` snapshot opts into the experimental implementation in `combat_v2/vault_warden_kit_v2.py`. The catalog and identity remain r1; an explicit owned-local lifecycle opt-in may freeze r2 into the next eligible incarnation after the existing deadline and blocker checks. The room lock and bridge validate the frozen candidate and runtime fingerprint. `vault_warden_content_v2.candidate_definition` produces a detached candidate, not a catalog publication; no new route or loot policy is introduced. Old r1 snapshots retain their old scheduler and visual mapping.
+
+At the actual raid rate of 10 ticks/s, windup / active / recovery ticks are: Stone Fist 4/1/6, Vault Breaker 9/1/11, Stone Sweep 10/2/12, Fault Slam 18/2/18. Each special resolves once, with start-time costs of 10%, 14%, and 18% of frozen max stamina, individual start-time cooldowns 70/110/160 ticks, and a shared minimum 50 ticks between starts. At max stamina 90 these costs are 9/13/16. Existing basic cost applies to Stone Fist. Interruptions retain committed costs and cooldowns. Intrinsic attack power is frozen at action start, then multiplied by 0.80/1.25/0.85/1.10 respectively before the normal hit, crit, anatomy, armor and guard path.
+
+The existing melee convention compares **rounded center-to-center integer centimetres**, without expanding reach from model size. Sweep and Slam use locked origin/facing and respectively 1.25R/2R; sweep's inclusive 120° arc uses the same helper as frontal mitigation. The replay-facing `warden_geometry` on the special start contains the locked shape, radius, origin, facing, angle and `round_to_even_center_cm` convention. Graphical edges approximate that centimetre-rounded boundary.
+
+`SKILL_CAST_START`, `SKILL_CAST_COMMIT`, and `SKILL_INTERRUPTED` carry the r2 action ID, semantic key and impact/recovery timing; AoE victim damage remains normal typed `DAMAGE`/`MISS`/`DODGE`. `PHASE_CHANGED` with `content_revision=mvp-vault-warden-r2` records nonreverting 60%/30% transitions after the triggering damage event. A resolved Sweep/Slam emits `BUFF_APPLIED` with `warden_status=core_exposed` and a bounded `[start_tick, expires_at_tick)` interval, including a resolved miss; before-impact interruption emits no exposure. R2 checkpoints include phase, exposure bounds and action state. Checkpoint-based **client** pose reconstruction is tested; resuming authoritative server simulation from that checkpoint is not yet qualified.
+
+Stone Plates applies 15%/10%/5% direct frontal reduction by phase, suspended during exposure. Directionless area and periodic damage do not invent an incoming vector; a single projectile uses its actual trajectory. A hit actually resolved to `TORSO` while exposed gets ×1.20. This versioned modifier is applied once after ordinary crit/zone/armor and before existing guard processing. Colossus Mass uses the existing `knockback_received_pct=-0.4` hook; its 60% multiplier precedes normal displacement caps and wall collision. None of these affects legacy actors. An owned-local r2 raid has completed through replay and settlement; this is not a LAN, broad balance or production qualification. See the task report for evidence and remaining limits.
+
+In this prototype's `raid_full_hero_v2` profile, each hero who can see a winding-up r2 Sweep/Slam and lies inside its frozen geometry can enter the existing delayed guard/dodge decision, including heroes other than the primary target. This does not add movement out of the area, remove stamina costs, guarantee avoidance, or affect unrelated profiles.
+
+### Distinct arena and navigation contract — 2026-11-18
+
+New PvP snapshots select `signal_ring_v1` revision 1 for 1v1 and
+`relay_station_v1` revision 1 for 5v5. Newly locked owned-local first-boss
+raids select `vault_warden_lair_v1` revision 1. The ID, revision and checksum
+are frozen with the battle input; server and Godot definitions are checked for
+equality, and mismatched current replay identities are rejected. Historical
+`arena_skirmish_v2` replays retain their original map and movement semantics.
+Arena coordinates and actor radii are centimetres; client geometry converts
+to metres. The JSON obstacle tags identify movement and existing vision or
+projectile blocking; decorative meshes do not affect simulation.
+
+On the three new maps, authoritative ground movement checks the entire swept
+actor disc against inset arena boundaries, solid obstacles and the current
+actor occupancy. This applies to ordinary motion and displacement, not only
+movement endpoints. Static pathfinding and tie-breaking remain deterministic;
+when a replan would return an actor toward an already passed cell centre, it
+may skip that centre only if the whole next segment is legal for its footprint.
+Invalid initial footprints fail admission. Existing legacy maps remain gated to
+their frozen behavior. See `docs/closed-test/DISTINCT_ARENAS_STATUS.md` for
+the evidence and limits of these checks.
+
+Tactical 5v5 room user lists may contain one unique participant owning several
+heroes, multiple distinct participants, or the historical slot-aligned repeated
+user form. Five hero slots per side remain required; ownership is validated for
+each hero, and a user cannot appear on both teams. An exception from the
+unbound background tactical simulation cancels a still-simulating room through
+the normal terminal cleanup; it does not cancel completed or durable-owned
+rooms and does not turn the error into a successful result.
+
+An already settled r2 predecessor remains historical evidence after a runtime
+upgrade: its frozen candidate and policy are verified independently of the
+current executable fingerprint after the existing deadline and blocker checks.
+A new successor receives a fresh fingerprint. Room locking and the combat
+bridge still require a strict match for the executable r2 candidate.
+
+For newly built Signal Ring 1v1 snapshots, `arena_traversal_v1` is enabled by
+default and frozen into the input and checksum. Setting
+`COMBAT_V2_ARENA_TRAVERSAL_ENABLED=false` affects future snapshots only. Eligible
+heroes can use authored bidirectional low-obstacle links after static arc,
+footprint, occupancy, landing and stamina checks; the Warden has no traversal
+capability. Signal's links cost 5 stamina and declare a 30 cm obstacle and an
+80 cm arc. The existing world has no modeled ceiling/headroom geometry.
+
+`TRAVERSAL_START`, `TRAVERSAL_INTERRUPTED` and `TRAVERSAL_LANDED`, along with
+the authoritative MOVE segments and their integer arc progress, define replay
+timing and position. Control or legal knockback interrupts the action but
+preserves the checked ballistic path to landing; death records a terminal
+airborne state. A landing recovery tick follows. A traversal-capable battle
+also captures the first available in-flight checkpoint when one occurs; a
+battle with no jump need not have such a checkpoint. Readers and writers reject
+traversal markers without the matching manifest and initial-state capability.
+Godot derives vertical pose from these records; its local animation never
+changes the authoritative horizontal position.
+
+## Physical sponsorship boards (hand-maintained, closed test)
+
+Migration `0056_sponsor_board_bindings` adds presentation-only, per-battle
+assignments. The version 1 board catalog identifies the gameplay arena and
+revision separately from its immutable combat definition. Signal Ring has two
+slots, Relay Station four, and Vault Warden's Lair two. They do not enter the
+combat snapshot, event stream, result, or reward calculation.
+
+After a battle admission commits, the server makes a bounded best-effort attempt
+to freeze eligible, reviewed campaigns and their locale variants while the job
+is still queued. The first worker claim also attempts this before changing the
+queued state, under the existing job lock and an optional savepoint with a
+one-second asynchronous bound. This closes the post-commit/claim race; an
+advertising failure rolls back only its savepoint and leaves combat claimable.
+A missed or failed attempt leaves the encounter neutral;
+viewers cannot create or replace its assignments. Old encounters with no
+binding remain neutral. The authenticated `GET /sponsorship/boards` endpoint
+checks the existing match or Raid authorization and returns catalog version,
+arena revision, per-slot identity and a nonbillable response with at most 60
+seconds of validity. A paused, withdrawn, expired, invalid or unavailable
+creative resolves to neutral on its original slot, without substitution.
+Campaigns become eligible for future bindings through their explicit physical
+placement selections; Raid selection is an explicit opt-in.
+
+New bindings freeze up to four reviewed image creatives per locale in ascending
+creative-ID order inside the existing JSON assignment. Existing bindings with
+one scalar creative remain supported without rewriting history or migrating.
+`rotation.rule=battle_clock_v1`, `interval_ms=15000` selects
+`floor(max(0,battle_time_ms)/15000) % creative_count`. The replay controller's
+clock drives the physical boards: pause freezes, seek and late join select the
+same interval, and reconnect requires fresh metadata. Wall-clock time controls
+campaign eligibility and the at-most-60-second authorization, independently of
+playback. A missing/rejected image retains its null playlist position and gives
+the arena fallback for that interval. Withdrawal never reauthorizes cached
+bytes, and no image bytes or rotation events enter the combat stream.
+
+The normal server profile defaults persistent image storage to installation-root
+`data/sponsorship` and decoding to its current Python interpreter. Decoding uses
+installed Pillow when available, or the already bundled Qt PNG codec without a
+window or QApplication. Both paths apply the same bounded PNG stream validation;
+the packaged Control Center does not require a separate Pillow installation.
+An explicit `SPONSOR_IMAGE_DECODER_PYTHON` override is still supported. Public
+read-only `GET /sponsorship/status` exposes bounded schema,
+storage-write and decoder health plus actionable cause codes without paths or
+credentials. All administrative operations still require the current DB admin
+role; opening the static operator page grants no authority.
+
+The Godot client validates the contract and trusted relative PNG URL, limits
+and hashes the bytes, decodes off the replay timing path, shares cached textures
+by digest, and restores neutral surfaces on expiry or session/context changes.
+This is a closed-test presentation contract, not proof of commercial delivery,
+verified impressions, guaranteed pre-fight assignment, or spectator access.
+
+## Quick Contact (hand-maintained, closed test)
+
+Migration `0057_chat_contacts` is required before using private contact writes.
+It adds explicit request, permission, block and preference tables; it does not
+infer consent from archived private messages. Existing history remains under
+the existing explicit history/inbox authorization. A missing migration must
+not be worked around by bypassing private-write policy.
+
+`GET /chat/contact-identities` requires the current owner-bound chat session.
+It returns at most ten public nicknames and IDs drawn from public messages
+after that session's floor or explicit contact relationships. The same
+discoverability rule applies to `POST /chat/contact-requests`; arbitrary
+account IDs are not a private-contact directory. New-account nicknames use
+the existing ASCII, case-insensitive unique registration policy; legacy names
+are not automatically normalized into another account.
+
+The default preference is `requests`; `all` and `accepted` are the other
+supported modes. An eligible stranger can submit one pending preview of at
+most 240 characters per pair. Requests are recipient-scoped, expire for
+visibility and acceptance after seven days, and have sender/recipient hourly
+limits and a one-day declined-request cooldown. A sender contacting a declined,
+blocked or otherwise unavailable target receives a neutral failure. Only the recipient
+may accept, decline or block a request. Acceptance adds symmetric permission
+and promotes the preview once into the ordinary private message/receipt
+tables. Both `/ws/live` and legacy `/ws/private` enforce the same block and
+consent policy; the legacy path has no session floor and therefore allows only
+an explicitly accepted contact. The request and ordinary send share the UUID
+nonce's message event key, so retrying the same accepted intent does not create
+a second message. The PostgreSQL tests exercise recipient scoping, concurrent
+retry and acceptance, legacy policy checks, block, cooldown, and live cursor
+isolation; these are not a substitute for a complete multi-client UI journey.
+
+The API process runs a bounded preview scrub at startup and every five
+minutes thereafter. Each transaction locks at most 100 expired request rows
+with `SKIP LOCKED`, clears their preview copies, and marks still-pending rows
+expired. Request/nonce tombstones remain. An accepted request's ordinary
+conversation message and offline receipt remain untouched; a late identical
+retry is checked against that retained message. Cleanup failure is logged and
+retried on the next pass. This is logical removal from the live request table,
+not a guarantee of physical erasure from PostgreSQL's old row versions or
+backups. PostgreSQL tests exercise the bounded pass, lock skipping, expiry
+versus acceptance, preserved message and retry, and scheduled task startup.
+
+In the Godot public composer, typing `/w @name` performs the same scoped
+identity lookup after a short debounce and displays up to ten matches without
+moving focus away from the composer. Arrow keys and Enter select a match;
+Escape dismisses the list and invalidates any outstanding lookup. Account
+changes clear the request selection, menus and suggestions. See the
+closed-test report for the scope of end-to-end client verification.
+
+## Warehouse exact-cell unequip (hand-maintained, closed test)
+
+`POST /equipment/unequip` accepts an equipped physical item ID and expected
+ownership version, optionally with both `warehouse_x` and `warehouse_y`.
+The canonical ownership transaction validates the destination and current
+owner; an occupied cell or stale version is rejected without moving the item.
+When both coordinates are omitted, the separate generic Unequip action keeps
+the existing first-free behavior. Supplying just one coordinate is invalid.
+The current `/inventory/move` contract likewise rejects an occupied destination;
+it does not perform an atomic swap or merge. Isolated PostgreSQL checks cover
+selected-cell, stale/occupied, partial coordinates and concurrent craft-reserve
+versus move. The client does not change authoritative location on hover.
+

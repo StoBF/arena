@@ -232,17 +232,23 @@ def test_basic_attack_emits_attack_start_and_miss_dodge_events() -> None:
     attack_start = _events_of_type(miss_stream, CombatV2EventType.ATTACK_START, actor_id="a0")[0]
     attack = _events_of_type(miss_stream, CombatV2EventType.ATTACK, actor_id="a0")[0]
 
-    assert basic_start.payload["effective_attack_interval_ticks"] == 1
-    assert basic_start.presentation_hints["animation_hint"] == "basic_attack"
-    assert basic_start.presentation_hints["effective_attack_interval_ticks"] == 1
-    assert attack_start.presentation_hints["animation_hint"] == "basic_attack"
-    assert attack.presentation_hints["animation_hint"] == "basic_attack"
+    interval = basic_start.payload["startup_ticks"] + 1 + basic_start.payload["recovery_ticks"]
+    assert basic_start.payload["effective_attack_interval_ticks"] == interval
+    assert basic_start.payload["attack_variant"] in {"jab", "cross", "hook", "heavy"}
+    assert basic_start.payload["animation_hint"] in {"basic_jab", "basic_cross", "basic_hook", "basic_heavy"}
+    assert basic_start.presentation_hints["animation_hint"] == basic_start.payload["animation_hint"]
+    assert basic_start.presentation_hints["attack_variant"] == basic_start.payload["attack_variant"]
+    assert basic_start.presentation_hints["effective_attack_interval_ticks"] == interval
+    assert attack_start.presentation_hints["animation_hint"] == basic_start.payload["animation_hint"]
+    assert attack.presentation_hints["animation_hint"] == basic_start.payload["animation_hint"]
 
     assert miss.payload["amount"] == 0
     assert miss.payload["missed"] is True
     assert miss.payload["was_missed"] is True
     assert miss.presentation_hints["was_missed"] is True
-    assert miss.presentation_hints["effective_attack_interval_ticks"] == 1
+    miss_start = max((e for e in miss_stream if e.event_type == CombatV2EventType.BASIC_ATTACK_START
+                     and e.actor_combatant_id == "a0" and e.seq < miss.seq), key=lambda e: e.seq)
+    assert miss.presentation_hints["effective_attack_interval_ticks"] == miss_start.payload["effective_attack_interval_ticks"]
     assert dodge.payload["amount"] == 0
     assert dodge.payload["dodged"] is True
     assert dodge.payload["was_dodged"] is True
@@ -277,7 +283,7 @@ def test_basic_attack_uses_crit_and_unified_mitigation() -> None:
         ],
     )
 
-    result = run_battle(initial_state, max_ticks=1)
+    result = run_battle(initial_state, max_ticks=6)
     damage = _events_of_type(result.events, CombatV2EventType.DAMAGE, actor_id="a0")[0]
 
     assert damage.payload["raw_power"] == 40
@@ -285,7 +291,9 @@ def test_basic_attack_uses_crit_and_unified_mitigation() -> None:
     assert damage.payload["is_crit"] is True
     assert damage.presentation_hints["is_crit"] is True
     assert damage.presentation_hints["animation_hint"] == "hit_react"
-    assert damage.presentation_hints["effective_attack_interval_ticks"] == 1
+    start = _events_of_type(result.events, CombatV2EventType.BASIC_ATTACK_START, actor_id="a0")[0]
+    assert damage.tick == start.payload["active_tick"]
+    assert damage.presentation_hints["effective_attack_interval_ticks"] == start.payload["startup_ticks"] + 1 + start.payload["recovery_ticks"]
     assert damage.payload["damage_after_crit"] == 60
     assert damage.payload["damage_after_armor"] == 40
     assert damage.payload["defense_block"] == 0
@@ -391,8 +399,8 @@ def test_more_evasion_produces_more_avoids_across_deterministic_samples() -> Non
             ],
         )
 
-        low_result = run_battle(low_state, max_ticks=1)
-        high_result = run_battle(high_state, max_ticks=1)
+        low_result = run_battle(low_state, max_ticks=6)
+        high_result = run_battle(high_state, max_ticks=6)
         low_avoids += len(_events_of_type(low_result.events, CombatV2EventType.MISS, actor_id="a0"))
         low_avoids += len(_events_of_type(low_result.events, CombatV2EventType.DODGE, actor_id="a0"))
         high_avoids += len(_events_of_type(high_result.events, CombatV2EventType.MISS, actor_id="a0"))
@@ -451,8 +459,8 @@ def test_more_defense_and_armor_reduce_damage() -> None:
         ],
     )
 
-    low_damage = _events_of_type(run_battle(low_defense_state, max_ticks=1).events, CombatV2EventType.DAMAGE, actor_id="a0")[0]
-    high_damage = _events_of_type(run_battle(high_defense_state, max_ticks=1).events, CombatV2EventType.DAMAGE, actor_id="a0")[0]
+    low_damage = _events_of_type(run_battle(low_defense_state, max_ticks=6).events, CombatV2EventType.DAMAGE, actor_id="a0")[0]
+    high_damage = _events_of_type(run_battle(high_defense_state, max_ticks=6).events, CombatV2EventType.DAMAGE, actor_id="a0")[0]
 
     assert int(high_damage.payload["amount"]) < int(low_damage.payload["amount"])
 
@@ -510,7 +518,7 @@ def test_projectile_direct_damage_uses_same_pipeline() -> None:
 
     assert projectile_spawn.payload["projectile_speed_cm_per_tick"] == 1000
     assert projectile_spawn.payload["impact_time_ms"] == 100
-    assert projectile_spawn.presentation_hints["animation_hint"] == "projectile_cast"
+    assert projectile_spawn.presentation_hints["animation_hint"] == "fireball_shoot"
     assert projectile_spawn.presentation_hints["projectile_speed_cm_per_tick"] == 1000
     assert projectile_impact.payload["projectile_speed_cm_per_tick"] == 1000
     assert projectile_impact.presentation_hints["animation_hint"] == "hit_react"

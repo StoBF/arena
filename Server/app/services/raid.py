@@ -22,6 +22,7 @@ from app.database.models.raid_boss import RaidBoss
 from app.services.actions import resolve_action
 from app.services.hero_operational_state import validate_hero_for_combat_engagement
 from app.services.inventory import StashService
+from app.services.raid_gate import require_legacy_write_enabled
 
 # ── Inline defaults (no dependency on settings for these) ─────────
 _RAID_WAVE_COUNT: int = 3
@@ -42,6 +43,7 @@ class RaidService:
         hero_ids: List[int],
     ) -> RaidArenaInstance:
         """Create a raid arena for the given boss and heroes."""
+        require_legacy_write_enabled()
 
         # 1. Validate ownership
         result = await self.db.execute(
@@ -127,6 +129,7 @@ class RaidService:
 
     # ── battle execution ─────────────────────────────────────────
     async def run_pve_battle(self, instance_id: int) -> PvEBattleLog:
+        require_legacy_write_enabled()
         """Execute all waves + boss for a PvE raid instance."""
 
         inst = await self.db.get(RaidArenaInstance, instance_id)
@@ -176,6 +179,7 @@ class RaidService:
 
     # ── reward distribution ──────────────────────────────────────
     async def drop_rewards(self, instance_id: int) -> List[Dict[str, Any]]:
+        require_legacy_write_enabled()
         """Roll and persist loot for a completed raid instance."""
 
         result = await self.db.execute(

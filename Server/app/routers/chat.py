@@ -5,12 +5,13 @@ from app.database.models.user import User
 from app.database.session import get_session, AsyncSessionLocal
 from app.utils.jwt import decode_access_token
 from sqlalchemy.future import select
+from sqlalchemy import func, update
 from sqlalchemy.orm import selectinload
 import json
 from typing import Dict, List, Optional
 from app.database.models.models import ChatMessage, OfflineMessage
 from app.schemas.user import UserOut
-from app.schemas.chat import ChatMessageOut
+from app.schemas.chat import ChatMessageOut, PrivateReadRequest
 from app.core.redis_pubsub import redis_pubsub, publish_message, subscribe_channel
 import asyncio
 import logging
@@ -19,6 +20,10 @@ from app.services.battle_room_service import BattleRoomService
 from app.services.chat_display import chat_message_to_out, user_chat_ws_payload
 
 router = APIRouter()
+from app.routers.chat_live import router as live_chat_router
+router.include_router(live_chat_router)
+from app.routers.chat_contacts import router as contact_router
+router.include_router(contact_router)
 logger = logging.getLogger(__name__)
 _room_chat_connections: Dict[int, List[WebSocket]] = {}
 
@@ -90,12 +95,11 @@ async def ws_private(websocket: WebSocket):
         return
     await websocket.accept()
     try:
-        # Додаємо користувача до онлайн-сету
-        if hasattr(redis_pubsub, "sadd"):
-            await redis_pubsub.sadd("online_users", user_id)
-        # Доставляємо офлайн-повідомлення при підключенні
-        async with AsyncSessionLocal() as db:
-            await NotificationService.send_offline_messages(user_id, db)
+        async def replay_pending():
+            async def send(payload):
+                await websocket.send_text(json.dumps(payload))
+            async with AsyncSessionLocal() as db:
+                await NotificationService.send_offline_messages(int(user_id), db, send=send)
 
         async def save(data):
             # data is raw string containing json with to/text
@@ -105,37 +109,46 @@ async def ws_private(websocket: WebSocket):
                 await websocket.send_text(json.dumps({"type": "error", "text": "Invalid JSON payload"}))
                 return
 
+            if not isinstance(obj, dict):
+                await websocket.send_text(json.dumps({"type": "error", "text": "Invalid JSON payload"}))
+                return
             tgt = obj.get("to")
             txt = obj.get("text")
-            if tgt:
-                async with AsyncSessionLocal() as db:
-                    msg = ChatMessage(sender_id=user_id, text=txt, channel="private", recipient_id=tgt)
-                    db.add(msg)
-                    await db.commit()
-                is_online = False
-                if hasattr(redis_pubsub, "sismember"):
-                    is_online = await redis_pubsub.sismember("online_users", tgt)
-                if is_online:
-                    extra = await user_chat_ws_payload(int(user_id))
-                    priv_payload = {"type": "private", "text": txt, "from": int(user_id)}
-                    priv_payload.update(extra)
-                    await publish_message("private", priv_payload, user_id=tgt)
-                else:
-                    async with AsyncSessionLocal() as db:
-                        offline = OfflineMessage(sender_id=user_id, recipient_id=tgt, text=txt)
-                        db.add(offline)
-                        await db.commit()
-                await websocket.send_text(json.dumps({"type": "private", "to": tgt, "text": txt}))
-            else:
-                await websocket.send_text(json.dumps({"type": "system", "text": f"User {tgt} is offline."}))
+            if type(tgt) is not int or tgt <= 0 or tgt == int(user_id):
+                await websocket.send_text(json.dumps({"type": "error", "text": "Invalid recipient"}))
+                return
+            if not isinstance(txt, str) or not txt.strip() or len(txt) > 2000:
+                await websocket.send_text(json.dumps({"type": "error", "text": "Message must contain 1 to 2000 characters"}))
+                return
+            txt = txt.strip()
+            async with AsyncSessionLocal() as db:
+                from app.services.chat_contacts import ensure_direct
+                try:
+                    await ensure_direct(db, int(user_id), tgt)
+                except ValueError as exc:
+                    await websocket.send_text(json.dumps({"type": "error", "text": str(exc)}))
+                    return
+                sender = await db.get(User, int(user_id))
+                msg = ChatMessage(sender_id=int(user_id), text=txt, channel="private", recipient_id=tgt)
+                db.add(msg)
+                await db.flush()
+                pending = OfflineMessage(sender=sender, sender_id=int(user_id), recipient_id=tgt,
+                                         text=txt, chat_message_id=msg.id, created_at=msg.created_at)
+                db.add(pending)
+                await db.commit()
+                payload = NotificationService.private_payload(pending)
+            # Redis is an acceleration path. The durable inbox survives a failed
+            # publish, disconnect, or another session closing its socket.
+            try:
+                await publish_message("private", payload, user_id=tgt)
+            except Exception:
+                logger.warning("[CHAT_PUBLISH_DEFERRED] message_id=%s", msg.id, exc_info=True)
+            await websocket.send_text(json.dumps({**payload, "to": tgt, "status": "stored"}))
 
-        await websocket_loop(websocket, "private", save, user_id=int(user_id))
+        await websocket_loop(websocket, "private", save, user_id=int(user_id), on_subscribed=replay_pending)
     except Exception as exc:
         logger.exception("[WS_PRIVATE_ERROR] user_id=%s error=%s", user_id, exc)
         await websocket.close(code=1011)
-    finally:
-        if hasattr(redis_pubsub, "srem"):
-            await redis_pubsub.srem("online_users", user_id)
 
 # Для системних повідомлень з інших частин коду:
 def send_system_message(user_id: int, text: str):
@@ -150,7 +163,7 @@ def send_system_message(user_id: int, text: str):
 async def chat_history(
     channel: str = Query(..., pattern="^(general|trade|private)$"),
     user_id: Optional[int] = None,
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=200),
     db=Depends(get_session),
     current_user=Depends(get_current_user_info)
 ):
@@ -159,9 +172,15 @@ async def chat_history(
         .options(selectinload(ChatMessage.sender))
         .where(ChatMessage.channel == channel)
     )
+    if channel == "private":
+        viewer_id = int(current_user["user_id"])
+        query = query.where(
+            (ChatMessage.sender_id == viewer_id)
+            | (ChatMessage.recipient_id == viewer_id)
+        )
     if user_id:
         query = query.where(ChatMessage.sender_id == user_id)
-    query = query.order_by(ChatMessage.created_at.desc()).limit(limit)
+    query = query.order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc()).limit(limit)
     result = await db.execute(query)
     messages = result.scalars().all()
     return [chat_message_to_out(m) for m in messages]
@@ -207,7 +226,7 @@ async def send_system_message_rest(
 async def private_history(
     user_id: int = Query(...),
     other_id: int = Query(...),
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=200),
     db=Depends(get_session),
     current_user=Depends(get_current_user_info)
 ):
@@ -216,19 +235,61 @@ async def private_history(
     if not allowed:
         raise HTTPException(403, "Forbidden")
     query = (
-        select(ChatMessage)
+        select(ChatMessage, OfflineMessage.id)
+        .outerjoin(OfflineMessage, (OfflineMessage.chat_message_id == ChatMessage.id)
+                   & (OfflineMessage.recipient_id == int(current_user["user_id"])))
         .options(selectinload(ChatMessage.sender))
         .where(
             ChatMessage.channel == "private",
             ((ChatMessage.sender_id == user_id) & (ChatMessage.recipient_id == other_id))
             | ((ChatMessage.sender_id == other_id) & (ChatMessage.recipient_id == user_id)),
         )
-        .order_by(ChatMessage.created_at.desc())
+        .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
         .limit(limit)
     )
     result = await db.execute(query)
-    messages = result.scalars().all()
-    return [chat_message_to_out(m) for m in messages] 
+    return [chat_message_to_out(message).model_copy(update={"delivery_id": delivery_id})
+            for message, delivery_id in result.all()]
+
+
+@router.get("/chat/inbox")
+async def private_inbox(
+    limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0),
+    db=Depends(get_session), current_user=Depends(get_current_user_info),
+):
+    viewer = int(current_user["user_id"])
+    grouped = (select(OfflineMessage.sender_id.label("sender_id"),
+                      func.count().label("unread_count"),
+                      func.max(OfflineMessage.id).label("last_delivery_id"))
+               .where(OfflineMessage.recipient_id == viewer, OfflineMessage.delivered.is_not(True), OfflineMessage.system_metadata.is_(None))
+               .group_by(OfflineMessage.sender_id).subquery())
+    total, unread = (await db.execute(select(func.count(), func.coalesce(func.sum(grouped.c.unread_count), 0)))).one()
+    rows = (await db.execute(
+        select(grouped, User.nickname, User.username, OfflineMessage.text.label("latest_text"))
+        .join(User, User.id == grouped.c.sender_id)
+        .join(OfflineMessage, OfflineMessage.id == grouped.c.last_delivery_id)
+        .order_by(grouped.c.last_delivery_id.desc()).limit(limit).offset(offset)
+    )).mappings().all()
+    return {"items": [dict(row) for row in rows], "total": total, "unread_count": unread,
+            "limit": limit, "offset": offset}
+
+
+@router.post("/chat/private-read")
+async def private_read(
+    request: PrivateReadRequest, db=Depends(get_session), current_user=Depends(get_current_user_info),
+):
+    viewer = int(current_user["user_id"])
+    result = await db.execute(update(OfflineMessage).where(
+        OfflineMessage.recipient_id == viewer, OfflineMessage.sender_id == request.sender_id,
+        OfflineMessage.id <= request.through_delivery_id, OfflineMessage.delivered.is_not(True),
+    ).values(delivered=True))
+    await db.commit()
+    try:
+        await publish_message("private", {"type": "private_read", "sender_id": request.sender_id,
+                                          "through_delivery_id": request.through_delivery_id}, user_id=viewer)
+    except Exception:
+        logger.warning("[CHAT_READ_SYNC_DEFERRED] user_id=%s", viewer, exc_info=True)
+    return {"read_count": result.rowcount}
 
 
 async def _broadcast_room_chat(room_id: int, payload: dict) -> None:
@@ -300,3 +361,28 @@ async def ws_room_chat(room_id: int, websocket: WebSocket):
         sockets = _room_chat_connections.get(room_id, [])
         if websocket in sockets:
             sockets.remove(websocket)
+
+
+@router.get("/chat/system-history")
+async def system_history(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0),
+                         db=Depends(get_session), current_user=Depends(get_current_user_info)):
+    viewer = int(current_user["user_id"])
+    condition = (OfflineMessage.recipient_id == viewer, OfflineMessage.system_metadata.is_not(None))
+    total = await db.scalar(select(func.count()).select_from(OfflineMessage).where(*condition))
+    rows = (await db.scalars(select(OfflineMessage).where(*condition).order_by(OfflineMessage.id.desc())
+        .limit(limit).offset(offset))).all()
+    return {"items": [{"id": row.chat_message_id, "delivery_id": row.id, "sender_id": 0,
+        "type": "system", "channel": "system", "nickname": "System", "text": row.text,
+        "created_at": row.created_at.isoformat(), "delivered": bool(row.delivered),
+        "system_metadata": row.system_metadata} for row in rows], "total": total, "limit": limit, "offset": offset}
+
+
+@router.post("/chat/system-read")
+async def system_read(delivery_id: int = Body(..., embed=True, gt=0),
+                      db=Depends(get_session), current_user=Depends(get_current_user_info)):
+    from sqlalchemy import update
+    changed = await db.execute(update(OfflineMessage).where(OfflineMessage.id == delivery_id,
+        OfflineMessage.recipient_id == int(current_user["user_id"]),
+        OfflineMessage.system_metadata.is_not(None)).values(delivered=True))
+    await db.commit()
+    return {"read_count": changed.rowcount}

@@ -51,11 +51,6 @@ async def record_login(
 
     if streak.login_streak % 7 == 0:
         bonus = 500 * (streak.login_streak // 7)
-        from app.database.models.user import User
-        user = await db.get(User, user_info["user_id"])
-        if user:
-            user.balance = float(user.balance or 0) + bonus
-            await db.commit()
         reward = {"type": "currency", "amount": bonus,
                   "note": f"{streak.login_streak}-day login streak!"}
 
@@ -85,9 +80,8 @@ async def record_action(
     user_info: dict = Depends(get_current_user_info),
     db: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
-    svc       = DailyQuestService(db)
-    completed = await svc.record_action(user_info["user_id"], body.action, body.amount)
-    return {"newly_completed": [q.id for q in completed], "count": len(completed)}
+    # Only authoritative producers can attest to progress that enables payouts.
+    raise HTTPException(410, detail={"code": "CLIENT_QUEST_PROGRESS_RETIRED"})
 
 
 @router.get("/templates")

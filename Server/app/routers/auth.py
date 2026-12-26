@@ -1,11 +1,22 @@
 from fastapi import APIRouter, Depends, HTTPException, Body, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
 from app.database.session import get_session
-from app.schemas.user import UserCreate, UserLogin, UserOut, UserWithBalance, TokenResponse, TokenRefreshResponse
+from app.schemas.user import (
+    UserCreate,
+    UserLogin,
+    UserOut,
+    UserWithBalance,
+    TokenResponse,
+    TokenRefreshResponse,
+    normalize_email,
+)
+from app.database.models.user import User
 from app.services.auth import AuthService
 from app.auth import get_current_user
 from app.core.config import settings
 from app.services.session_registry import active_session_registry
+from app.utils.jwt import decode_refresh_token
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
@@ -66,7 +77,7 @@ def _extract_access_token(request: Request) -> str | None:
     response_model=UserOut,
     summary="Register a new user",
     description=(
-        "Registers a new user with email, username, nickname, and password. "
+        "Registers a new user with email, required nickname, and password. "
         "New accounts receive 1000 starting gold. "
         "Rate limited to 5 requests per minute."
     ),
@@ -75,38 +86,59 @@ def _extract_access_token(request: Request) -> str | None:
 async def register(user: UserCreate, request: Request, db: AsyncSession = Depends(get_session)):
     svc = AuthService(db)
 
-    if await svc.get_user_by_email_or_username(user.email):
-        raise HTTPException(status_code=400, detail="User with this email already exists")
+    email = normalize_email(str(user.email))
+    nickname = user.nickname.strip()
 
-    if await svc.get_user_by_email_or_username(user.username):
-        raise HTTPException(status_code=400, detail="Username already taken")
+    if await svc.get_user_by_email(email):
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "EMAIL_ALREADY_EXISTS", "message": "Email is already registered"},
+        )
 
-    if await svc.get_user_by_nickname(user.nickname):
-        raise HTTPException(status_code=400, detail="Nickname already taken")
+    if await svc.get_user_by_nickname(nickname):
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "NICKNAME_ALREADY_EXISTS", "message": "Nickname is already taken"},
+        )
 
     logger.info(
-        "[AUTH_REGISTER] email=%r username=%r nickname=%r",
-        user.email, user.username, user.nickname,
+        "[AUTH_REGISTER] email=%r nickname=%r",
+        email, nickname,
     )
 
-    new_user = await svc.create_user(
-        email=user.email,
-        username=user.username,
-        password=user.password,
-        nickname=user.nickname,
-    )
+    try:
+        # The username column is a legacy storage alias and is kept equal to
+        # the canonical nickname for every new account.
+        new_user = await svc.create_user(
+            email=email,
+            username=nickname,
+            password=user.password,
+            nickname=nickname,
+        )
+    except IntegrityError as exc:
+        await db.rollback()
+        constraint = str(getattr(getattr(exc, "orig", None), "constraint_name", "") or exc)
+        lowered = constraint.lower()
+        if "email" in lowered:
+            code, message = "EMAIL_ALREADY_EXISTS", "Email is already registered"
+        elif "nickname" in lowered or "username" in lowered:
+            code, message = "NICKNAME_ALREADY_EXISTS", "Nickname is already taken"
+        else:
+            logger.warning("[AUTH_REGISTER_CONFLICT] unique constraint rejected registration")
+            code, message = "ACCOUNT_CONFLICT", "Account details conflict with an existing account"
+        raise HTTPException(status_code=409, detail={"code": code, "message": message}) from None
     return new_user
 
 @router.post(
     "/login",
     response_model=TokenResponse,
     summary="User login",
-    description="Authenticates a user with email/username and password. Returns access token in response body and refresh token in HTTP-only secure cookie."
+    description="Authenticates a user with email or nickname and password. Returns access token in response body and refresh token in an HTTP-only cookie."
 )
 @limiter.limit("5/minute")
 async def login(login_data: UserLogin, request: Request, response: Response, db: AsyncSession = Depends(get_session)):
     user = await AuthService(db).authenticate_user(login_data.login, login_data.password)
-    if not user:
+    if not user or not user.is_active:
         raise HTTPException(status_code=401, detail="Invalid credentials")
     
     tokens = AuthService(db).generate_tokens(user)
@@ -131,30 +163,19 @@ async def login(login_data: UserLogin, request: Request, response: Response, db:
     "/google-login",
     response_model=TokenResponse,
     summary="Login with Google",
-    description="Authenticates a user via Google OAuth. If the user does not exist, creates a new account. Returns access token in response body and refresh token in HTTP-only secure cookie."
+    description="Unavailable until Google identity verification is configured. Use email or nickname and password."
 )
 @limiter.limit("5/minute")
 async def google_login(request: Request, response: Response, google_token: str = Body(...), db: AsyncSession = Depends(get_session)):
-    email = google_token  # In production, parse through Google API
-    user = await AuthService(db).get_user_by_email_or_username(email)
-    if not user:
-        # Generate a username from email prefix for Google accounts
-        base_username = email.split("@")[0]
-        user = await AuthService(db).create_user(email=email, username=base_username, password=None, is_google=True)
-    
-    tokens = AuthService(db).generate_tokens(user)
-    active_session_registry.register_access_token(tokens["access_token"])
-    
-    # Set refresh token in HTTP-only secure cookie
-    _set_refresh_cookie(response, tokens["refresh_token"])
-    
-    logger.info(f"[AUTH_GOOGLE_LOGIN_SUCCESS] user_id={user.id} family={tokens.get('family')}")
-    
-    return {
-        "access_token": tokens["access_token"],
-        "refresh_token": tokens["refresh_token"],
-        "token_type": "bearer"
-    }
+    # No provider verifier, audience or issuer is configured in this server.
+    # Treating the submitted string as an email allowed anyone to impersonate
+    # an existing account, including an administrator, without a password.
+    # Keep the compatibility route explicit and fail closed until a real
+    # provider integration validates the identity before account lookup.
+    raise HTTPException(status_code=503, detail={
+        "code": "GOOGLE_LOGIN_NOT_CONFIGURED",
+        "message": "Google sign-in is unavailable; use email or nickname and password",
+    })
 
 @router.post(
     "/refresh",
@@ -180,6 +201,18 @@ async def refresh_token(request: Request, response: Response, db: AsyncSession =
         logger.warning(f"[AUTH_REFRESH_FAILED] no_refresh_token_provided")
         raise HTTPException(status_code=401, detail="Refresh token not provided")
     
+    # Validate account state before rotating.  Refresh tokens carry only the
+    # immutable user id; disabled/missing accounts cannot refresh.
+    refresh_payload = decode_refresh_token(refresh_token_cookie)
+    if not refresh_payload or "sub" not in refresh_payload:
+        raise HTTPException(status_code=401, detail="Refresh token invalid or expired")
+    try:
+        refreshed_user = await db.get(User, int(refresh_payload["sub"]))
+    except (TypeError, ValueError):
+        refreshed_user = None
+    if not refreshed_user or not refreshed_user.is_active:
+        raise HTTPException(status_code=401, detail="Refresh token invalid or expired")
+
     # Validate and create new tokens (with token rotation)
     result = AuthService(db).refresh_access_token(refresh_token_cookie)
     
@@ -228,7 +261,7 @@ async def logout(request: Request, response: Response, _user=Depends(get_current
     "/me",
     response_model=UserWithBalance,
     summary="Get current user profile",
-    description="Returns the authenticated user's profile including username and balance."
+    description="Returns the authenticated user's canonical id, email, nickname and balances. Legacy accounts without a nickname return null nickname until explicitly completed."
 )
 async def get_me(user=Depends(get_current_user)):
     return user

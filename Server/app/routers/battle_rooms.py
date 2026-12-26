@@ -22,10 +22,12 @@ _room_ws_connections: Dict[int, List[WebSocket]] = {}
 class CreateRoomIn(BaseModel):
     mode: BattleRoomMode
     hero_ids: List[int] = Field(default_factory=list)
+    expected_owner_epochs: dict[int, int] = Field(default_factory=dict)
 
 
 class JoinRoomIn(BaseModel):
     hero_ids: List[int] = Field(default_factory=list)
+    expected_owner_epochs: dict[int, int] = Field(default_factory=dict)
 
 
 class RoomChatSendIn(BaseModel):
@@ -63,7 +65,8 @@ async def create_room(
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
 ):
-    return await BattleRoomService(db).create_room(user["user_id"], body.mode, body.hero_ids)
+    return await BattleRoomService(db).create_room(user["user_id"], body.mode, body.hero_ids,
+                                                   expected_owner_epochs=body.expected_owner_epochs)
 
 
 @router.post("/{room_id}/join")
@@ -73,7 +76,8 @@ async def join_room(
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
 ):
-    return await BattleRoomService(db).join_room(room_id, user["user_id"], body.hero_ids)
+    return await BattleRoomService(db).join_room(room_id, user["user_id"], body.hero_ids,
+                                                 expected_owner_epochs=body.expected_owner_epochs)
 
 
 @router.get("/{room_id}")

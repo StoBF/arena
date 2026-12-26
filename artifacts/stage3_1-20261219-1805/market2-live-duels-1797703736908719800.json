@@ -1,0 +1,399 @@
+{
+  "database": "arena_stage31_1219_market2_test",
+  "step": "duels",
+  "epoch": 1797703736.9087117,
+  "http": [
+    {
+      "method": "GET",
+      "path": "/health/ready",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.489
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "actor": 1,
+      "status": 200,
+      "seconds": 2.012
+    },
+    {
+      "method": "POST",
+      "path": "/heroes/generate",
+      "actor": 7,
+      "status": 200,
+      "seconds": 3.743
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "actor": 1,
+      "status": 200,
+      "seconds": 3.26
+    },
+    {
+      "method": "POST",
+      "path": "/heroes/generate",
+      "actor": 8,
+      "status": 200,
+      "seconds": 2.418
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "actor": 1,
+      "status": 200,
+      "seconds": 2.575
+    },
+    {
+      "method": "POST",
+      "path": "/heroes/generate",
+      "actor": 9,
+      "status": 200,
+      "seconds": 2.126
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "actor": 1,
+      "status": 200,
+      "seconds": 2.26
+    },
+    {
+      "method": "POST",
+      "path": "/heroes/generate",
+      "actor": 10,
+      "status": 200,
+      "seconds": 2.098
+    },
+    {
+      "method": "GET",
+      "path": "/heroes/1/training",
+      "actor": 1,
+      "status": 200,
+      "seconds": 1.623
+    },
+    {
+      "method": "POST",
+      "path": "/battle/room/create",
+      "actor": 1,
+      "status": 200,
+      "seconds": 2.105
+    },
+    {
+      "method": "POST",
+      "path": "/battle/room/4/join",
+      "actor": 7,
+      "status": 200,
+      "seconds": 7.256
+    },
+    {
+      "method": "GET",
+      "path": "/battle/room/4/result",
+      "actor": 1,
+      "status": 200,
+      "seconds": 2.529
+    },
+    {
+      "method": "GET",
+      "path": "/battle/room/4/replay-manifest",
+      "actor": 1,
+      "status": 200,
+      "seconds": 1.159
+    },
+    {
+      "method": "GET",
+      "path": "/combat-replays/dbde5c1c-4f3d-5a1f-acad-16b6d81b1581/events",
+      "actor": 1,
+      "status": 200,
+      "seconds": 2.693
+    },
+    {
+      "method": "GET",
+      "path": "/combat-replays/dbde5c1c-4f3d-5a1f-acad-16b6d81b1581/checkpoints",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.879
+    },
+    {
+      "method": "GET",
+      "path": "/battle/room/4/replay-manifest",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.505
+    },
+    {
+      "method": "GET",
+      "path": "/combat-replays/dbde5c1c-4f3d-5a1f-acad-16b6d81b1581/events",
+      "actor": 1,
+      "status": 200,
+      "seconds": 1.104
+    },
+    {
+      "method": "GET",
+      "path": "/combat-replays/dbde5c1c-4f3d-5a1f-acad-16b6d81b1581/checkpoints",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.663
+    },
+    {
+      "method": "POST",
+      "path": "/battle/room/create",
+      "actor": 1,
+      "status": 200,
+      "seconds": 1.89
+    },
+    {
+      "method": "POST",
+      "path": "/battle/room/5/join",
+      "actor": 8,
+      "status": 200,
+      "seconds": 5.134
+    },
+    {
+      "method": "GET",
+      "path": "/battle/room/5/result",
+      "actor": 1,
+      "status": 200,
+      "seconds": 2.084
+    },
+    {
+      "method": "GET",
+      "path": "/battle/room/5/replay-manifest",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.844
+    },
+    {
+      "method": "GET",
+      "path": "/combat-replays/cd9ae08d-73f7-5697-a566-09e11ebb3e75/events",
+      "actor": 1,
+      "status": 200,
+      "seconds": 1.361
+    },
+    {
+      "method": "GET",
+      "path": "/combat-replays/cd9ae08d-73f7-5697-a566-09e11ebb3e75/checkpoints",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.91
+    },
+    {
+      "method": "GET",
+      "path": "/battle/room/5/replay-manifest",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.683
+    },
+    {
+      "method": "GET",
+      "path": "/combat-replays/cd9ae08d-73f7-5697-a566-09e11ebb3e75/events",
+      "actor": 1,
+      "status": 200,
+      "seconds": 1.487
+    },
+    {
+      "method": "GET",
+      "path": "/combat-replays/cd9ae08d-73f7-5697-a566-09e11ebb3e75/checkpoints",
+      "actor": 1,
+      "status": 200,
+      "seconds": 2.09
+    },
+    {
+      "method": "POST",
+      "path": "/auctions/lots",
+      "actor": 1,
+      "status": 200,
+      "seconds": 3.466
+    },
+    {
+      "method": "POST",
+      "path": "/auctions/lots/3/buyout",
+      "actor": 2,
+      "status": 200,
+      "seconds": 1.777
+    },
+    {
+      "method": "POST",
+      "path": "/auctions/lots/3/buyout",
+      "actor": 2,
+      "status": 200,
+      "seconds": 0.986
+    },
+    {
+      "method": "GET",
+      "path": "/heroes/1/training",
+      "actor": 1,
+      "status": 404,
+      "seconds": 0.979
+    },
+    {
+      "method": "POST",
+      "path": "/heroes/1/training/policy",
+      "actor": 1,
+      "status": 404,
+      "seconds": 0.907
+    }
+  ],
+  "probes": [],
+  "duels": [
+    {
+      "actor": 1,
+      "epoch": 3,
+      "room": 4,
+      "opponent": 7,
+      "before": [
+        1,
+        3,
+        3,
+        1,
+        47,
+        1,
+        6
+      ],
+      "status": "complete",
+      "battle": "dbde5c1c-4f3d-5a1f-acad-16b6d81b1581",
+      "attempts": 1,
+      "generation": 1,
+      "xp": {
+        "hero_id": 1,
+        "earned": 1,
+        "total": 4
+      },
+      "after": [
+        1,
+        3,
+        4,
+        1,
+        47,
+        1,
+        7
+      ],
+      "profile_revision": "1",
+      "decision": {
+        "attempts": 0,
+        "blocked": 0,
+        "choices": 0,
+        "confirmed": 0,
+        "example": null,
+        "guarded": 5,
+        "invoked": true,
+        "opportunities": 2,
+        "policy_checksum": "f910ef9f8f8a3cc0b6212ccd42152c769757b73757f920566376ec821171cfd4",
+        "sample": {
+          "active_tick": 157,
+          "attack_seq": 383,
+          "choice": "baseline",
+          "decision_tick": 157,
+          "observed_tick": 154,
+          "opportunity_tick": 156,
+          "outcome": {
+            "causal": false,
+            "damage": 6,
+            "event": "DAMAGE",
+            "seq": 389,
+            "tick": 157
+          },
+          "reaction_delay": 2,
+          "signal_tick": 153,
+          "source": "b-0-hero-7",
+          "start": null,
+          "target": "a-0-hero-1",
+          "view": {
+            "in_reach": true,
+            "reserve": true,
+            "ticks_to_contact": 0,
+            "variant": "hook"
+          }
+        },
+        "unknown": 0,
+        "unsupported_context": 4
+      },
+      "replay": "7af41713bfee5c2d4f6f1cfe4c7c90c3bdf53ba9022fa83bfe09326f1587af26",
+      "seconds": 94.034
+    },
+    {
+      "actor": 1,
+      "epoch": 3,
+      "room": 5,
+      "opponent": 8,
+      "before": [
+        1,
+        3,
+        4,
+        1,
+        47,
+        1,
+        7
+      ],
+      "status": "complete",
+      "battle": "cd9ae08d-73f7-5697-a566-09e11ebb3e75",
+      "attempts": 1,
+      "generation": 1,
+      "xp": {
+        "hero_id": 1,
+        "earned": 1,
+        "total": 5
+      },
+      "after": [
+        1,
+        3,
+        5,
+        1,
+        47,
+        1,
+        8
+      ],
+      "profile_revision": "1",
+      "decision": {
+        "attempts": 0,
+        "blocked": 0,
+        "choices": 0,
+        "confirmed": 0,
+        "example": null,
+        "guarded": 11,
+        "invoked": true,
+        "opportunities": 0,
+        "policy_checksum": "f910ef9f8f8a3cc0b6212ccd42152c769757b73757f920566376ec821171cfd4",
+        "sample": null,
+        "unknown": 0
+      },
+      "replay": "36e56f75f08a0c8ce3f8946f870261ca0066de75b0c6e9793fe00998035c6ae1",
+      "seconds": 79.66
+    }
+  ],
+  "trades": [
+    {
+      "seller": 1,
+      "buyer": 2,
+      "epoch": 3,
+      "before": [
+        1,
+        3,
+        5,
+        1,
+        47,
+        1,
+        8
+      ],
+      "listing": "6aa89bc0-212e-4712-9b12-0736d2651ef6",
+      "payment": "377a2ad2-2e46-46ec-8fac-af33434dadad",
+      "after": [
+        2,
+        4,
+        5,
+        1,
+        47,
+        1,
+        8
+      ],
+      "public_summary": {
+        "mastery": 1,
+        "samples": 47,
+        "battle_xp": 5
+      },
+      "lot_id": 3
+    }
+  ],
+  "passed": true
+}

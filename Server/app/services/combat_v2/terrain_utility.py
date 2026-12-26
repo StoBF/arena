@@ -1,6 +1,9 @@
 """Deterministic terrain utility scoring for Combat V2 tactical movement."""
 
 from __future__ import annotations
+from fractions import Fraction as F
+from app.services.combat_v2.tactical_contract import active as tactical
+from app.services.combat_v2.rational_math import source
 
 from dataclasses import dataclass, field
 from typing import Any, Mapping
@@ -55,13 +58,14 @@ def evaluate_position_terrain_utility(
     arena_runtime: Any,
 ) -> TerrainUtilityScore:
     profile = profile_for_combatant(combatant)
+    number=source if tactical() else float
     memberships = zones_containing_point(arena_runtime.arena_definition, position)
     tags: set[str] = set()
     for zones in memberships.values():
         for zone in zones:
             tags.update(str(tag).strip().lower() for tag in zone.tags)
 
-    score = 0.0
+    score = F(0) if tactical() else 0.0
     avoided: list[str] = []
     preferred: list[str] = []
 
@@ -69,30 +73,30 @@ def evaluate_position_terrain_utility(
         hazard_tags = {str(tag).strip().lower() for tag in hazard.tags}
         if _hazard_is_beneficial(combatant, hazard_tags):
             bonus = 28.0 if int(combatant.hp) < int(combatant.snapshot.max_hp) else 8.0
-            score += bonus
+            score += number(bonus)
             preferred.append(hazard.id)
             continue
         if not _hazard_is_immune(profile, hazard_tags):
-            penalty = max(1.0, float(getattr(hazard, "damage", 0) or 0)) * profile.hazard_avoidance_weight
+            penalty = max(number(1), number(getattr(hazard, "damage", 0) or 0)) * number(profile.hazard_avoidance_weight)
             score -= penalty
             avoided.append(hazard.id)
 
     for water in memberships["water_zones"]:
         water_tags = {str(tag).strip().lower() for tag in water.tags}
         if _has_any_tag(combatant, {"water_regen"}) and int(combatant.hp) < int(combatant.snapshot.max_hp):
-            score += 18.0
+            score += number(18)
             preferred.append(water.id)
         elif _has_any_tag(combatant, {"water_walking", "flying"}):
-            score += 2.0
+            score += number(2)
         else:
-            score -= max(0.0, float(getattr(water, "movement_cost_multiplier", 1.0) or 1.0) - 1.0) * profile.water_penalty_weight
+            score -= max(number(0), number(getattr(water, "movement_cost_multiplier", 1.0) or 1.0) - number(1)) * number(profile.water_penalty_weight)
             avoided.append(water.id)
 
     for cover in memberships["cover_zones"]:
-        score += profile.cover_preference_weight
+        score += number(profile.cover_preference_weight)
         preferred.append(cover.id)
     for elevation in memberships["elevation_zones"]:
-        score += profile.elevation_preference_weight
+        score += number(profile.elevation_preference_weight)
         preferred.append(elevation.id)
 
     reason = "neutral"
@@ -117,7 +121,7 @@ def evaluate_path_terrain_utility(
 ) -> TerrainUtilityScore:
     if not path:
         return TerrainUtilityScore(score=0.0)
-    total = 0.0
+    total = F(0) if tactical() else 0.0
     avoided: set[str] = set()
     preferred: set[str] = set()
     reasons: set[str] = set()
@@ -129,7 +133,7 @@ def evaluate_path_terrain_utility(
         reasons.add(score.reason)
     reason = "neutral" if reasons == {"neutral"} else "path_terrain_utility"
     return TerrainUtilityScore(
-        score=round(total / float(len(path)), 4),
+        score=round(total / (len(path) if tactical() else float(len(path))), 4),
         avoided_zone_ids=tuple(sorted(avoided)),
         preferred_zone_ids=tuple(sorted(preferred)),
         reason=reason,

@@ -2,6 +2,10 @@ from datetime import datetime, timedelta, timezone
 from jose import jwt, JWTError
 from app.core.config import settings
 import uuid
+import logging
+from jose.exceptions import ExpiredSignatureError, JWTClaimsError
+
+logger = logging.getLogger(__name__)
 
 
 def _utcnow() -> datetime:
@@ -23,10 +27,16 @@ def decode_access_token(token: str):
     try:
         payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
         if payload.get("type") != "access":
+            logger.warning("auth.access_rejected reason=wrong_token_type")
             return None
         return payload
+    except ExpiredSignatureError:
+        logger.warning("auth.access_rejected reason=expired")
+    except JWTClaimsError:
+        logger.warning("auth.access_rejected reason=invalid_claims")
     except JWTError:
-        return None
+        logger.warning("auth.access_rejected reason=signature_or_format")
+    return None
 
 def create_refresh_token(data: dict, family_id: str | None = None):
     """Create a long-lived refresh token (default: 7 days) with token rotation family

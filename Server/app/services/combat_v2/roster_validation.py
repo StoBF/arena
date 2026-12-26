@@ -61,28 +61,13 @@ async def validate_combat_v2_roster(
             )
         )
 
-    if len(team_a_user_ids) != len(team_a_hero_ids):
-        issues.append(
-            CombatV2RosterValidationIssue(
-                code="team_a_slot_mismatch",
-                message=(
-                    f"BattleRoom {int(room.id)} team A has {len(team_a_user_ids)} user slots but "
-                    f"{len(team_a_hero_ids)} hero slots."
-                ),
+    for team_id, users, heroes in (("a", team_a_user_ids, team_a_hero_ids), ("b", team_b_user_ids, team_b_hero_ids)):
+        if len(set(users)) != len(users) and len(users) != len(heroes):
+            issues.append(CombatV2RosterValidationIssue(
+                code=f"team_{team_id}_slot_mismatch",
+                message=f"BattleRoom {int(room.id)} team {team_id} repeated users require one user per hero slot.",
                 room_id=int(room.id),
-            )
-        )
-    if len(team_b_user_ids) != len(team_b_hero_ids):
-        issues.append(
-            CombatV2RosterValidationIssue(
-                code="team_b_slot_mismatch",
-                message=(
-                    f"BattleRoom {int(room.id)} team B has {len(team_b_user_ids)} user slots but "
-                    f"{len(team_b_hero_ids)} hero slots."
-                ),
-                room_id=int(room.id),
-            )
-        )
+            ))
 
     all_hero_ids = [int(hero_id) for hero_id in [*team_a_hero_ids, *team_b_hero_ids]]
     duplicates = sorted({hero_id for hero_id in all_hero_ids if all_hero_ids.count(hero_id) > 1})
@@ -97,14 +82,14 @@ async def validate_combat_v2_roster(
         )
 
     assignments = [
-        ("a", int(user_id), int(hero_id))
-        for user_id, hero_id in zip(team_a_user_ids, team_a_hero_ids)
+        ("a", [team_a_user_ids[index]] if len(set(team_a_user_ids)) != len(team_a_user_ids) and index < len(team_a_user_ids) else team_a_user_ids, int(hero_id))
+        for index, hero_id in enumerate(team_a_hero_ids)
     ] + [
-        ("b", int(user_id), int(hero_id))
-        for user_id, hero_id in zip(team_b_user_ids, team_b_hero_ids)
+        ("b", [team_b_user_ids[index]] if len(set(team_b_user_ids)) != len(team_b_user_ids) and index < len(team_b_user_ids) else team_b_user_ids, int(hero_id))
+        for index, hero_id in enumerate(team_b_hero_ids)
     ]
 
-    for _team_id, expected_user_id, hero_id in sorted(assignments, key=lambda item: (item[2], item[0], item[1])):
+    for team_id, allowed_user_ids, hero_id in sorted(assignments, key=lambda item: (item[2], item[0])):
         hero = heroes_by_id.get(hero_id)
         if hero is None:
             issues.append(
@@ -117,13 +102,13 @@ async def validate_combat_v2_roster(
             )
             continue
 
-        if int(getattr(hero, "owner_id", 0) or 0) != expected_user_id:
+        if int(getattr(hero, "owner_id", 0) or 0) not in allowed_user_ids:
             issues.append(
                 CombatV2RosterValidationIssue(
                     code="hero_ownership_mismatch",
                     message=(
                         f"Hero {hero_id} owner_id={int(getattr(hero, 'owner_id', 0) or 0)} "
-                        f"does not match room slot user_id={expected_user_id}."
+                        f"is not a member of team {team_id}."
                     ),
                     hero_id=hero_id,
                     room_id=int(room.id),

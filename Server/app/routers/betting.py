@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import get_session
-from app.auth import get_current_user_info
+from app.auth import get_current_user_info, require_current_operator
 from app.database.models.game_systems import MatchBet
 from app.services.betting_service import BettingService
 
@@ -54,8 +54,7 @@ async def create_market(
     user_info: dict = Depends(get_current_user_info),
     db: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
-    if user_info.get("role") not in ("admin", "moderator"):
-        raise HTTPException(403, "Admin only")
+    await require_current_operator(db, user_info["user_id"])
     svc    = BettingService(db)
     market = await svc.create_market(body.match_type, body.match_id,
                                      house_edge_pct=body.house_edge_pct)
@@ -94,19 +93,8 @@ async def place_bet(
     user_info: dict = Depends(get_current_user_info),
     db: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
-    svc = BettingService(db)
-    try:
-        bet = await svc.place_bet(market_id, user_info["user_id"], body.side, body.amount)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
-    market = await svc.get_market(market_id)
-    return {
-        "bet_id":        bet.id,
-        "side":          bet.side,
-        "amount":        float(bet.amount),
-        "placed_at":     bet.placed_at.isoformat(),
-        "current_odds":  svc.odds_display(market),
-    }
+    raise HTTPException(410, detail={"code": "LEGACY_POOL_BETTING_RETIRED",
+        "message": "Use scheduled fixed-odds offers at /betting/fixed. Historical tickets are retained."})
 
 
 @router.get("/markets/{market_id}/my-bet")
@@ -144,8 +132,7 @@ async def lock_market(
     user_info: dict = Depends(get_current_user_info),
     db: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
-    if user_info.get("role") not in ("admin", "moderator"):
-        raise HTTPException(403, "Admin only")
+    await require_current_operator(db, user_info["user_id"])
     svc    = BettingService(db)
     market = await svc.lock_market(market_id)
     return {"status": market.status.value, "market_id": market_id}
@@ -158,8 +145,7 @@ async def settle_market(
     user_info: dict = Depends(get_current_user_info),
     db: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
-    if user_info.get("role") not in ("admin", "moderator"):
-        raise HTTPException(403, "Admin only")
+    await require_current_operator(db, user_info["user_id"])
     svc = BettingService(db)
     return await svc.settle_market(market_id, body.winner_side)
 
@@ -170,8 +156,7 @@ async def cancel_market(
     user_info: dict = Depends(get_current_user_info),
     db: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
-    if user_info.get("role") not in ("admin", "moderator"):
-        raise HTTPException(403, "Admin only")
+    await require_current_operator(db, user_info["user_id"])
     svc = BettingService(db)
     await svc.cancel_market(market_id)
     return {"status": "cancelled", "market_id": market_id}

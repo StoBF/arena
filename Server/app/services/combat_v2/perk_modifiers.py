@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
-from typing import Any, Iterable, Literal, Mapping
+from typing import Any, Callable, Iterable, Literal, Mapping, TypeVar
 
 
 PerkModifierType = Literal["flat", "percent"]
@@ -29,6 +30,24 @@ _SUPPORTED_PERK_MODIFIERS: dict[str, PerkModifierType] = {
     "max_hp": "flat",
     "hp": "flat",
     "max_hp_pct": "percent",
+    "knockdown_power_pct": "percent",
+    "knockdown_threshold_reduction": "flat",
+    "knockdown_threshold": "flat",
+    "knockdown_resistance_pct": "percent",
+    "downed_duration_pct": "percent",
+    "get_up_speed_pct": "percent",
+    "knockdown_immunity_ticks": "flat",
+    "wall_impact_amplification_pct": "percent",
+    "impact_power": "flat",
+    "impact_resistance": "flat",
+    "impact_power_pct": "percent",
+    "impact_resistance_pct": "percent",
+    "knockback_pct": "percent",
+    "knockback_received_pct": "percent",
+    "stagger_duration_pct": "percent",
+    "stagger_received_pct": "percent",
+    "cast_interrupt_threshold": "flat",
+    "cast_interrupt_power": "flat",
     "attack": "flat",
     "attack_pct": "percent",
 }
@@ -43,6 +62,8 @@ class PerkModifierWarning:
     hero_id: int | None = None
     perk_id: int | None = None
     hero_perk_id: int | None = None
+    modifier_key: str | None = None
+    stage: str | None = None
 
     def as_text(self) -> str:
         tags: list[str] = [self.code]
@@ -76,6 +97,45 @@ class PerkModifierTotals:
             if pct_value:
                 out[key] = pct_value
         return dict(sorted(out.items()))
+
+
+class PerkModifierNumericError(ValueError):
+    """Internal numeric rejection; never includes raw catalog values."""
+
+    def __init__(self, code: str, stage: str):
+        self.code = code
+        self.stage = stage
+        super().__init__(f"{code} at {stage}")
+
+
+def _finite(value: float, *, stage: str) -> float:
+    if not math.isfinite(value):
+        raise PerkModifierNumericError("nonfinite_computed_perk_modifier", stage)
+    return value
+
+
+def _scaled_modifier(raw: Any, level: int) -> float:
+    # Keep the production int/float contract: no string/Decimal coercion.
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        raise PerkModifierNumericError("non_numeric_perk_modifier", "input")
+    try:
+        value = float(raw)
+        if not math.isfinite(value):
+            raise PerkModifierNumericError("nonfinite_perk_modifier", "input")
+        numeric_level = float(level)
+    except (OverflowError, TypeError, ValueError) as error:
+        if isinstance(error, PerkModifierNumericError):
+            raise
+        raise PerkModifierNumericError("invalid_perk_modifier_conversion", "conversion") from None
+    return _finite(value * numeric_level, stage="level_scaling")
+
+
+def _numeric_warning(error: PerkModifierNumericError, key: str, **identity: Any) -> PerkModifierWarning:
+    return PerkModifierWarning(
+        code=error.code, modifier_key=key, stage=error.stage,
+        message=f"Ignoring perk modifier '{key}': {error.code} at {error.stage}.",
+        **identity,
+    )
 
 
 def build_perk_modifier_totals(
@@ -143,11 +203,20 @@ def build_perk_modifier_totals(
                 )
                 continue
 
-            if not isinstance(raw_value, (int, float)):
+            try:
+                scaled_value = _scaled_modifier(raw_value, level)
+                if modifier_type == "flat":
+                    candidate = _finite(flat_totals.get(key, 0.0) + scaled_value, stage="flat_aggregation")
+                else:
+                    factor = _finite(1.0 + scaled_value, stage="percent_factor")
+                    # Preserve the existing nonpositive-factor rejection before
+                    # attempting aggregation (which could itself overflow).
+                    if factor > 0.0:
+                        candidate = _finite(percent_multipliers.get(key, 1.0) * factor, stage="percent_aggregation")
+            except PerkModifierNumericError as error:
                 warnings.append(
-                    PerkModifierWarning(
-                        code="non_numeric_perk_modifier",
-                        message=f"Ignoring perk modifier '{key}' because it is not numeric.",
+                    _numeric_warning(
+                        error, key,
                         hero_id=hero_id,
                         perk_id=_optional_int(getattr(perk, "id", None)),
                         hero_perk_id=_optional_int(getattr(hero_perk, "id", None)),
@@ -155,12 +224,10 @@ def build_perk_modifier_totals(
                 )
                 continue
 
-            scaled_value = float(raw_value) * float(level)
             if modifier_type == "flat":
-                flat_totals[key] = flat_totals.get(key, 0.0) + scaled_value
+                flat_totals[key] = candidate
                 continue
 
-            factor = 1.0 + scaled_value
             if factor <= 0.0:
                 warnings.append(
                     PerkModifierWarning(
@@ -172,10 +239,12 @@ def build_perk_modifier_totals(
                         hero_id=hero_id,
                         perk_id=_optional_int(getattr(perk, "id", None)),
                         hero_perk_id=_optional_int(getattr(hero_perk, "id", None)),
+                        modifier_key=key,
+                        stage="percent_factor",
                     )
                 )
                 continue
-            percent_multipliers[key] = percent_multipliers.get(key, 1.0) * factor
+            percent_multipliers[key] = candidate
 
     return PerkModifierTotals(
         flat_totals=dict(sorted(flat_totals.items())),
@@ -195,10 +264,54 @@ def apply_modifier_totals(
 
     result = float(base_value)
     for key in flat_keys:
-        result += totals.flat(key)
+        result = _finite(result + totals.flat(key), stage="snapshot_application")
     for key in percent_keys:
-        result *= totals.percent_factor(key)
+        result = _finite(result * totals.percent_factor(key), stage="snapshot_application")
     return result
+
+
+_Resolved = TypeVar("_Resolved")
+
+
+def resolve_perk_modifier_totals(
+    totals: PerkModifierTotals,
+    *,
+    evaluate: Callable[[PerkModifierTotals], _Resolved],
+    hero_id: int,
+) -> tuple[PerkModifierTotals, _Resolved]:
+    """Reject totals that overflow the existing snapshot formulas, without caps.
+
+    Evaluate the complete map first: safe final results (including cancellation)
+    keep exactly their old arithmetic. Only on numeric failure, admit aggregate
+    keys in lexical order against the same formulas. Rejected keys retain a
+    warning; independent safe bonuses survive. The base hero must itself work.
+    """
+    try:
+        return totals, evaluate(totals)
+    except (OverflowError, PerkModifierNumericError):
+        pass
+
+    accepted = PerkModifierTotals({}, {}, totals.warnings)
+    result = evaluate(accepted)  # Never hide invalid base/equipment data.
+    warnings = list(totals.warnings)
+    for key in sorted(totals.flat_totals.keys() | totals.percent_multipliers.keys()):
+        flat = dict(accepted.flat_totals)
+        percent = dict(accepted.percent_multipliers)
+        if key in totals.flat_totals:
+            flat[key] = totals.flat_totals[key]
+        else:
+            percent[key] = totals.percent_multipliers[key]
+        candidate = PerkModifierTotals(flat, percent)
+        try:
+            candidate_result = evaluate(candidate)
+        except (OverflowError, PerkModifierNumericError):
+            warnings.append(_numeric_warning(
+                PerkModifierNumericError("nonfinite_computed_perk_modifier", "snapshot_application"),
+                key, hero_id=hero_id,
+            ))
+            continue
+        accepted, result = candidate, candidate_result
+    return PerkModifierTotals(accepted.flat_totals, accepted.percent_multipliers, tuple(warnings)), result
 
 
 def _parse_json_mapping(
@@ -265,8 +378,10 @@ def _optional_int(raw: Any) -> int | None:
 
 
 __all__ = [
+    "PerkModifierNumericError",
     "PerkModifierTotals",
     "PerkModifierWarning",
     "apply_modifier_totals",
     "build_perk_modifier_totals",
+    "resolve_perk_modifier_totals",
 ]

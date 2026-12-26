@@ -9,7 +9,8 @@ from sqlalchemy import select, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from app.database.models.models import InventorySlot, ItemInstance, Item, Stash, ItemType
+from app.database.models.models import InventorySlot, ItemInstance, Item, Stash, ItemType, ItemOwnership, ItemLocationState
+from app.database.models.user import User
 from app.services.base_service import BaseService
 from app.services.item_operational_state import validate_item_instance_not_equipped_elsewhere
 
@@ -66,16 +67,28 @@ class InventoryGridService(BaseService):
         )
         raise HTTPException(status_code=409, detail=msg)
 
-    async def place_instance_in_first_free_slot(self, user_id: int, item_instance_id: int) -> None:
-        """Place a concrete instance into the first empty grid cell (server-authoritative)."""
+    async def place_instance_in_first_free_slot(self, user_id: int, item_instance_id: int, *,
+                                                allow_overflow: bool = False) -> None:
+        """Return a physical copy after its caller authorized the transition."""
+        from app.services.item_ownership import ItemOwnershipService, ItemOwnershipError
+        custody = ItemOwnershipService(self.session)
+        inst, ownership = await custody._locked_instance(item_instance_id)
+        custody._check_owner(inst, user_id)
+        if ownership.location_type != ItemLocationState.EQUIPPED.value:
+            raise ItemOwnershipError("ITEM_NOT_EQUIPPED", "Only equipped physical copies may be returned")
         await self._ensure_slots(user_id)
         free_res = await self.session.execute(
             select(InventorySlot)
             .where(InventorySlot.user_id == user_id, InventorySlot.item_instance_id.is_(None))
             .order_by(InventorySlot.slot_index.asc())
+            .limit(1)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         free_slot = free_res.scalars().first()
+        if not free_slot and allow_overflow:
+            await custody._transition(ownership, ItemLocationState.WAREHOUSE.value)
+            return
         if not free_slot:
             raise HTTPException(
                 status_code=409,
@@ -86,6 +99,9 @@ class InventoryGridService(BaseService):
             )
         free_slot.item_instance_id = item_instance_id
         free_slot.updated_at = datetime.utcnow()
+        x, y = custody.slot_to_xy(free_slot.slot_index)
+        await custody._transition(ownership, ItemLocationState.WAREHOUSE.value,
+                                  warehouse_x=x, warehouse_y=y)
 
     async def clear_slot_holding_instance(self, user_id: int, item_instance_id: int) -> None:
         """Remove instance from the user's grid (slot cleared)."""
@@ -104,16 +120,21 @@ class InventoryGridService(BaseService):
         slot.updated_at = datetime.utcnow()
 
     async def _ensure_slots(self, user_id: int) -> None:
-        res = await self.session.execute(
-            select(InventorySlot).where(InventorySlot.user_id == user_id).limit(1)
-        )
-        if res.scalars().first():
-            return
-        # Create 100 empty slots
-        now = datetime.utcnow()
-        for idx in range(self.GRID_SIZE):
-            self.session.add(InventorySlot(user_id=user_id, slot_index=idx, item_instance_id=None, updated_at=now))
-        await self.commit_or_rollback()
+        # Canonical reward grants may create only their occupied cells. Fill
+        # missing presentation cells without committing a caller's mutation.
+        async with self._txn():
+            indices = set((await self.session.scalars(select(InventorySlot.slot_index).where(InventorySlot.user_id == user_id))).all())
+            if len(indices) == self.GRID_SIZE:
+                return
+            # Serialize first/sparse initialization for this account; re-read
+            # after the lock so simultaneous reads cannot create duplicates.
+            await self.session.execute(select(User.id).where(User.id == int(user_id)).with_for_update())
+            indices = set((await self.session.scalars(select(InventorySlot.slot_index).where(InventorySlot.user_id == user_id))).all())
+            now = datetime.utcnow()
+            for idx in range(self.GRID_SIZE):
+                if idx not in indices:
+                    self.session.add(InventorySlot(user_id=user_id, slot_index=idx, item_instance_id=None, updated_at=now))
+            await self.session.flush()
 
     async def _bootstrap_from_stash_if_needed(self, user_id: int) -> None:
         """
@@ -132,6 +153,9 @@ class InventoryGridService(BaseService):
         stash_res = await self.session.execute(
             select(Stash)
             .where(Stash.user_id == user_id)
+            .order_by(Stash.id)
+            .with_for_update(of=Stash)
+            .execution_options(populate_existing=True)
             .options(joinedload(Stash.item))
         )
         stash_rows: List[Stash] = list(stash_res.scalars().all())
@@ -174,6 +198,12 @@ class InventoryGridService(BaseService):
                     slot = take_slot()
                     slot.item_instance_id = inst.id
                     slot.updated_at = datetime.utcnow()
+                    self.session.add(ItemOwnership(
+                        item_instance_id=int(inst.id), owner_user_id=int(user_id),
+                        location_type=ItemLocationState.WAREHOUSE.value,
+                        warehouse_x=int(slot.slot_index) % 5,
+                        warehouse_y=int(slot.slot_index) // 5,
+                    ))
                 else:
                     for _ in range(qty):
                         inst = ItemInstance(
@@ -187,6 +217,12 @@ class InventoryGridService(BaseService):
                         slot = take_slot()
                         slot.item_instance_id = inst.id
                         slot.updated_at = datetime.utcnow()
+                        self.session.add(ItemOwnership(
+                            item_instance_id=int(inst.id), owner_user_id=int(user_id),
+                            location_type=ItemLocationState.WAREHOUSE.value,
+                            warehouse_x=int(slot.slot_index) % 5,
+                            warehouse_y=int(slot.slot_index) // 5,
+                        ))
 
             # Keep stash rows for backward compatibility, but zero them out to prevent double-spend.
             for row in stash_rows:
@@ -231,6 +267,28 @@ class InventoryGridService(BaseService):
             now = datetime.utcnow()
             slot_from.updated_at = now
             slot_to.updated_at = now
+            for slot in (slot_from, slot_to):
+                if slot.item_instance_id:
+                    ownership = (await self.session.execute(
+                        select(ItemOwnership).where(ItemOwnership.item_instance_id == int(slot.item_instance_id)).with_for_update()
+                    )).scalars().first()
+                    if ownership is None:
+                        ownership = ItemOwnership(
+                            item_instance_id=int(slot.item_instance_id), owner_user_id=int(user_id),
+                            location_type=ItemLocationState.WAREHOUSE.value,
+                        )
+                        self.session.add(ownership)
+                    ownership.location_type = ItemLocationState.WAREHOUSE.value
+                    ownership.owner_user_id = int(user_id)
+                    ownership.warehouse_x = int(slot.slot_index) % 5
+                    ownership.warehouse_y = int(slot.slot_index) // 5
+                    ownership.hero_id = None
+                    ownership.equipment_slot = None
+                    ownership.auction_id = None
+                    ownership.auction_lot_id = None
+                    ownership.craft_job_id = None
+                    ownership.version = int(ownership.version or 1) + 1
+                    ownership.updated_at = now
 
         # Reload with joins for response
         refreshed = await self.session.execute(
@@ -240,4 +298,3 @@ class InventoryGridService(BaseService):
         )
         got = {s.slot_index: s for s in refreshed.scalars().all()}
         return got[from_slot], got[to_slot]
-

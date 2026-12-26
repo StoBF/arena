@@ -1,0 +1,42 @@
+{
+  "mode": "five_v_five",
+  "cost": "heavy",
+  "priority_confirmed": true,
+  "sql": {
+    "job_id": "3fe4794b-4017-51f5-bf29-41599ab21762",
+    "generation": 1,
+    "attempt_count": 1,
+    "state": "TECHNICAL_CANCELLED",
+    "last_error": "QA_MODE_PRESSURE",
+    "queued_at": "2026-12-19 17:36:23.363220+00:00",
+    "eligible_at": "2026-12-19 17:36:43.344081+00:00",
+    "lease": "2026-12-19 17:36:49.341671+00:00",
+    "started_at": "2026-12-19 17:36:55.047126+00:00",
+    "finished_at": "2026-12-19 17:36:58.031885+00:00",
+    "match_window_s": 19.980861,
+    "lease_wait_s": 5.99759,
+    "lease_to_start_s": 5.705455,
+    "eligible_to_start_s": 11.703045,
+    "queue_age_s": 31.683906,
+    "completion_s": 34.668665,
+    "results": 1,
+    "awards": 0
+  },
+  "practice": [
+    "FAILED",
+    "RELEASED",
+    0,
+    0,
+    0,
+    0,
+    1
+  ],
+  "checks": {
+    "training_reconciliation": 0,
+    "hero_progress_reconciliation": 0,
+    "wallet_reconciliation": 0,
+    "hero_activity_reconciliation": 0,
+    "service_delivery_reconciliation": 0,
+    "fatal_case_reconciliation": 0
+  }
+}

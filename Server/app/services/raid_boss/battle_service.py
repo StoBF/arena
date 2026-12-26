@@ -29,6 +29,8 @@ from app.database.models.raid_v2 import (
     RaidBossMutation, RaidBattleLog, RaidContribution,
     RaidBossHistory, RaidBossSpawn, SpawnStatus, RoomStatus, MutationTrigger,
 )
+from app.core.reward_config import RAID_BOSS_PROGRESSION
+from app.services.raid_gate import require_compat_encounter_enabled
 
 # ── Constants ────────────────────────────────────────────────────────────────
 TICK_RATE       = 10    # ticks per second (simulation)
@@ -96,6 +98,7 @@ class RaidBattleService:
         self.db = db
 
     async def run_battle(self, room_id: int) -> BattleResult:
+        require_compat_encounter_enabled()
         room = await self.db.get(RaidRoom, room_id)
         if not room:
             raise ValueError("Room not found")
@@ -110,7 +113,9 @@ class RaidBattleService:
             raise ValueError("No participants in room")
 
         # ── Init states ───────────────────────────────────────────────────────
-        level_mult = 1.0 + (progress.current_level - template.base_level) * 0.05
+        level_mult = 1.0 + (
+            progress.current_level - template.base_level
+        ) * float(RAID_BOSS_PROGRESSION["level_power_scale_per_level"])
         boss = BossState(
             template  = template,
             progress  = progress,
@@ -364,28 +369,43 @@ class RaidBattleService:
         # RaidPowerFactor: based on heroes' average level and gen
         avg_level = sum(h.level for h in heroes) / max(len(heroes), 1)
         avg_gen   = sum(h.gen   for h in heroes) / max(len(heroes), 1)
-        raid_power = (avg_level / max(template.base_level, 1)) * (1.0 + avg_gen * 0.1)
-        raid_power = max(0.5, min(raid_power, 3.0))
+        raid_power = (avg_level / max(template.base_level, 1)) * (
+            1.0 + avg_gen * float(RAID_BOSS_PROGRESSION["raid_power_generation_scale"])
+        )
+        raid_power = max(
+            float(RAID_BOSS_PROGRESSION["raid_power_min"]),
+            min(raid_power, float(RAID_BOSS_PROGRESSION["raid_power_max"])),
+        )
 
         # ResistanceFactor: how hard did the boss work
         hp_lost = 1.0 - boss_hp_remaining
         phases_broken_est = max(0, template.num_phases - 1) * hp_lost
-        resistance = 0.8 + hp_lost * 0.7 + phases_broken_est * 0.1
+        resistance = (
+            float(RAID_BOSS_PROGRESSION["resistance_base"])
+            + hp_lost * float(RAID_BOSS_PROGRESSION["resistance_hp_lost_scale"])
+            + phases_broken_est * float(RAID_BOSS_PROGRESSION["resistance_phase_scale"])
+        )
         if boss_hp_remaining <= 0.10:
-            resistance += 0.5   # nearly died bonus
-        resistance = max(0.8, min(resistance, 2.0))
+            resistance += float(RAID_BOSS_PROGRESSION["resistance_near_death_bonus"])
+        resistance = max(
+            float(RAID_BOSS_PROGRESSION["resistance_min"]),
+            min(resistance, float(RAID_BOSS_PROGRESSION["resistance_max"])),
+        )
 
         # AntiAbuseFactor: punish trivially weak raids
-        min_expected_duration = 30.0  # seconds
+        min_expected_duration = float(RAID_BOSS_PROGRESSION["anti_abuse_min_duration_sec"])
         if duration_sec < min_expected_duration:
             abuse_factor = duration_sec / min_expected_duration
         else:
             alive_pct = len([h for h in heroes if h.alive]) / max(len(heroes), 1)
             if alive_pct < 0.1 and hp_lost < 0.1:
-                abuse_factor = 0.3   # died immediately without doing anything
+                abuse_factor = float(RAID_BOSS_PROGRESSION["anti_abuse_low_performance_factor"])
             else:
                 abuse_factor = 1.0
-        abuse_factor = max(0.2, min(abuse_factor, 1.0))
+        abuse_factor = max(
+            float(RAID_BOSS_PROGRESSION["anti_abuse_min"]),
+            min(abuse_factor, float(RAID_BOSS_PROGRESSION["anti_abuse_max"])),
+        )
 
         xp = int(template.base_xp * raid_power * resistance * abuse_factor)
         return max(1, xp)
@@ -401,19 +421,22 @@ class RaidBattleService:
         while progress.current_xp >= progress.xp_to_next:
             progress.current_xp -= progress.xp_to_next
             progress.current_level += 1
-            progress.xp_to_next = int(progress.xp_to_next * 1.3)
+            progress.xp_to_next = int(
+                progress.xp_to_next * float(RAID_BOSS_PROGRESSION["xp_to_next_multiplier"])
+            )
 
             # Rank up every 5 levels
             if progress.current_level % 5 == 0:
                 progress.rank = min(progress.rank + 1, 3)
 
             # Mutation chance on level-up
-            if random.random() < 0.30:
+            if random.random() < float(RAID_BOSS_PROGRESSION["level_up_mutation_chance"]):
                 mutation = self._grant_mutation(progress, MutationTrigger.level_up)
 
         # Win streak mutation
-        if progress.win_streak > 0 and progress.win_streak % 3 == 0:
-            if random.random() < 0.50:
+        streak_interval = int(RAID_BOSS_PROGRESSION["win_streak_mutation_interval"])
+        if progress.win_streak > 0 and progress.win_streak % streak_interval == 0:
+            if random.random() < float(RAID_BOSS_PROGRESSION["win_streak_mutation_chance"]):
                 mutation = self._grant_mutation(progress, MutationTrigger.win_streak)
 
         return mutation
@@ -461,8 +484,12 @@ class RaidBattleService:
 
     def _compute_contributions(self, heroes: List[HeroState]) -> List[Dict]:
         def _score(h: HeroState) -> float:
-            return (h.damage_dealt * 1.0 + h.kills * 50 +
-                    h.damage_taken * 0.3 + h.survival_ticks * 0.5)
+            return (
+                h.damage_dealt * float(RAID_BOSS_PROGRESSION["contribution_damage_weight"])
+                + h.kills * float(RAID_BOSS_PROGRESSION["contribution_kill_weight"])
+                + h.damage_taken * float(RAID_BOSS_PROGRESSION["contribution_damage_taken_weight"])
+                + h.survival_ticks * float(RAID_BOSS_PROGRESSION["contribution_survival_tick_weight"])
+            )
 
         total_score = max(sum(_score(h) for h in heroes), 1.0)
         scores = [{"hero": h, "score": _score(h)} for h in heroes]

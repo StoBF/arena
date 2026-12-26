@@ -80,12 +80,12 @@ def test_combatant_starting_outside_custom_zones_has_empty_memberships() -> None
 
 
 def test_moving_into_water_emits_one_enter_and_no_duplicate_while_staying_inside() -> None:
-    context = _context_at(battle_uuid="phase7a-water-enter", x=-900, z=420)
+    context = _context_at(battle_uuid="phase7a-water-enter", x=-1600, z=800)
     initialize_zone_memberships(context)
     actor = context.combatants_by_id["a0"]
 
-    actor.position_x_cm = -520
-    actor.position_z_cm = 420
+    actor.position_x_cm = -1200
+    actor.position_z_cm = 800
     update_zone_memberships(context=context, combatant=actor, current_tick=3)
     update_zone_memberships(context=context, combatant=actor, current_tick=4)
 
@@ -99,12 +99,12 @@ def test_moving_into_water_emits_one_enter_and_no_duplicate_while_staying_inside
 
 
 def test_moving_out_of_water_emits_exit() -> None:
-    context = _context_at(battle_uuid="phase7a-water-exit", x=-520, z=420)
+    context = _context_at(battle_uuid="phase7a-water-exit", x=-1200, z=800)
     initialize_zone_memberships(context)
     actor = context.combatants_by_id["a0"]
 
-    actor.position_x_cm = -900
-    actor.position_z_cm = 420
+    actor.position_x_cm = -1600
+    actor.position_z_cm = 800
     update_zone_memberships(context=context, combatant=actor, current_tick=5)
 
     events = _terrain_events(context)
@@ -115,12 +115,12 @@ def test_moving_out_of_water_emits_exit() -> None:
 
 
 def test_moving_into_hazard_emits_enter_but_no_damage() -> None:
-    context = _context_at(battle_uuid="phase7a-hazard-enter", x=300, z=-420)
+    context = _context_at(battle_uuid="phase7a-hazard-enter", x=900, z=-800)
     initialize_zone_memberships(context)
     actor = context.combatants_by_id["a0"]
 
-    actor.position_x_cm = 520
-    actor.position_z_cm = -420
+    actor.position_x_cm = 1200
+    actor.position_z_cm = -800
     update_zone_memberships(context=context, combatant=actor, current_tick=7)
 
     events = _terrain_events(context)
@@ -200,14 +200,14 @@ def test_overlapping_zones_emit_deterministic_order() -> None:
 
 def test_repeated_membership_updates_produce_identical_terrain_event_sequence() -> None:
     def run_sequence() -> list[tuple[str, int, str, str]]:
-        context = _context_at(battle_uuid="phase7a-repeatable", x=-900, z=420)
+        context = _context_at(battle_uuid="phase7a-repeatable", x=-1600, z=800)
         initialize_zone_memberships(context)
         actor = context.combatants_by_id["a0"]
-        actor.position_x_cm = -520
-        actor.position_z_cm = 420
+        actor.position_x_cm = -1200
+        actor.position_z_cm = 800
         update_zone_memberships(context=context, combatant=actor, current_tick=3)
-        actor.position_x_cm = -900
-        actor.position_z_cm = 420
+        actor.position_x_cm = -1600
+        actor.position_z_cm = 800
         update_zone_memberships(context=context, combatant=actor, current_tick=8)
         return [
             (event.event_type.value, event.tick, event.payload["zone_type"], event.payload["zone_id"])
@@ -218,7 +218,7 @@ def test_repeated_membership_updates_produce_identical_terrain_event_sequence() 
 
 
 def test_final_runtime_serialization_includes_active_zone_memberships() -> None:
-    context = _context_at(battle_uuid="phase7a-serialize", x=-520, z=420)
+    context = _context_at(battle_uuid="phase7a-serialize", x=-1200, z=800)
     initialize_zone_memberships(context)
     actor = context.combatants_by_id["a0"]
 
@@ -242,8 +242,8 @@ def test_integration_movement_into_water_emits_terrain_entered() -> None:
                     hero_id=1,
                     user_id=1,
                     role="VANGUARD",
-                    spawn_x_cm=-900,
-                    spawn_z_cm=420,
+                    spawn_x_cm=-1600,
+                    spawn_z_cm=800,
                     basic_attack_range_cm=120,
                     move_speed_cm_per_tick=80,
                 ),
@@ -253,8 +253,8 @@ def test_integration_movement_into_water_emits_terrain_entered() -> None:
                     hero_id=2,
                     user_id=2,
                     role="VANGUARD",
-                    spawn_x_cm=-250,
-                    spawn_z_cm=420,
+                    spawn_x_cm=-900,
+                    spawn_z_cm=800,
                     basic_attack_range_cm=120,
                     move_speed_cm_per_tick=20,
                 ),

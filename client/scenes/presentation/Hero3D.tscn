@@ -1,9 +1,13 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=2 format=3 uid="uid://c0nfjksi5gkd"]
 
-[ext_resource type="Script" path="res://scripts/presentation/Hero3D.gd" id="1_hero3d"]
+[ext_resource type="Script" uid="uid://driqdsixlgucl" path="res://scripts/presentation/Hero3D.gd" id="1_hero3d"]
 
 [node name="Hero3D" type="Node3D"]
 script = ExtResource("1_hero3d")
+base_model_scene_path = "res://3d_models/Character/Fight_idle/exported-model (1).glb"
+preview_idle_model_path = "res://3d_models/Character/Fight_idle/exported-model (1).glb"
+visual_forward_offset_deg = 180.0
+preview_model_rotation_offset_degrees = Vector3(0, 0, 0)
 
 [node name="ModelPivot" type="Node3D" parent="."]
 unique_name_in_owner = true

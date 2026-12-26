@@ -8,6 +8,7 @@ from app.schemas.raid import RaidBossOut, ArenaInstanceOut, PvEBattleLogOut, Rew
 from app.database.models.raid_boss import RaidBoss
 from app.database.session import get_session
 from app.auth import get_current_user_info
+from app.services.raid_gate import require_legacy_write_enabled
 
 router = APIRouter(prefix="/raid", tags=["Raid"])
 
@@ -26,6 +27,7 @@ async def start_raid(
     current_user=Depends(get_current_user_info)
 ):
     """Create a new raid instance"""
+    require_legacy_write_enabled()
     user_id = current_user["user_id"]
     try:
         return await RaidService(db).start_instance(payload.boss_id, user_id, payload.hero_ids)
@@ -39,6 +41,7 @@ async def battle_raid(
     current_user=Depends(get_current_user_info)
 ):
     """Execute the PvE battle for an existing raid instance"""
+    require_legacy_write_enabled()
     return await RaidService(db).run_pve_battle(instance_id)
 
 @router.post("/rewards/{instance_id}", response_model=List[RewardOut])
@@ -51,6 +54,7 @@ async def raid_rewards(
     Distributes currency + resources via RewardDistributor (with ticket drops)
     and also runs the legacy item-drop logic from RaidService.
     """
+    require_legacy_write_enabled()
     service  = RaidService(db)
     instance = await service._get_instance(instance_id)
     if instance is None:

@@ -26,10 +26,7 @@ async def resurrection_status(
     user_info: dict = Depends(get_current_user_info),
     db: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
-    try:
-        return await ResurrectionService(db).get_resurrection_status(hero_id)
-    except ValueError as exc:
-        raise HTTPException(404, str(exc))
+    return await ResurrectionService(db).get_resurrection_status(hero_id, user_info["user_id"])
 
 
 @router.post("/{hero_id}/attempt")
@@ -38,10 +35,7 @@ async def attempt_resurrection(
     user_info: dict = Depends(get_current_user_info),
     db: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
-    try:
-        return await ResurrectionService(db).attempt_craft(hero_id, user_info["user_id"])
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
+    return await ResurrectionService(db).attempt_craft(hero_id, user_info["user_id"])
 
 
 @router.post("/admin/mark-dead")
@@ -52,13 +46,7 @@ async def admin_mark_dead(
 ) -> Dict[str, Any]:
     if user_info.get("role") not in ("admin", "moderator"):
         raise HTTPException(403, "Admin only")
-    svc  = ResurrectionService(db)
-    hero = await svc.mark_dead(body.hero_id, body.death_cause)
-    return {
-        "hero_id":   hero.id, "hero_name": hero.name,
-        "is_dead":   hero.is_dead, "death_cause": hero.death_cause,
-        "message":   "Hero marked as dead. 7-day resurrection window is open.",
-    }
+    return await ResurrectionService(db).mark_dead(body.hero_id, body.death_cause)
 
 
 @router.post("/admin/expire")
@@ -68,5 +56,4 @@ async def admin_expire_dead(
 ) -> Dict[str, Any]:
     if user_info.get("role") not in ("admin",):
         raise HTTPException(403, "Admin only")
-    expired = await ResurrectionService(db).expire_dead_heroes()
-    return {"expired_count": len(expired), "hero_ids": expired}
+    return await ResurrectionService(db).expire_dead_heroes()

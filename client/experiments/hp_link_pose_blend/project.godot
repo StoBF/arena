@@ -1,0 +1,22 @@
+; Isolated local A1.7 viewer. Materialize dependencies with prepare_project.py.
+config_version=5
+
+[application]
+config/name="HP Link · Deterministic Pose Blend Viewer"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+
+[autoload]
+ClientSettings="*res://ReadOnlyClientSettings.gd"
+
+[display]
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/size/window_width_override=1440
+window/size/window_height_override=900
+window/stretch/mode="canvas_items"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.018, 0.026, 0.052, 1)

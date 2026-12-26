@@ -1,0 +1,762 @@
+{
+  "exact_progression.accounts": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "exact_progression.grants": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "exact_progression.receipts": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.alembic_version": [
+    1,
+    "1e8dc769cc578c5fe03d7f89468d0287"
+  ],
+  "public.alliance_members": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.alliance_war_chests": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.alliances": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.announcements": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.armor_items": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.armor_set_bonuses": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.auction_bid_reservations": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.auction_ledger_entries": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.auction_lots": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.auction_outbox": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.auction_settlements": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.auctions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.auto_bids": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.battle_bets": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.battle_queue": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.battle_results": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.battle_room_chat_messages": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.battle_room_participants": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.battle_rooms": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.battle_rooms_lobby": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.betting_markets": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.bids": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.boss_permanent_totals": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.chat_contact_blocks": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.chat_contact_permissions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.chat_contact_preferences": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.chat_contact_requests": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.chat_messages": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.clan_activity_log": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.clan_applications": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.clan_chat_messages": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.clan_meetup_participants": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.clan_meetups": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.clan_members": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.clan_storage_items": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.clan_storage_transactions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.clans": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.combat_execution_artifacts": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.combat_execution_attempts": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.combat_execution_budget": [
+    1,
+    "283e728a7f7673039ef91bc1df9f0585"
+  ],
+  "public.combat_execution_jobs": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.combat_execution_outbox": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.combat_execution_room_bindings": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.combat_v2_battle_checkpoints": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.combat_v2_battle_events": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.combat_v2_battle_participants": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.combat_v2_battles": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.combat_v2_replay_manifests": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.confirmed_fatal_results": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.craft_admin_actions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.craft_completion_journal": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.craft_disenchant_journal": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.craft_input_reservations": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.craft_outbox": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.craft_outputs": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.craft_queue": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.craft_recipe_resources": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.craft_recipes": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.craft_resource_effects": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.crafted_items": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.currency_purchases": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.currency_transactions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.daily_quest_templates": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.equipment": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.event_definitions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.event_instances": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.fatal_absorptions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.fatal_cases": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.fatal_rosters": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.fixed_bet_offers": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.fixed_bet_receipts": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.fixed_bet_tickets": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.hero_activity_claims": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.hero_body_parts": [
+    6,
+    "fb7d90434d6febb8f831411a94de04aa"
+  ],
+  "public.hero_combat_stats": [
+    1,
+    "26cc472db34509c31cbef9f68e3c7562"
+  ],
+  "public.hero_generation_layers": [
+    10,
+    "87e9f4f62a799e5177c214dd59dde6ae"
+  ],
+  "public.hero_generation_operations": [
+    1,
+    "90c03b679dc032da209ab9728727ea7b"
+  ],
+  "public.hero_heal_orders": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.hero_healing_operations": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.hero_hidden_traits": [
+    2,
+    "b7aeb19dae3598089114d60d0765effe"
+  ],
+  "public.hero_history": [
+    1,
+    "b9791cb762be3cebb33120eb4e8b70f3"
+  ],
+  "public.hero_orders": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.hero_owner_history": [
+    1,
+    "db8f2c752a8d796ea80c3f28843ca71c"
+  ],
+  "public.hero_pair_trust": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.hero_perks": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.hero_resurrection_events": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.hero_skill_effects": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.hero_skills": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.hero_stats": [
+    1,
+    "b424f0de38c1d946feddeb59a2e6532f"
+  ],
+  "public.hero_tags": [
+    2,
+    "fcdc4ef0dee856b75488f768a74190ca"
+  ],
+  "public.hero_titles": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.heroes": [
+    1,
+    "5eae4334f8db091c561f26fe31ad335d"
+  ],
+  "public.inventory_slots": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.item_instances": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.item_operation_outbox": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.item_operation_receipts": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.item_ownership": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.item_ownership_migration_conflicts": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.items": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.leaderboard": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.learned_craft_recipes": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.live_battle_event_logs": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.live_battle_hero_results": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.live_battle_sessions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.match_bets": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.mob_templates": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.offline_messages": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.perks": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.player_armor_inventory": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.player_daily_quests": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.player_resource_inventory": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.player_streaks": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.pve_battle_logs": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.pvp_battle_logs": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.pvp_matches": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.quantum_crafted_items": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.quantum_equipment": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.quantum_heroes": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.quantum_recipes": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.quantum_resources": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_access_scores": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_admin_actions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_arena_instances": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_battle_logs": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_boss_history": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_boss_identities": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_boss_incarnations": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_boss_mutations": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_boss_phases": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_boss_progress": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_boss_spawns": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_boss_templates": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_bosses": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_canonical_rooms": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_catalog_publications": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_catalog_versions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_coalition_clans": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_coalitions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_combat_linkages": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_contribution_snapshots": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_contributions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_drop_entries": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_drops": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_hero_reservations": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_lifecycle_leases": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_lifecycle_transitions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_outbox": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_participants": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_registrations": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_reward_rolls": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_reward_settlements": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_room_cancellation_votes": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_room_clans": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_room_lock_snapshots": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_room_participants": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_rooms": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_settlement_effects": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_ticket_reservations": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_tickets": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_tournament_matches": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.raid_tournaments": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.recipe_drops": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.resources": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.resurrection_attempts": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.revival_receipts": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.skills_catalog": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.sponsor_admin_actions": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.sponsor_board_bindings": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.sponsor_campaigns": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.sponsor_context_bindings": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.sponsor_creatives": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.sponsor_daily_aggregates": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.sponsor_displays": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.sponsor_placements": [
+    14,
+    "f3171a74f64b5a2465a63cc16ce90581"
+  ],
+  "public.sponsor_presentations": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.sponsors": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.stash": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.tactical_room_chat_messages": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.team_planning_chat_messages": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.tournament_instances": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.tournament_templates": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.users": [
+    1,
+    "81dbecefb36cf39d505017bc3bd850ec"
+  ],
+  "public.wallet_holds": [
+    0,
+    "d41d8cd98f00b204e9800998ecf8427e"
+  ],
+  "public.wallet_outbox": [
+    1,
+    "682d3b41d2f0d41776884762954a9f17"
+  ],
+  "public.wallet_postings": [
+    2,
+    "2a11b5eb85a775419c6a06abe1cb33a3"
+  ],
+  "public.wallet_receipts": [
+    1,
+    "9c53c4858d7b747158e5b6bb77d9bade"
+  ]
+}

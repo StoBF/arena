@@ -1,12 +1,27 @@
+import os
+from tests.database_isolation import disposable_database_url
+
+# Set the isolated test configuration before importing any app module.  Never
+# inherit DATABASE_URL/JWT settings from Server/app/.env.
+os.environ["APP_ENV"] = "testing"
+os.environ["DATABASE_URL"] = disposable_database_url(os.environ.get("ARENA_TEST_DATABASE_URL"))
+os.environ["JWT_SECRET_KEY"] = "arena-test-only-jwt-secret-not-for-deployment"
+os.environ["REDIS_URL"] = ""
+os.environ["RUN_ALEMBIC_ON_STARTUP"] = "false"
+os.environ["DB_CONNECT_RETRIES"] = "2"
+os.environ["DB_CONNECT_RETRY_DELAY_SECONDS"] = "0.1"
+
 import pytest
 import pytest_asyncio
 import httpx
 from decimal import Decimal
 from httpx import AsyncClient as _AsyncClient, ASGITransport
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import text
 from typing import AsyncGenerator
 
-from app.database.session import get_async_session, create_db_and_tables
+from app.database.session import get_async_session, create_db_and_tables, engine
+from app.core.config import validate_test_database_url
 from app.database.models.user import User
 from app.database.models.craft import CraftedItem
 from app.main import app
@@ -23,8 +38,29 @@ httpx.AsyncClient = AsyncClient
 
 @pytest_asyncio.fixture(scope="session", autouse=True)
 async def init_db():
-    # Create database tables before any tests run
+    # PostgreSQL schemas are migrated explicitly before pytest. This call only
+    # creates metadata for explicitly isolated SQLite unit-test configurations.
     await create_db_and_tables()
+    validate_test_database_url()
+    # Reset data, never schema, at the start of a pytest session. This is safe
+    # only after the `_test` guard above and preserves Alembic revision state.
+    if engine.dialect.name == "postgresql":
+        async with engine.begin() as connection:
+            rows = await connection.execute(text("""
+                SELECT tablename
+                FROM pg_tables
+                WHERE schemaname = 'public'
+                  AND tablename <> 'alembic_version'
+            """))
+            tables = [row[0] for row in rows]
+            if tables:
+                quoted = ", ".join(f'"{table.replace(chr(34), chr(34) * 2)}"' for table in tables)
+                await connection.execute(text(f"TRUNCATE TABLE {quoted} RESTART IDENTITY CASCADE"))
+                # Migration 0039 installs this singleton admission mutex. Data
+                # reset must restore it so real execution admission can be tested.
+                if "combat_execution_budget" in tables:
+                    await connection.execute(text("INSERT INTO combat_execution_budget(id) VALUES (1)"))
+
 
 # monkeypatch bcrypt to avoid environment-specific issues during tests
 # some environments have an incompatible bcrypt backend which causes
@@ -65,7 +101,7 @@ async def test_user(async_session: AsyncSession):
         reserved=Decimal("0"),
     )
     async_session.add(user)
-    await async_session.flush()
+    await async_session.commit()
     return user
 
 @pytest_asyncio.fixture

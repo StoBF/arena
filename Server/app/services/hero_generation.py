@@ -1,10 +1,9 @@
 """
 Hero generation engine — v2
 
-Produces a fully-formed hero by running 10 sequential generation layers.
-Each layer has an independent success probability (from generation_config).
-Successful layers improve stats, grant/upgrade skills, add tags, and
-refine hidden coefficients.
+Produces a fully-formed hero by resolving one final generation level, then
+applying layer upgrades sequentially up to that level. Successful layers
+improve stats, grant/upgrade skills, add tags, and refine hidden coefficients.
 
 The algorithm is *deterministic* given a seed — replaying the same seed
 will reproduce the exact same hero.
@@ -29,14 +28,10 @@ import os
 import random
 from typing import Sequence
 
-from faker import Faker
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from app.core.generation_config import (
-    BOOST_COST_PER_STEP,
-    BOOST_MAX_RATE,
-    BOOST_RATE_PER_STEP,
     COEFFICIENT_LAYER_BUMP,
     COEFFICIENT_RANGES,
     CORE_STATS,
@@ -55,7 +50,6 @@ from app.core.generation_config import (
     LAYER_NEW_TAG_CHANCE,
     LAYER_SKILL_UPGRADE_CHANCE,
     LAYER_STAT_BONUS_PCT,
-    LAYER_SUCCESS_RATES,
     MAX_HIDDEN_TRAITS,
     MAX_SKILLS,
     MAX_TAGS,
@@ -78,10 +72,12 @@ from app.database.models.hero import (
     HeroHiddenTrait,
     HeroHistory,
     HeroSkill,
+    HeroSkillEffect,
     HeroStats,
     HeroTag,
     SkillsCatalog,
 )
+from app.services.hero_generation_balance import resolve_generation_level
 
 logger = logging.getLogger("hero_gen")
 
@@ -246,6 +242,17 @@ async def _fetch_catalog_skills(
     return list(result.scalars().all())
 
 
+async def _catalog_entries_by_code(
+    session: AsyncSession,
+    skill_codes: Sequence[str],
+) -> list[SkillsCatalog]:
+    codes = sorted({str(code) for code in skill_codes if str(code).strip()})
+    if not codes:
+        return []
+    result = await session.execute(select(SkillsCatalog).where(SkillsCatalog.skill_code.in_(codes)))
+    return list(result.scalars().all())
+
+
 def _create_hero_skill(
     catalog_entry: SkillsCatalog,
     gen_level: int,
@@ -272,6 +279,32 @@ def _create_hero_skill(
         is_signature=is_signature,
         payload_json=json.dumps({"catalog_id": catalog_entry.id}),
     )
+
+
+def _default_generated_skill_effect(
+    catalog_entry: SkillsCatalog | None,
+    skill_kwargs: dict,
+) -> dict | None:
+    if catalog_entry is None:
+        return None
+    target_team = getattr(catalog_entry.target_team, "value", catalog_entry.target_team)
+    target_type = getattr(catalog_entry.target_type, "value", catalog_entry.target_type)
+    family = getattr(catalog_entry.skill_family, "value", catalog_entry.skill_family)
+    if str(target_team).upper() != "ENEMY":
+        return None
+    if str(target_type).upper() not in {"SINGLE", "AOE"}:
+        return None
+    if str(family).upper() not in {"COMBAT", "CONTROL", "DEBUFF"}:
+        return None
+    power = int(skill_kwargs.get("power_value") or getattr(catalog_entry, "power_base", 0) or 0)
+    if power <= 0:
+        return None
+    return {
+        "effect_type": "damage",
+        "effect_target": "health",
+        "effect_value": float(power),
+        "effect_scaling_json": json.dumps({"derived_from": "catalog_power"}),
+    }
 
 
 def _upgrade_skill_dict(skill_kwargs: dict, new_gen_level: int) -> dict:
@@ -373,18 +406,21 @@ async def generate_hero(
         Hex seed for deterministic generation.  If None, one is created.
     boost_amount : int
         Currency already deducted from the player's balance by the caller.
-        Each BOOST_COST_PER_STEP coins add BOOST_RATE_PER_STEP to every
-        layer's success probability (capped at BOOST_MAX_RATE).
+        Uses capped diminishing returns in hero_generation_balance.
     """
-    # Compute per-layer boost addend from the spent amount.
-    _boost_steps = max(0, boost_amount) // BOOST_COST_PER_STEP
-    _boost_bonus: float = _boost_steps * BOOST_RATE_PER_STEP
     # ── Seed ──────────────────────────────────────────────────────
     if seed is None:
         seed = _make_seed()
 
+    generation_roll = resolve_generation_level(seed, boost_amount)
+    target_generation_level = generation_roll.level
+
     # ── Name (uses layer-0 sub-seed so it's stable) ──────────────
     rng0 = _seed_rng(seed, 0)
+    # SCC already checks the installed faker dependency. Importing the
+    # locale providers during every app construction repeats that work even
+    # on a read-only start. Keep the existing RNG draw and seeding order.
+    from faker import Faker
     fake = Faker(LOCALE_MAP.get(locale, "en_US"))
     fake.seed_instance(rng0.randint(0, 2**31))
     name = fake.name()
@@ -424,23 +460,26 @@ async def generate_hero(
     layer_results.append({
         "layer_index": 1,
         "success": True,
-        "success_rate_used": LAYER_SUCCESS_RATES[1],
+        "success_rate_used": 1.0,
         "roll_value": 0.0,  # layer 1 auto-succeeds
         "payload_json": json.dumps({
             "stats_snapshot": dict(stats),
             "skills_granted": [s["skill_code"] for s in skill_dicts],
             "tags_granted": [t[0] for t in tags],
+            "generation_level_roll": generation_roll.to_payload(),
         }),
     })
 
     # ── Layers 2..10 ─────────────────────────────────────────────
     for layer in range(2, 11):
         rng_l = _seed_rng(seed, layer)
-        base_rate = LAYER_SUCCESS_RATES.get(layer, 0.0)
-        # Apply currency boost: add bonus and cap at BOOST_MAX_RATE.
-        success_rate = min(base_rate + _boost_bonus, BOOST_MAX_RATE)
-        roll = rng_l.random()
-        success = roll <= success_rate
+        success_rate = sum(
+            probability
+            for level, probability in generation_roll.normalized_chances.items()
+            if level >= layer
+        )
+        roll = generation_roll.roll_value
+        success = layer <= target_generation_level
 
         layer_log: dict = {
             "stats_delta": {},
@@ -449,6 +488,10 @@ async def generate_hero(
             "cost_improvements": [],
             "tags_granted": [],
             "traits_granted": [],
+            "final_level_selected": target_generation_level,
+            "final_level_probability": generation_roll.normalized_chances.get(target_generation_level, 0.0),
+            "layer_apply_probability": success_rate,
+            "final_level_roll": round(generation_roll.roll_value, 8),
         }
 
         if success:
@@ -528,6 +571,7 @@ async def generate_hero(
     primary_role, secondary_role = _assign_roles(stats, skill_family_counts, coefficients)
 
     # ── Persist: Hero ────────────────────────────────────────────
+    from app.domain.management_health import management_maximum
     hero = Hero(
         owner_id=owner_id,
         name=name,
@@ -542,7 +586,7 @@ async def generate_hero(
         transfer_conductivity=coefficients["transfer_conductivity"],
         execution_resonance=coefficients["execution_resonance"],
         affinity_bias=coefficients["affinity_bias"],
-        current_hp=stats["health"],
+        current_hp=management_maximum(stats, highest_success_layer),
         locale=locale,
     )
     session.add(hero)
@@ -568,8 +612,17 @@ async def generate_hero(
         ))
 
     # ── Persist: Skills ──────────────────────────────────────────
+    generated_skill_rows: list[tuple[HeroSkill, dict]] = []
     for sd in skill_dicts:
-        session.add(HeroSkill(hero_id=hero.id, **sd))
+        skill_row = HeroSkill(hero_id=hero.id, **sd)
+        session.add(skill_row)
+        generated_skill_rows.append((skill_row, sd))
+    await session.flush()
+    catalog_by_code = {str(item.skill_code): item for item in await _catalog_entries_by_code(session, [sd["skill_code"] for sd in skill_dicts])}
+    for skill_row, sd in generated_skill_rows:
+        effect_kwargs = _default_generated_skill_effect(catalog_by_code.get(str(sd["skill_code"])), sd)
+        if effect_kwargs is not None:
+            session.add(HeroSkillEffect(hero_skill_id=skill_row.id, **effect_kwargs))
 
     # ── Persist: Hidden traits ───────────────────────────────────
     for code, val in hidden_traits.items():
@@ -600,6 +653,7 @@ async def generate_hero(
             "generation_version": GENERATION_VERSION,
             "seed": seed,
             "generation_level": highest_success_layer,
+            "generation_level_roll": generation_roll.to_payload(),
             "primary_role": primary_role,
             "secondary_role": secondary_role,
             "stats": stats,

@@ -1,3 +1,8 @@
 [build-system]
 requires = ["setuptools", "wheel"]
 build-backend = "setuptools.build_meta" 
+
+[project]
+name = "arena-server"
+version = "0.18.0"
+requires-python = ">=3.13,<3.14"

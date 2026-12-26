@@ -31,8 +31,17 @@ def _room_chat_channel(room_id: int) -> str:
 
 
 def register_ws_client(room_id: int, websocket: WebSocket, user_id: int, team: str) -> None:
-    _room_ws_clients.setdefault(room_id, []).append(
+    conns = _room_ws_clients.setdefault(room_id, [])
+    conns[:] = [entry for entry in conns if entry.get("ws") is not websocket]
+    conns.append(
         {"ws": websocket, "user_id": int(user_id), "team": team}
+    )
+    log.info(
+        "tactical_room_ws.registered room_id=%s user_id=%s team=%s connections=%s",
+        room_id,
+        user_id,
+        team,
+        len(conns),
     )
     if REDIS_URL and room_id not in _room_chat_pubsub_tasks:
         _room_chat_pubsub_tasks[room_id] = asyncio.create_task(_room_chat_pubsub_loop(room_id))
@@ -45,9 +54,29 @@ def unregister_ws_client(room_id: int, websocket: WebSocket) -> None:
             conns.pop(i)
             break
     if not conns:
+        _room_ws_clients.pop(room_id, None)
         task = _room_chat_pubsub_tasks.pop(room_id, None)
         if task is not None:
             task.cancel()
+    log.info(
+        "tactical_room_ws.unregistered room_id=%s connections=%s",
+        room_id,
+        len(conns),
+    )
+
+
+def room_ws_registry_summary(room_id: int) -> dict[str, Any]:
+    """Return a token-free registry summary for lifecycle diagnostics."""
+
+    conns = list(_room_ws_clients.get(int(room_id), []))
+    return {
+        "room_id": int(room_id),
+        "connection_count": len(conns),
+        "user_ids": sorted(int(entry["user_id"]) for entry in conns),
+        "teams": sorted(str(entry["team"]) for entry in conns),
+        "room_registry_present": int(room_id) in _room_ws_clients,
+        "pubsub_task_present": int(room_id) in _room_chat_pubsub_tasks,
+    }
 
 
 async def broadcast_room(room_id: int, msg: dict) -> None:

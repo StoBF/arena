@@ -4,12 +4,13 @@ import logging
 from app.database.base import Base
 import app.database.models  # noqa: F401 - imports all model modules and registers metadata
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 from sqlalchemy.orm import sessionmaker
-from app.core.config import settings
+from app.core.config import settings, validate_test_database_url
 from typing import AsyncGenerator
 
 DATABASE_URL = settings.DATABASE_URL
+validate_test_database_url(DATABASE_URL)
 IS_SQLITE = DATABASE_URL.startswith("sqlite")
 IS_SQLITE_MEMORY = IS_SQLITE and ":memory:" in DATABASE_URL
 
@@ -23,6 +24,10 @@ if IS_SQLITE:
     _engine_kwargs["connect_args"] = {"check_same_thread": False}
 if IS_SQLITE_MEMORY:
     _engine_kwargs["poolclass"] = StaticPool
+elif str(settings.APP_ENV).strip().lower() in ("test", "testing"):
+    # pytest-asyncio uses function-scoped event loops. asyncpg connections are
+    # loop-bound and must not be reused by a later test loop.
+    _engine_kwargs["poolclass"] = NullPool
 
 engine = create_async_engine(DATABASE_URL, **_engine_kwargs)
 

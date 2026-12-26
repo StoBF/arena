@@ -1,0 +1,17 @@
+[Unit]
+Description=Arena canonical crafting worker
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/app/Server
+EnvironmentFile=/etc/arena/crafting-worker.env
+ExecStart=/app/Server/.venv/bin/python scripts/run_crafting_worker.py
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

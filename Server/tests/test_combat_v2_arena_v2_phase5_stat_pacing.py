@@ -213,6 +213,7 @@ def test_agile_hero_emits_more_attacks_over_fixed_ticks() -> None:
         team_id="b",
         hero_id=2,
         user_id=2,
+        spawn_x_cm=900,
         spawn_z_cm=100,
         max_hp=2000,
         attack_power=1,
@@ -223,6 +224,7 @@ def test_agile_hero_emits_more_attacks_over_fixed_ticks() -> None:
         team_id="a",
         hero_id=1,
         user_id=1,
+        spawn_x_cm=900,
         spawn_z_cm=-100,
         max_hp=2000,
         attack_power=1,
@@ -259,7 +261,15 @@ def test_agile_hero_emits_more_attacks_over_fixed_ticks() -> None:
 
 
 def test_high_evasion_target_receives_miss_or_dodge_under_deterministic_rng() -> None:
-    attacker = _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, spawn_z_cm=-100, accuracy=5).model_copy(
+    attacker = _participant(
+        combatant_id="a0",
+        team_id="a",
+        hero_id=1,
+        user_id=1,
+        spawn_x_cm=900,
+        spawn_z_cm=-100,
+        accuracy=5,
+    ).model_copy(
         update={"primary_role": "VANGUARD", "preferred_range_cm": 180, "basic_attack_range_cm": 220}
     )
     defender = _participant(
@@ -267,6 +277,7 @@ def test_high_evasion_target_receives_miss_or_dodge_under_deterministic_rng() ->
         team_id="b",
         hero_id=2,
         user_id=2,
+        spawn_x_cm=900,
         spawn_z_cm=100,
         evasion=170,
         max_hp=1000,
@@ -288,7 +299,8 @@ def test_low_accuracy_attacker_misses_more_than_high_accuracy_attacker() -> None
             team_id="b",
             hero_id=20 + index,
             user_id=120 + index,
-            spawn_z_cm=100,
+            spawn_x_cm=900,
+            spawn_z_cm=60,
             evasion=90,
             max_hp=1000,
             attack_power=1,
@@ -298,15 +310,16 @@ def test_low_accuracy_attacker_misses_more_than_high_accuracy_attacker() -> None
             team_id="a",
             hero_id=10 + index,
             user_id=110 + index,
-            spawn_z_cm=-100,
+            spawn_x_cm=900,
+            spawn_z_cm=-60,
             accuracy=20,
             attack_power=1,
         ).model_copy(
             update={"primary_role": "VANGUARD", "preferred_range_cm": 180, "basic_attack_range_cm": 220}
         )
         high = low.model_copy(update={"accuracy": 160})
-        low_result = run_battle(_initial_state(participants=[low, defender], battle_uuid=f"phase5-low-acc-{index}"), max_ticks=1)
-        high_result = run_battle(_initial_state(participants=[high, defender], battle_uuid=f"phase5-high-acc-{index}"), max_ticks=1)
+        low_result = run_battle(_initial_state(participants=[low, defender], battle_uuid=f"phase5-low-acc-{index}"), max_ticks=6)
+        high_result = run_battle(_initial_state(participants=[high, defender], battle_uuid=f"phase5-high-acc-{index}"), max_ticks=6)
         low_avoids += len(_events_of_type(low_result.events, CombatV2EventType.MISS, actor_id="a0"))
         low_avoids += len(_events_of_type(low_result.events, CombatV2EventType.DODGE, actor_id="a0"))
         high_avoids += len(_events_of_type(high_result.events, CombatV2EventType.MISS, actor_id="a0"))

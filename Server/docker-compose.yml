@@ -10,6 +10,11 @@ services:
       POSTGRES_PASSWORD: password
     ports:
       - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d hero_manager"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     volumes:
       - pgdata:/var/lib/postgresql/data
 
@@ -18,20 +23,165 @@ services:
     restart: always
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   web:
     build: .
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8081 --reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8081
     volumes:
       - .:/app
     ports:
       - "8081:8081"
     environment:
+      APP_ENV: production
       DATABASE_URL: postgresql+asyncpg://postgres:password@db:5432/hero_manager
       REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY before starting the production compose service}
+      RUN_ALEMBIC_ON_STARTUP: "false"
+      # Crafting is supervised by the dedicated worker service below.
+      CRAFT_WORKER_ENABLED: "false"
+      # Raid is fail-closed in the web role.  Mutation workers are separate
+      # services and are never started implicitly by FastAPI lifespan.
+      RAID_WRITES_ENABLED: "false"
+      RAID_V2_ENABLED: "false"
+      RAID_ADMIN_ENABLED: "false"
+      RAID_WORKER_ENABLED: "false"
+      RAID_COMBAT_BRIDGE_ENABLED: "false"
+      RAID_COMBAT_BRIDGE_WORKER_ENABLED: "false"
+      RAID_SETTLEMENT_ENABLED: "false"
+      RAID_SETTLEMENT_WORKER_ENABLED: "false"
+      RAID_OUTBOX_WORKER_ENABLED: "false"
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Python is part of the application image; curl is not assumed.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/ready', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  crafting-worker:
+    build: .
+    command: python scripts/run_crafting_worker.py
+    volumes:
+      - .:/app
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://postgres:password@db:5432/hero_manager
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY before starting the production compose service}
+      RUN_ALEMBIC_ON_STARTUP: "false"
+      CRAFT_WORKER_ENABLED: "true"
+      CRAFT_WORKER_ID: ${CRAFT_WORKER_ID:-crafting-worker-1}
+      CRAFT_METRICS_HOST: "0.0.0.0"
+      CRAFT_METRICS_PORT: "9108"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: always
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9108/health', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # Raid roles are explicit, one responsibility per process.  The compose
+  # defaults remain disabled; a controlled canary must provide an audited
+  # environment file with all required prerequisite flags and unique IDs.
+  raid-lifecycle-worker:
+    build: .
+    command: python scripts/raid_lifecycle_worker.py
+    volumes:
+      - .:/app
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://postgres:password@db:5432/hero_manager
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY before starting the production compose service}
+      RUN_ALEMBIC_ON_STARTUP: "false"
+      RAID_WRITES_ENABLED: ${RAID_WRITES_ENABLED:-false}
+      RAID_V2_ENABLED: ${RAID_V2_ENABLED:-false}
+      RAID_WORKER_ENABLED: ${RAID_WORKER_ENABLED:-false}
+      RAID_WORKER_ID: ${RAID_WORKER_ID:-raid-lifecycle-worker-1}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: always
+
+  raid-combat-worker:
+    build: .
+    command: python scripts/raid_combat_bridge_worker.py
+    volumes:
+      - .:/app
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://postgres:password@db:5432/hero_manager
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY before starting the production compose service}
+      RUN_ALEMBIC_ON_STARTUP: "false"
+      RAID_WRITES_ENABLED: ${RAID_WRITES_ENABLED:-false}
+      RAID_V2_ENABLED: ${RAID_V2_ENABLED:-false}
+      RAID_COMBAT_BRIDGE_ENABLED: ${RAID_COMBAT_BRIDGE_ENABLED:-false}
+      RAID_COMBAT_BRIDGE_WORKER_ENABLED: ${RAID_COMBAT_BRIDGE_WORKER_ENABLED:-false}
+      RAID_COMBAT_BRIDGE_WORKER_ID: ${RAID_COMBAT_BRIDGE_WORKER_ID:-raid-combat-worker-1}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: always
+
+  raid-settlement-worker:
+    build: .
+    command: python scripts/raid_settlement_worker.py
+    volumes:
+      - .:/app
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://postgres:password@db:5432/hero_manager
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY before starting the production compose service}
+      RUN_ALEMBIC_ON_STARTUP: "false"
+      RAID_WRITES_ENABLED: ${RAID_WRITES_ENABLED:-false}
+      RAID_V2_ENABLED: ${RAID_V2_ENABLED:-false}
+      RAID_COMBAT_BRIDGE_ENABLED: ${RAID_COMBAT_BRIDGE_ENABLED:-false}
+      RAID_SETTLEMENT_ENABLED: ${RAID_SETTLEMENT_ENABLED:-false}
+      RAID_SETTLEMENT_WORKER_ENABLED: ${RAID_SETTLEMENT_WORKER_ENABLED:-false}
+      RAID_SETTLEMENT_WORKER_ID: ${RAID_SETTLEMENT_WORKER_ID:-raid-settlement-worker-1}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: always
+
+  raid-outbox-worker:
+    build: .
+    command: python scripts/raid_reward_outbox_worker.py
+    volumes:
+      - .:/app
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://postgres:password@db:5432/hero_manager
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY before starting the production compose service}
+      RUN_ALEMBIC_ON_STARTUP: "false"
+      RAID_WRITES_ENABLED: ${RAID_WRITES_ENABLED:-false}
+      RAID_V2_ENABLED: ${RAID_V2_ENABLED:-false}
+      RAID_SETTLEMENT_ENABLED: ${RAID_SETTLEMENT_ENABLED:-false}
+      RAID_OUTBOX_WORKER_ENABLED: ${RAID_OUTBOX_WORKER_ENABLED:-false}
+      RAID_OUTBOX_WORKER_ID: ${RAID_OUTBOX_WORKER_ID:-raid-outbox-worker-1}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: always
 
 volumes:
   pgdata: 

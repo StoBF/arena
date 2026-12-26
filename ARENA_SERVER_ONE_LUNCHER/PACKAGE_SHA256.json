@@ -1,0 +1,23 @@
+{
+  "ACCEPTANCE_UK.txt": "4e14a23520945f914421c79dca517294d4b0a8f84c680048d585934ca7021609",
+  "COMPATIBILITY_FILES.json": "cec2a2bc2f738e22c95b36490f9781f854c9f91bfcdb81df741d6134a3d275d5",
+  "OPERATOR_GUIDE_UK.txt": "cb84c769c14cbde74a518c2d60ed8130ed49185ed1ff32e30c96dacdb9991c9a",
+  "scripts/server_control/__init__.py": "0a37ee95f484b5145ffc3dd26d01543a820599313aac797fde5a4a3f1fe743fb",
+  "scripts/server_control/advertising.py": "64f17e828f0ea03df0bbccfc1fdb101ad085b8e3516684b4e4465d672a0ba342",
+  "scripts/server_control/backend_contract.py": "939f057199c8bca5c04e497638e33c7e6c22f60b6e63749719cbccd8eaf71089",
+  "scripts/server_control/demo_profile.py": "702de7c6cd3a4d82dc5811fee7e607041f95558f9a5f3cd9d763a71996393bef",
+  "scripts/server_control/dependencies.py": "5a0c90ccf46965d0ae8b1d022fdf0ef918739b94b2407c1ac1bde31ff3e8ef31",
+  "scripts/server_control/deployment.py": "3822e4d05abaf319d041e2f931af00ff8c1719098e4b05a60d85c7c53be0277e",
+  "scripts/server_control/gui.py": "de03aad3e1c21ca867202105749469e635f8948b0c6ca91914eb0393d5332f41",
+  "scripts/server_control/installation.py": "54acfe170b2810c7a78e1d79f0dab61e26f0e5df130f297a8b318fb77cf613eb",
+  "scripts/server_control/lifecycle.py": "29e9675e094572e0307489b033cf572d48a578bae06e9cd3e6c569a9bcd366bb",
+  "scripts/server_control/postgres.py": "97a8a0d7c082e4d2c11d1c960055dd4ebbbe3bbf9e8a2de56e2af1dc11cab6e1",
+  "scripts/server_control/probe.py": "6a36ab7f9b6466a74f73bc64192ac4a87217294e4f54e73bc1c71c5aea565ce7",
+  "scripts/server_control/requirements.txt": "cdbc8726f4fbcc1db824ce5b5be1712b4d24a6946463a9d28da423ad8959841c",
+  "scripts/server_control/runner.py": "9b8ac1d011d240bd5ea868e0acd3ff2f4e4b5b929bf670e88f1ad3307b7358e1",
+  "scripts/server_control/runtime.py": "a7e47d7092f975368248bd149c4feb2d8c01dfeedd7fbcd2025c609d0756ae1b",
+  "scripts/server_control/startup.py": "9132b5dee69511d5b7bea970ac7b8abe59b8451e198caad499b544f1b0cfa687",
+  "scripts/server_control/verify_environment.py": "f25492222c1e05abdc1f831e92b12af97945a3e8d5bef5eeb964db6e6886f10b",
+  "scripts/server_control_bootstrap.py": "8de4467100f3eb1b9c975137ab4c0734542ede2a919f6216e868deef924a938e",
+  "start_server.bat": "1c7202dd2b049b98473eb352533a01d3dfa9bd412d7422d8d79e142a52f1d5a5"
+}

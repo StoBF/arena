@@ -34,3 +34,48 @@ export/
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+.private/
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Databases and dumps
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.dump
+*.rdb
+database-backups/
+
+# Local tools and environments
+.codex-tools/
+.codex-venv/
+.venv*/
+
+# Caches
+.mypy_cache/
+.ruff_cache/
+.godot/
+
+# Test output, launcher runtime, big reports
+test-results/
+/ARENA_SERVER_ONE_LUNCHER/artifacts/
+/artifacts/*
+!/artifacts/stage3_1-20261219-1805/
+!/artifacts/stage3_7-20261220-1839/
+
+# Shader caches
+*.cache
+
+# Other private env files
+*.env

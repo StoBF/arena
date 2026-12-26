@@ -8,6 +8,9 @@ class ItemType(str, Enum):
     resource = "resource"
     material = "material"
     consumable = "consumable"
+    weapon = "weapon"
+    armor = "armor"
+    helmet = "helmet"
 
 class SlotType(str, Enum):
     weapon = "weapon"

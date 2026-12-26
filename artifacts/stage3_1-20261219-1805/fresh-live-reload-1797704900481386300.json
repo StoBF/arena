@@ -1,0 +1,64 @@
+{
+  "database": "arena_stage31_1219_fresh_test",
+  "step": "reload",
+  "epoch": 1797704900.4813786,
+  "http": [
+    {
+      "method": "GET",
+      "path": "/health/ready",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.922
+    },
+    {
+      "method": "GET",
+      "path": "/heroes/1/training",
+      "actor": 1,
+      "status": 200,
+      "seconds": 1.95
+    }
+  ],
+  "probes": [
+    {
+      "action": "report",
+      "exit": 0,
+      "result": "lessons-live-report-1366x768-1797704904533244200\\RESULT.json"
+    }
+  ],
+  "report": {
+    "opportunities": 32,
+    "successes": 0,
+    "attempts": 0,
+    "false_reactions": 0,
+    "late": 7,
+    "insufficient_stamina": 0,
+    "mastery": 3,
+    "promoted": false,
+    "reason": "regression",
+    "before": {
+      "opportunities": 32,
+      "successes": 0
+    },
+    "after": {
+      "opportunities": 32,
+      "successes": 0
+    }
+  },
+  "progress": {
+    "battle_xp": 0,
+    "mastery": 3,
+    "samples": 32,
+    "policy_revision": 0,
+    "approved_revisions": [
+      0
+    ]
+  },
+  "artifact": [
+    [
+      1,
+      false,
+      "d76ac155966a51d044957d3c0e4c07f9c1df48a4762431a616d1cd9cb0154785"
+    ]
+  ],
+  "passed": true
+}

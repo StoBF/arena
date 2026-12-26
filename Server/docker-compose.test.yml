@@ -1,0 +1,19 @@
+services:
+  arena-test-db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: arena_test
+      POSTGRES_USER: arena_test
+      POSTGRES_PASSWORD: arena_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arena_test -d arena_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - arena_test_pgdata:/var/lib/postgresql/data
+
+volumes:
+  arena_test_pgdata:

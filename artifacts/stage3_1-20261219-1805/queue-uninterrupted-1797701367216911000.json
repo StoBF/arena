@@ -1,0 +1,439 @@
+{
+  "crash": false,
+  "started": "2026-12-19T17:21:29.591209+00:00",
+  "host": "Windows-10-10.0.19045-SP0",
+  "first": {
+    "claims": 0,
+    "blocks": 40,
+    "failures": 0,
+    "recoveries": 0,
+    "heartbeats": 36,
+    "launches": 1,
+    "peak_rss": 93618176,
+    "cpu_s": 26.71875,
+    "max_block_s": 35.323103299946524,
+    "max_queue_s": 0.0,
+    "last_pid": 13544,
+    "yields": 0,
+    "spawn_s": 0.01503149967174977,
+    "imports_s": 25.6274204000365,
+    "compute_s": 108.80027609982062,
+    "ipc_s": 17.779815100249834,
+    "checkpoint_s": 63.59313330031,
+    "start_s": 71.9804059000453,
+    "cold_wall_s": 29.622026199940592
+  },
+  "resumed": {
+    "claims": 0,
+    "blocks": 0,
+    "failures": 0,
+    "recoveries": 0,
+    "heartbeats": 0,
+    "launches": 0,
+    "peak_rss": 0,
+    "cpu_s": 0.0,
+    "max_block_s": 0.0,
+    "max_queue_s": 0.0,
+    "last_pid": null,
+    "yields": 0,
+    "spawn_s": 0.0,
+    "imports_s": 0.0,
+    "compute_s": 0.0,
+    "ipc_s": 0.0,
+    "checkpoint_s": 0.0,
+    "start_s": 0.0,
+    "cold_wall_s": 0.0
+  },
+  "blocks": [
+    [
+      1,
+      1,
+      36.1061,
+      "QUEUED"
+    ],
+    [
+      2,
+      2,
+      5.5977,
+      "QUEUED"
+    ],
+    [
+      3,
+      3,
+      4.4107,
+      "QUEUED"
+    ],
+    [
+      4,
+      4,
+      5.3721,
+      "QUEUED"
+    ],
+    [
+      5,
+      5,
+      3.1005,
+      "QUEUED"
+    ],
+    [
+      6,
+      6,
+      4.3898,
+      "QUEUED"
+    ],
+    [
+      7,
+      7,
+      5.4348,
+      "QUEUED"
+    ],
+    [
+      8,
+      8,
+      6.3751,
+      "QUEUED"
+    ],
+    [
+      9,
+      9,
+      4.1372,
+      "QUEUED"
+    ],
+    [
+      10,
+      10,
+      4.7856,
+      "QUEUED"
+    ],
+    [
+      11,
+      11,
+      14.0415,
+      "QUEUED"
+    ],
+    [
+      12,
+      12,
+      8.7623,
+      "QUEUED"
+    ],
+    [
+      13,
+      13,
+      10.5163,
+      "QUEUED"
+    ],
+    [
+      14,
+      14,
+      10.5412,
+      "QUEUED"
+    ],
+    [
+      15,
+      15,
+      10.1264,
+      "QUEUED"
+    ],
+    [
+      16,
+      16,
+      11.6251,
+      "QUEUED"
+    ],
+    [
+      17,
+      17,
+      12.7952,
+      "QUEUED"
+    ],
+    [
+      18,
+      18,
+      9.9026,
+      "QUEUED"
+    ],
+    [
+      19,
+      19,
+      9.7952,
+      "QUEUED"
+    ],
+    [
+      20,
+      20,
+      6.4357,
+      "QUEUED"
+    ],
+    [
+      21,
+      21,
+      9.8538,
+      "QUEUED"
+    ],
+    [
+      22,
+      22,
+      11.4659,
+      "QUEUED"
+    ],
+    [
+      23,
+      23,
+      9.1358,
+      "QUEUED"
+    ],
+    [
+      24,
+      24,
+      8.9302,
+      "QUEUED"
+    ],
+    [
+      25,
+      25,
+      12.0989,
+      "QUEUED"
+    ],
+    [
+      26,
+      26,
+      10.7758,
+      "QUEUED"
+    ],
+    [
+      27,
+      27,
+      10.4682,
+      "QUEUED"
+    ],
+    [
+      28,
+      28,
+      12.4564,
+      "QUEUED"
+    ],
+    [
+      29,
+      29,
+      11.7138,
+      "QUEUED"
+    ],
+    [
+      30,
+      30,
+      14.7813,
+      "QUEUED"
+    ],
+    [
+      31,
+      31,
+      11.9272,
+      "QUEUED"
+    ],
+    [
+      32,
+      32,
+      14.9794,
+      "QUEUED"
+    ],
+    [
+      33,
+      33,
+      10.2535,
+      "QUEUED"
+    ],
+    [
+      34,
+      34,
+      9.1479,
+      "QUEUED"
+    ],
+    [
+      35,
+      35,
+      11.1901,
+      "QUEUED"
+    ],
+    [
+      36,
+      36,
+      12.7438,
+      "QUEUED"
+    ],
+    [
+      37,
+      37,
+      10.2815,
+      "QUEUED"
+    ],
+    [
+      38,
+      38,
+      12.1428,
+      "QUEUED"
+    ],
+    [
+      39,
+      39,
+      8.8319,
+      "QUEUED"
+    ],
+    [
+      40,
+      40,
+      7.5319,
+      "COMPLETED"
+    ]
+  ],
+  "before": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "hashes": {
+    "snapshot": "d216b5499b7d68487fabf8e427a3acaa0b7f440467f268a0eb45e4dd6126f920",
+    "protocol": "01a12941ece0a124736543d8daa423d3e7c676e11f7ddd4661d1fa06c0c71543",
+    "episodes": "b8af7d7bf652a760377528c7374c0c5b43d60bfdb3a1d3179ab5efa027f89c31",
+    "policy": "c82b41c7e8b0c2adb99d8c8ffdef65e40d35932ba16f22522dc0d4715690af44",
+    "report": "52a160dd05fb266cdada232d2fffa588f63fe614312bede2fe955594ad2f6595",
+    "last_block": "490d5a9e92fd196034713dfec94691627b87dd872956ff24f19ea4343e8f6f86"
+  },
+  "after": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "final": {
+    "state": "COMPLETED",
+    "block_index": 40,
+    "attempts": 1,
+    "generation": 40,
+    "last_error": null,
+    "quota": "CONSUMED",
+    "receipt": "DELIVERED",
+    "attempt": 40,
+    "process_pid": null,
+    "report": {
+      "late": 5,
+      "rule": {
+        "late": 5,
+        "damage": 614,
+        "blocked": 0,
+        "guarded": 74,
+        "stalled": 0,
+        "stamina": 252.0,
+        "attempts": 42,
+        "controls": 24,
+        "eligible": 42,
+        "episodes": 192,
+        "excluded": 0,
+        "activated": 42,
+        "confirmed": 3,
+        "truncated": 0,
+        "success_rate": 0.07142857142857142,
+        "false_reactions": 0,
+        "insufficient_stamina": 0
+      },
+      "after": {
+        "late": 5,
+        "damage": 629,
+        "blocked": 0,
+        "guarded": 74,
+        "stalled": 0,
+        "stamina": 108.0,
+        "attempts": 18,
+        "controls": 24,
+        "eligible": 42,
+        "episodes": 192,
+        "excluded": 0,
+        "activated": 18,
+        "confirmed": 1,
+        "truncated": 0,
+        "success_rate": 0.05555555555555555,
+        "false_reactions": 0,
+        "insufficient_stamina": 0
+      },
+      "before": {
+        "late": 5,
+        "damage": 636,
+        "blocked": 0,
+        "guarded": 74,
+        "stalled": 0,
+        "stamina": 0,
+        "attempts": 0,
+        "controls": 24,
+        "eligible": 42,
+        "episodes": 192,
+        "excluded": 0,
+        "activated": 0,
+        "confirmed": 0,
+        "truncated": 0,
+        "success_rate": null,
+        "false_reactions": 0,
+        "insufficient_stamina": 0
+      },
+      "paired": {
+        "base": {
+          "n": 42,
+          "ci95": [
+            -0.208644,
+            0.439121
+          ],
+          "mean": 0.115238
+        },
+        "rule": {
+          "n": 42,
+          "ci95": [
+            -0.775427,
+            0.198284
+          ],
+          "mean": -0.288571
+        }
+      },
+      "reason": "regression",
+      "schema": "dodge_report_v1",
+      "mastery": 3,
+      "attempts": 18,
+      "controls": 24,
+      "promoted": false,
+      "confirmed": 1,
+      "delivered": true,
+      "opportunities": 42,
+      "evidence_digest": "b8af7d7bf652a760377528c7374c0c5b43d60bfdb3a1d3179ab5efa027f89c31",
+      "false_reactions": 0,
+      "policy_checksum": "01b5c1fc23f408754e9dbf9942ed959d6972bbdaa1ead9f069a034c00188833a",
+      "policy_revision": 0,
+      "protocol_digest": "01a12941ece0a124736543d8daa423d3e7c676e11f7ddd4661d1fa06c0c71543",
+      "insufficient_stamina": 0,
+      "training_opportunities": 24
+    },
+    "waiting": 8.994519,
+    "elapsed": 467.536306,
+    "blocks": 40,
+    "bytes": 2588127,
+    "claims": 0,
+    "effects": 1,
+    "mastery": 3,
+    "xp": 0,
+    "deliveries": 1,
+    "failures": 0,
+    "postings": 0,
+    "holds": 0
+  },
+  "lost_accept": true,
+  "lost_final": true,
+  "count": 320,
+  "elapsed": 476.1382598000346,
+  "checks": {
+    "training_reconciliation": 0,
+    "hero_progress_reconciliation": 0,
+    "wallet_reconciliation": 0,
+    "hero_activity_reconciliation": 0,
+    "service_delivery_reconciliation": 0,
+    "fatal_case_reconciliation": 0
+  },
+  "stopped": true
+}

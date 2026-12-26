@@ -169,7 +169,7 @@ def _initial_state(
     battle_uuid: str | None = None,
 ) -> InitialBattleState:
     return InitialBattleState(
-        battle_uuid=battle_uuid or f"battle-{uuid4().hex}",
+        battle_uuid=battle_uuid or str(uuid4()),
         room_id=1,
         mode="one_v_one",
         arena_id="arena_skirmish_v2",
@@ -785,7 +785,7 @@ def test_kernel_expires_effects_before_acting_on_tick():
     )
 
     result = run_battle(_initial_state([attacker, defender]), max_ticks=2)
-    defender_attacks = _events_for_actor(result.events, actor_id="b0", event_type=CombatV2EventType.ATTACK)
+    defender_attacks = _events_for_actor(result.events, actor_id="b0", event_type=CombatV2EventType.ATTACK_START)
     control_expired = [
         event
         for event in result.events
@@ -807,7 +807,7 @@ def test_kernel_buffed_attack_power_affects_later_damage_output():
         target_type="SELF",
         target_team="ALLY",
         cooldown_ticks=5,
-        effects=[_effect(effect_row_id=1, effect_type="buff", effect_target="attack_power", magnitude=7, duration_ticks=2)],
+        effects=[_effect(effect_row_id=1, effect_type="buff", effect_target="attack_power", magnitude=7, duration_ticks=8)],
     )
     attacker = _participant(
         combatant_id="a0",
@@ -829,7 +829,12 @@ def test_kernel_buffed_attack_power_affects_later_damage_output():
         spawn_facing_deg=180,
     )
 
-    result = run_battle(_initial_state([attacker, defender]), max_ticks=2)
+    state = _initial_state(
+        [attacker, defender], battle_uuid="phase3b-buffed-attack"
+    ).model_copy(
+        update={"seed_fingerprint": "phase3b-buffed-attack-0"}
+    )
+    result = run_battle(state, max_ticks=6)
     attacker_attacks = _events_for_actor(result.events, actor_id="a0", event_type=CombatV2EventType.ATTACK)
     attacker_damage = [
         event
@@ -840,9 +845,16 @@ def test_kernel_buffed_attack_power_affects_later_damage_output():
     ]
 
     assert attacker_attacks
-    assert attacker_attacks[0].tick == 1
-    assert attacker_attacks[0].payload["damage"] == 17
-    assert attacker_damage[0].payload["amount"] == 17
+    start = next(e for e in result.events if e.event_type == CombatV2EventType.BASIC_ATTACK_START and e.actor_combatant_id == "a0")
+    assert start.tick == 1
+    assert attacker_attacks[0].tick == start.payload["active_tick"]
+    assert attacker_attacks[0].payload["raw_power"] == 17
+    # The buff changes raw power; contact location then modifies ordinary damage.
+    from app.services.combat_v2.hit_location_config import MODIFIERS
+    zone = attacker_attacks[0].payload["hit_zone"]
+    expected_damage = round(17 * MODIFIERS[zone][0])
+    assert attacker_attacks[0].payload["damage"] == expected_damage
+    assert attacker_damage[0].payload["amount"] == expected_damage
 
 
 def test_kernel_rooted_combatant_does_not_emit_move_while_rooted():
@@ -921,7 +933,7 @@ def test_kernel_silenced_combatant_falls_back_to_basic_attack():
     result = run_battle(_initial_state([attacker, defender]), max_ticks=1)
 
     assert not _events_for_actor(result.events, actor_id="b0", event_type=CombatV2EventType.SKILL_CAST_START)
-    defender_attacks = _events_for_actor(result.events, actor_id="b0", event_type=CombatV2EventType.ATTACK)
+    defender_attacks = _events_for_actor(result.events, actor_id="b0", event_type=CombatV2EventType.ATTACK_START)
     assert defender_attacks
     assert defender_attacks[0].tick == 0
 
@@ -976,7 +988,7 @@ def test_final_state_serialization_with_effects_is_stable_across_repeated_runs()
     )
     initial = _initial_state(
         [attacker, controller, defender],
-        battle_uuid=f"battle-{uuid4().hex}",
+        battle_uuid=str(uuid4()),
     ).model_copy(
         update={
             "snapshot_checksum": "phase3b-checksum",

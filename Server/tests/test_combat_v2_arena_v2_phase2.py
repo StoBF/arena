@@ -26,18 +26,18 @@ def test_arena_runtime_loads_prototype_arena() -> None:
     runtime = _runtime()
 
     assert runtime.arena_definition.arena_id == "arena_skirmish_v2"
-    assert runtime.get_bounds().min_x == -1200
+    assert runtime.get_bounds().min_x == -2400
 
 
 def test_is_inside_bounds_returns_true_and_false() -> None:
     runtime = _runtime()
 
     assert runtime.is_inside_bounds({"x": 0, "z": 0})
-    assert not runtime.is_inside_bounds({"x": 1300, "z": 0})
+    assert not runtime.is_inside_bounds({"x": 2500, "z": 0})
 
 
 def test_point_outside_bounds_is_not_passable() -> None:
-    result = _runtime().is_passable({"x": 1300, "z": 0})
+    result = _runtime().is_passable({"x": 2500, "z": 0})
 
     assert not result.passable
     assert result.reason == "outside_bounds"
@@ -53,7 +53,7 @@ def test_point_inside_blocking_obstacle_is_not_passable() -> None:
 
 def test_point_inside_water_zone_returns_membership_and_tags() -> None:
     runtime = _runtime()
-    memberships = runtime.get_zone_memberships_at({"x": -520, "z": 420})
+    memberships = runtime.get_zone_memberships_at({"x": -1200, "z": 800})
 
     assert memberships.water_zone_ids == ("shallow_west_pool",)
     assert "terrain.water.shallow" in memberships.tags
@@ -62,7 +62,7 @@ def test_point_inside_water_zone_returns_membership_and_tags() -> None:
 
 def test_point_inside_fire_hazard_returns_membership_and_risk() -> None:
     runtime = _runtime()
-    point = {"x": 520, "z": -420}
+    point = {"x": 1200, "z": -800}
     memberships = runtime.get_zone_memberships_at(point)
     passability = runtime.is_passable(point)
 
@@ -73,7 +73,7 @@ def test_point_inside_fire_hazard_returns_membership_and_risk() -> None:
 
 
 def test_point_inside_elevation_zone_returns_membership() -> None:
-    memberships = _runtime().get_zone_memberships_at({"x": 500, "z": 500})
+    memberships = _runtime().get_zone_memberships_at({"x": 1000, "z": 1000})
 
     assert memberships.elevation_zone_ids == ("raised_south_platform",)
     assert "elevation.high" in memberships.tags
@@ -85,7 +85,7 @@ def test_movement_cost_is_deterministic_and_clamped() -> None:
     raw["water_zones"][0]["movement_cost_multiplier"] = 10.0
     arena = ArenaDefinition.model_validate(raw)
 
-    point = {"x": -520, "z": 420}
+    point = {"x": -1200, "z": 800}
     assert movement_cost_at(arena, point) == movement_cost_at(arena, point)
     assert movement_cost_at(arena, point) == 4.0
 
@@ -106,9 +106,9 @@ def test_spawn_placement_is_deterministic_for_team_a_and_b_slot_zero() -> None:
     team_b = runtime.get_spawn_position("b", 0, 1)
 
     assert team_a_first == team_a_second
-    assert team_a_first.position_cm == {"x": -975, "z": 0}
+    assert team_a_first.position_cm == {"x": -2100, "z": 0}
     assert team_a_first.facing_deg == 90
-    assert team_b.position_cm == {"x": 975, "z": 0}
+    assert team_b.position_cm == {"x": 2100, "z": 0}
     assert team_b.facing_deg == 270
 
 
@@ -118,11 +118,11 @@ def test_spawn_placement_for_five_slots_is_deterministic_and_passable() -> None:
     placements = [runtime.get_spawn_position("a", slot_index, 5) for slot_index in range(5)]
 
     assert [placement.position_cm for placement in placements] == [
-        {"x": -975, "z": 0},
-        {"x": -975, "z": -120},
-        {"x": -975, "z": 120},
-        {"x": -975, "z": -240},
-        {"x": -975, "z": 240},
+        {"x": -2100, "z": 0},
+        {"x": -2100, "z": -180},
+        {"x": -2100, "z": 180},
+        {"x": -2100, "z": -360},
+        {"x": -2100, "z": 360},
     ]
     assert all(runtime.is_passable(placement.position_cm).passable for placement in placements)
 

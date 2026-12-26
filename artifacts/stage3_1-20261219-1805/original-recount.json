@@ -1,0 +1,411 @@
+{
+  "utc": "2026-12-19T17:09:18.936405+00:00",
+  "v1_protocol": "6bebecfc04c8720e409826428d7049348665514cb9485157b1883e0e758f2a41",
+  "heroes": {
+    "H1": {
+      "opportunities": [
+        25,
+        8,
+        47
+      ],
+      "timing": {
+        "0": 80
+      },
+      "positive_indices": [
+        44
+      ],
+      "matched_selection": 32,
+      "tied_rule": 145,
+      "choices": {
+        "hook:dodge": 23,
+        "heavy:baseline": 24
+      },
+      "policy": {
+        "capability": "active_dodge",
+        "checksum": "f910ef9f8f8a3cc0b6212ccd42152c769757b73757f920566376ec821171cfd4",
+        "features": "visible_windup_v1",
+        "hero_id": 1,
+        "method": "paired_sparse_v1",
+        "parameters": {
+          "heavy": {
+            "n": 14,
+            "score": -0.12
+          },
+          "hook": {
+            "n": 11,
+            "score": 0.607273
+          }
+        },
+        "parent_revision": 0,
+        "protocol_digest": "6bebecfc04c8720e409826428d7049348665514cb9485157b1883e0e758f2a41",
+        "ruleset": "pvp_legacy_r1_5",
+        "schema": "active_dodge_policy_v1",
+        "semantic_major": 1,
+        "training_digest": "c380e4a9e29caf9645a9c4f8db758274ba1fe8076d06e94ecce06da5ed4d839a"
+      },
+      "verdict": {
+        "schema": "dodge_report_v1",
+        "opportunities": 47,
+        "training_opportunities": 25,
+        "controls": 24,
+        "attempts": 23,
+        "confirmed": 4,
+        "false_reactions": 0,
+        "late": 10,
+        "insufficient_stamina": 0,
+        "mastery": 1,
+        "delivered": true,
+        "promoted": true,
+        "reason": "accepted",
+        "before": {
+          "eligible": 47,
+          "attempts": 0,
+          "confirmed": 0,
+          "damage": 653,
+          "stamina": 0,
+          "late": 10,
+          "insufficient_stamina": 0,
+          "blocked": 0,
+          "stalled": 0,
+          "guarded": 38,
+          "activated": 0,
+          "truncated": 0,
+          "controls": 24,
+          "false_reactions": 0,
+          "success_rate": null,
+          "excluded": 0,
+          "episodes": 192
+        },
+        "after": {
+          "eligible": 47,
+          "attempts": 23,
+          "confirmed": 4,
+          "damage": 623,
+          "stamina": 138.0,
+          "late": 10,
+          "insufficient_stamina": 0,
+          "blocked": 0,
+          "stalled": 0,
+          "guarded": 38,
+          "activated": 23,
+          "truncated": 0,
+          "controls": 24,
+          "false_reactions": 0,
+          "success_rate": 0.17391304347826086,
+          "excluded": 0,
+          "episodes": 192
+        },
+        "rule": {
+          "eligible": 47,
+          "attempts": 24,
+          "confirmed": 1,
+          "damage": 646,
+          "stamina": 144.0,
+          "late": 10,
+          "insufficient_stamina": 0,
+          "blocked": 0,
+          "stalled": 0,
+          "guarded": 38,
+          "activated": 24,
+          "truncated": 0,
+          "controls": 24,
+          "false_reactions": 0,
+          "success_rate": 0.041666666666666664,
+          "excluded": 0,
+          "episodes": 192
+        },
+        "paired": {
+          "base": {
+            "n": 47,
+            "mean": 0.579574,
+            "ci95": [
+              -0.021521,
+              1.18067
+            ]
+          },
+          "rule": {
+            "n": 47,
+            "mean": 0.491915,
+            "ci95": [
+              -0.181773,
+              1.165603
+            ]
+          }
+        },
+        "evidence_digest": "7b41ad6726f66a38eb55532a0966d7f68d6f8787982c2c1e21e8276c9122052c",
+        "policy_checksum": "f910ef9f8f8a3cc0b6212ccd42152c769757b73757f920566376ec821171cfd4",
+        "protocol_digest": "6bebecfc04c8720e409826428d7049348665514cb9485157b1883e0e758f2a41"
+      },
+      "ablation": {
+        "retained": 95,
+        "removed": 44,
+        "policy": {
+          "schema": "active_dodge_policy_v1",
+          "hero_id": 1,
+          "capability": "active_dodge",
+          "semantic_major": 1,
+          "features": "visible_windup_v1",
+          "method": "paired_sparse_v1",
+          "ruleset": "pvp_legacy_r1_5",
+          "training_digest": "3384feec5632a2407d8055504869a71ad5559d9dc6f7485b99d3b520d45c19fb",
+          "protocol_digest": "6bebecfc04c8720e409826428d7049348665514cb9485157b1883e0e758f2a41",
+          "parent_revision": 0,
+          "parameters": {
+            "hook": {
+              "n": 10,
+              "score": -0.12
+            },
+            "heavy": {
+              "n": 14,
+              "score": -0.12
+            }
+          },
+          "checksum": "3f1dd50f52d92e5fa80af3ad7fe2352dd99ac4243c652c017d5347fbaeb0c2b0"
+        },
+        "hook_choices_before": 23,
+        "hook_choices_after": 0
+      }
+    },
+    "H2": {
+      "opportunities": [
+        23,
+        3,
+        32
+      ],
+      "timing": {
+        "0": 58
+      },
+      "positive_indices": [
+        66
+      ],
+      "matched_selection": 31,
+      "tied_rule": 192,
+      "choices": {
+        "heavy:dodge": 19,
+        "hook:baseline": 13
+      },
+      "policy": {
+        "method": "paired_sparse_v1",
+        "schema": "active_dodge_policy_v1",
+        "hero_id": 1,
+        "ruleset": "pvp_legacy_r1_5",
+        "checksum": "e5edbe18dc81362b45da8d6198c4bb4cd58f47fdf942276e82b1dc92f0354b6a",
+        "features": "visible_windup_v1",
+        "capability": "active_dodge",
+        "parameters": {
+          "hook": {
+            "n": 12,
+            "score": -0.12
+          },
+          "heavy": {
+            "n": 11,
+            "score": 0.516364
+          }
+        },
+        "semantic_major": 1,
+        "parent_revision": 0,
+        "protocol_digest": "6bebecfc04c8720e409826428d7049348665514cb9485157b1883e0e758f2a41",
+        "training_digest": "dcd81ecca2f3751e606672767d9b7ba13d6debd5d075c9dc151afef4be044451"
+      },
+      "verdict": {
+        "schema": "dodge_report_v1",
+        "opportunities": 32,
+        "training_opportunities": 23,
+        "controls": 24,
+        "attempts": 19,
+        "confirmed": 2,
+        "false_reactions": 0,
+        "late": 8,
+        "insufficient_stamina": 0,
+        "mastery": 1,
+        "delivered": true,
+        "promoted": false,
+        "reason": "no_benefit",
+        "before": {
+          "eligible": 32,
+          "attempts": 0,
+          "confirmed": 0,
+          "damage": 595,
+          "stamina": 0,
+          "late": 8,
+          "insufficient_stamina": 0,
+          "blocked": 0,
+          "stalled": 0,
+          "guarded": 62,
+          "activated": 0,
+          "truncated": 0,
+          "controls": 24,
+          "false_reactions": 0,
+          "success_rate": null,
+          "excluded": 0,
+          "episodes": 192
+        },
+        "after": {
+          "eligible": 32,
+          "attempts": 19,
+          "confirmed": 2,
+          "damage": 581,
+          "stamina": 114.0,
+          "late": 8,
+          "insufficient_stamina": 0,
+          "blocked": 0,
+          "stalled": 0,
+          "guarded": 62,
+          "activated": 19,
+          "truncated": 0,
+          "controls": 24,
+          "false_reactions": 0,
+          "success_rate": 0.10526315789473684,
+          "excluded": 0,
+          "episodes": 192
+        },
+        "rule": {
+          "eligible": 32,
+          "attempts": 19,
+          "confirmed": 2,
+          "damage": 581,
+          "stamina": 114.0,
+          "late": 8,
+          "insufficient_stamina": 0,
+          "blocked": 0,
+          "stalled": 0,
+          "guarded": 62,
+          "activated": 19,
+          "truncated": 0,
+          "controls": 24,
+          "false_reactions": 0,
+          "success_rate": 0.10526315789473684,
+          "excluded": 0,
+          "episodes": 192
+        },
+        "paired": {
+          "base": {
+            "n": 32,
+            "mean": 0.36625,
+            "ci95": [
+              -0.22615,
+              0.95865
+            ]
+          },
+          "rule": {
+            "n": 32,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "evidence_digest": "fdddc55f0fbf218e5c258a6a0e71c9434dd36c129f2cd0fac8f60d8ee3704366",
+        "policy_checksum": "e5edbe18dc81362b45da8d6198c4bb4cd58f47fdf942276e82b1dc92f0354b6a",
+        "protocol_digest": "6bebecfc04c8720e409826428d7049348665514cb9485157b1883e0e758f2a41"
+      }
+    }
+  },
+  "duels": [
+    {
+      "index": 1,
+      "recorded": {},
+      "battle": "9b18db6a-0d4c-501e-8331-5c3f5c2da0f2",
+      "epoch": 1,
+      "actor": 1,
+      "generation": 1,
+      "digest": "e2ac4d1544a29f2b44ef1ea2afcd11754f36d451e62c191fe9cad9fa8382f19a",
+      "attempts": 0,
+      "eligible": 1,
+      "confirmed": 0
+    },
+    {
+      "index": 2,
+      "recorded": {
+        "302": {
+          "active_tick": 105,
+          "attack_seq": 302,
+          "choice": "dodge",
+          "decision_tick": 104,
+          "observed_tick": 102,
+          "opportunity_tick": 104,
+          "outcome": {
+            "causal": false,
+            "damage": 7,
+            "event": "DAMAGE",
+            "seq": 307,
+            "tick": 105
+          },
+          "reaction_delay": 2,
+          "signal_tick": 101,
+          "source": "b-0-hero-4",
+          "start": {
+            "cost": 6.0,
+            "reason": "dodge_attempt",
+            "seq": 305,
+            "tick": 104,
+            "until_exclusive": 106
+          },
+          "target": "a-0-hero-1",
+          "view": {
+            "in_reach": true,
+            "reserve": true,
+            "ticks_to_contact": 1,
+            "variant": "hook"
+          }
+        }
+      },
+      "battle": "13d3ebba-a1a6-53b3-897c-cc5cb54d6cfb",
+      "epoch": 1,
+      "actor": 1,
+      "generation": 1,
+      "digest": "7d5c5182f2146cb522a3b669b561c9db1bc1e2c351cea2d0b55aade5fc886ac7",
+      "attempts": 2,
+      "eligible": 2,
+      "confirmed": 0
+    },
+    {
+      "index": 3,
+      "recorded": {
+        "182": {
+          "active_tick": 66,
+          "attack_seq": 182,
+          "choice": "dodge",
+          "decision_tick": 65,
+          "observed_tick": 63,
+          "opportunity_tick": 65,
+          "outcome": {
+            "causal": false,
+            "damage": 0,
+            "event": "DODGE",
+            "seq": 189,
+            "tick": 66
+          },
+          "reaction_delay": 2,
+          "signal_tick": 62,
+          "source": "b-0-hero-5",
+          "start": {
+            "cost": 6.0,
+            "reason": "dodge_attempt",
+            "seq": 186,
+            "tick": 65,
+            "until_exclusive": 67
+          },
+          "target": "a-0-hero-1",
+          "view": {
+            "in_reach": true,
+            "reserve": true,
+            "ticks_to_contact": 1,
+            "variant": "hook"
+          }
+        }
+      },
+      "battle": "8ef3cc03-a83b-52b2-9d31-aeae6a608de7",
+      "epoch": 2,
+      "actor": 2,
+      "generation": 1,
+      "digest": "af837666b8bd3be910b403940a36c81e19974769b245946cde66b1c30d349ffd",
+      "attempts": 3,
+      "eligible": 3,
+      "confirmed": 0
+    }
+  ],
+  "shared_seeds": 320,
+  "raw_attempts_surviving": 2
+}

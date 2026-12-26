@@ -1,0 +1,115 @@
+{
+  "arena_id": "vault_warden_lair_v1",
+  "arena_version": 1,
+  "checksum": "sha256:153295921bd6be01789ec3aff84638008948fa5331ea39004b48915e2d61a06d",
+  "units": "cm",
+  "bounds": {
+    "min_x": -1400,
+    "max_x": 1400,
+    "min_z": -1200,
+    "max_z": 1200
+  },
+  "spawn_zones": [
+    {
+      "id": "team_a_spawn",
+      "shape": "rect",
+      "tags": [
+        "spawn",
+        "team_a"
+      ],
+      "metadata": {},
+      "min_x": -1140,
+      "max_x": -960,
+      "min_z": -410,
+      "max_z": 410,
+      "team": "A",
+      "facing_deg": 0,
+      "slot_order": "center_out"
+    },
+    {
+      "id": "team_b_spawn",
+      "shape": "rect",
+      "tags": [
+        "spawn",
+        "team_b"
+      ],
+      "metadata": {},
+      "min_x": 960,
+      "max_x": 1140,
+      "min_z": -150,
+      "max_z": 150,
+      "team": "B",
+      "facing_deg": 180,
+      "slot_order": "center_out"
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "northwest_buttress",
+      "shape": "rect",
+      "tags": [
+        "blocking",
+        "vision_blocking",
+        "projectile_blocking"
+      ],
+      "metadata": {},
+      "min_x": -650,
+      "max_x": -400,
+      "min_z": -1050,
+      "max_z": -850
+    },
+    {
+      "id": "southeast_buttress",
+      "shape": "rect",
+      "tags": [
+        "blocking",
+        "vision_blocking",
+        "projectile_blocking"
+      ],
+      "metadata": {},
+      "min_x": 400,
+      "max_x": 650,
+      "min_z": 850,
+      "max_z": 1050
+    },
+    {
+      "id": "southwest_buttress",
+      "shape": "rect",
+      "tags": [
+        "blocking",
+        "vision_blocking",
+        "projectile_blocking"
+      ],
+      "metadata": {},
+      "min_x": -700,
+      "max_x": -450,
+      "min_z": 850,
+      "max_z": 1050
+    },
+    {
+      "id": "northeast_buttress",
+      "shape": "rect",
+      "tags": [
+        "blocking",
+        "vision_blocking",
+        "projectile_blocking"
+      ],
+      "metadata": {},
+      "min_x": 450,
+      "max_x": 700,
+      "min_z": -1050,
+      "max_z": -850
+    }
+  ],
+  "terrain_zones": [],
+  "cover_zones": [],
+  "elevation_zones": [],
+  "water_zones": [],
+  "hazard_zones": [],
+  "jumpable_barriers": [],
+  "search_waypoints": [],
+  "client_metadata": {
+    "godot_scene": "res://scenes/combat/arenas/vault_warden_lair_v1.tscn",
+    "authoring_source": "canonical_server_json"
+  }
+}

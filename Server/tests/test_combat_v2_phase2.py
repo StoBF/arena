@@ -286,7 +286,7 @@ def _event_signature_from_result(result) -> list[tuple]:
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_happy_path_updates_completed_state(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     await _prepare_battle_package(async_session, initial)
 
     result = await CombatV2SimulationPersistenceService(async_session).run_and_persist(initial)
@@ -338,7 +338,7 @@ async def test_simulation_persistence_happy_path_updates_completed_state(async_s
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_fails_when_prepared_battle_missing(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
 
     with pytest.raises(CombatV2PersistenceError):
         await CombatV2SimulationPersistenceService(async_session).run_and_persist(initial)
@@ -346,7 +346,7 @@ async def test_simulation_persistence_fails_when_prepared_battle_missing(async_s
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_fails_when_manifest_missing(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     persistence = CombatV2PersistenceService(async_session)
     battle = await persistence.create_prepared_battle(
         initial_state=initial,
@@ -361,7 +361,7 @@ async def test_simulation_persistence_fails_when_manifest_missing(async_session)
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_fails_when_battle_not_prepared(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     await _prepare_battle_package(async_session, initial)
     battle, _, _, _ = await _battle_rows(async_session, initial.battle_uuid)
     battle.status = "completed"
@@ -373,7 +373,7 @@ async def test_simulation_persistence_fails_when_battle_not_prepared(async_sessi
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_fails_when_manifest_not_prepared(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     prepared_manifest = await _prepare_battle_package(async_session, initial)
     battle, manifest_row, _, _ = await _battle_rows(async_session, initial.battle_uuid)
     manifest_row.manifest_json = prepared_manifest.model_copy(
@@ -391,7 +391,7 @@ async def test_simulation_persistence_fails_when_manifest_not_prepared(async_ses
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_fails_when_manifest_initial_state_mismatches(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     prepared_manifest = await _prepare_battle_package(async_session, initial)
     _, manifest_row, _, _ = await _battle_rows(async_session, initial.battle_uuid)
     corrupted_initial = prepared_manifest.initial_state.model_copy(
@@ -408,7 +408,7 @@ async def test_simulation_persistence_fails_when_manifest_initial_state_mismatch
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_fails_when_runtime_data_already_exists(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     prepared_manifest = await _prepare_battle_package(async_session, initial)
     _, manifest_row, _, _ = await _battle_rows(async_session, initial.battle_uuid)
     manifest_row.manifest_json = prepared_manifest.model_copy(
@@ -426,7 +426,7 @@ async def test_simulation_persistence_fails_when_runtime_data_already_exists(asy
 @pytest.mark.asyncio
 async def test_simulation_persistence_zero_tick_checkpoint_policy(async_session):
     initial = _initial_state(
-        battle_uuid=f"battle-{uuid4().hex}",
+        battle_uuid=str(uuid4()),
         participants=[
             _participant(
                 team_id="a",
@@ -455,7 +455,7 @@ async def test_simulation_persistence_zero_tick_checkpoint_policy(async_session)
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_is_deterministic_across_isolated_runs(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     await _prepare_battle_package(async_session, initial)
     first = await CombatV2SimulationPersistenceService(async_session).run_and_persist(initial)
     _, _, first_events, first_checkpoints = await _battle_rows(async_session, initial.battle_uuid)
@@ -490,7 +490,7 @@ async def test_simulation_persistence_is_deterministic_across_isolated_runs(asyn
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_rejects_repeat_run_for_same_battle(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     await _prepare_battle_package(async_session, initial)
     service = CombatV2SimulationPersistenceService(async_session)
 
@@ -507,7 +507,7 @@ async def test_simulation_persistence_rejects_repeat_run_for_same_battle(async_s
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_nested_transaction_success_remains_usable(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     suffix = uuid4().hex[:8]
 
     async with async_session.begin():
@@ -538,9 +538,9 @@ async def test_simulation_persistence_nested_transaction_success_remains_usable(
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_failure_rolls_back_and_session_remains_usable(async_session):
-    initial_fail = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial_fail = _initial_state(battle_uuid=str(uuid4()))
     initial_success = _initial_state(
-        battle_uuid=f"battle-{uuid4().hex}",
+        battle_uuid=str(uuid4()),
         snapshot_checksum=f"checksum-{uuid4().hex}",
         seed_fingerprint=f"seed-{uuid4().hex}",
     )

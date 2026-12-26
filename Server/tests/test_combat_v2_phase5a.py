@@ -176,7 +176,7 @@ def _initial_state(
     seed_fingerprint: str | None = None,
 ) -> InitialBattleState:
     return InitialBattleState(
-        battle_uuid=battle_uuid or f"battle-{uuid4().hex}",
+        battle_uuid=battle_uuid or str(uuid4()),
         room_id=1,
         mode="one_v_one",
         arena_id="arena_skirmish_v2",
@@ -192,8 +192,12 @@ def _initial_state(
     )
 
 
-def _context(participants: list[CombatantSnapshot]) -> SimulationContext:
-    return SimulationContext.from_initial_state(_initial_state(participants))
+def _context(participants: list[CombatantSnapshot], *, seed_fingerprint: str | None = None) -> SimulationContext:
+    context = SimulationContext.from_initial_state(_initial_state(participants, seed_fingerprint=seed_fingerprint))
+    if context.perception_runtime is not None:
+        context.perception_runtime.update_all(context)
+        context.events.clear()
+    return context
 
 
 def _events_of_type(events, event_type: CombatV2EventType):
@@ -320,7 +324,7 @@ def test_select_affected_targets_circle_order_is_deterministic():
         spawn_x_cm=210,
         spawn_z_cm=0,
     )
-    context = _context([caster, primary, near_low, near_high, outside])
+    context = _context([caster, primary, near_low, near_high, outside], seed_fingerprint="phase5a-aoe-damage")
     profile = build_aoe_profile(
         _skill(
             skill_instance_id=11,
@@ -653,7 +657,15 @@ def test_enemy_area_damage_emits_deterministic_per_target_damage_events():
         spawn_z_cm=0,
         max_hp=40,
     )
-    context = _context([caster, primary, near_low, near_high, outside])
+    state = _initial_state(
+        [caster, primary, near_low, near_high, outside],
+        battle_uuid="phase5a-enemy-area-damage",
+        seed_fingerprint="phase5a-enemy-area-0",
+    )
+    context = SimulationContext.from_initial_state(state)
+    if context.perception_runtime is not None:
+        context.perception_runtime.update_all(context)
+        context.events.clear()
 
     result = _start_and_commit(
         context=context,
@@ -955,7 +967,7 @@ def test_area_kernel_runs_are_deterministic_and_final_state_serialization_is_sta
     )
     initial = _initial_state(
         [attacker, primary, secondary, outside],
-        battle_uuid=f"battle-{uuid4().hex}",
+        battle_uuid=str(uuid4()),
         snapshot_checksum="phase5a-checksum",
         seed_fingerprint="phase5a-seed",
     )

@@ -1,0 +1,93 @@
+{
+  "replay_scope": "core",
+  "method": "Godot headless, existing loader and controller; no live writes or rendered pixels",
+  "command": [
+    "D:\\git\\arena\\.codex-tools\\godot-4.5-stable\\Godot_v4.5-stable_win64_console.exe",
+    "--headless",
+    "--path",
+    "D:\\git\\arena\\client",
+    "--log-file",
+    "D:\\git\\arena\\artifacts\\stage3_1-20261219-1805\\history-core-1797703902128995600\\godot.log",
+    "--quit-after",
+    "12000",
+    "--script",
+    "res://tests/test_stage2_replay.gd"
+  ],
+  "invocation": "artifacts/stage3_1-20261219-1805/history.py core",
+  "reader_sha256": "97484e729207c1381d1bec0f5d86b5c2af8907f5c39e74a45f3d8b9b89a4fbc3",
+  "exit_code": 0,
+  "wall_s": 58.333,
+  "timeout_s": 220,
+  "sources": [
+    {
+      "source": "artifacts/stage2-20261218/old-kernel.json",
+      "fixture": "old-kernel.json",
+      "file_sha256": "1d88cfcbcde4564a782b5f0fd895e73814d4d1e8b3e1382d1c43578fed20ce24",
+      "mode": "one_v_one",
+      "battle_uuid": "phase8d-realistic-1v1",
+      "manifest_sha256": "0e1c16e5b01f8cbe7686b30375fab4dad1b7d6755de07c0ab940c81c0150f789",
+      "public_checksum": "1d88cfcbcde4564a782b5f0fd895e73814d4d1e8b3e1382d1c43578fed20ce24",
+      "events": 720,
+      "checkpoints": 2,
+      "event_order_sha256": "6b1a91c7357a7e05b16bbcd599217abca4d5f27eda28d3132ea2920033a2ce19",
+      "actor_count": 2
+    },
+    {
+      "source": "artifacts/stage2-20261218/replay-arena-5b9bd2c6.json",
+      "fixture": "replay-arena-5b9bd2c6.json",
+      "file_sha256": "513b6801f4799268c33466b0ae2ea94373714b7a8194951e4c529172f7926b81",
+      "mode": "one_v_one",
+      "battle_uuid": "189828fa-3d20-59db-a490-87d3cc420bd5",
+      "manifest_sha256": "2f3816f8e152254e21c77f00f6bba0cfd69f7e182809ab9c775d979a09ab9547",
+      "public_checksum": "b447e27391c802020fc394d176dfac26b832635c986a565736a9848aea818ebf",
+      "events": 590,
+      "checkpoints": 2,
+      "event_order_sha256": "fb643b0b62dc82be26e48ebc12be275a4868679b792a23c2873473e8a013db5c",
+      "actor_count": 2,
+      "verified_against": [
+        "old-job.json",
+        "../stage2-20261218/replay-arena-d908cb62.json"
+      ]
+    },
+    {
+      "source": "artifacts/stage3-20261219/battle-2.json",
+      "fixture": "battle-2.json",
+      "file_sha256": "7d5c5182f2146cb522a3b669b561c9db1bc1e2c351cea2d0b55aade5fc886ac7",
+      "mode": "one_v_one",
+      "battle_uuid": "13d3ebba-a1a6-53b3-897c-cc5cb54d6cfb",
+      "manifest_sha256": "0e0d7b114f5fd05ca99de3485760d2da28ded34caaf370105583d98f7e17c5f4",
+      "public_checksum": "7d5c5182f2146cb522a3b669b561c9db1bc1e2c351cea2d0b55aade5fc886ac7",
+      "events": 1245,
+      "checkpoints": 2,
+      "event_order_sha256": "6b4fdf7c9c39d7b76a94e5f062834d877072044bcfcc650c8a6546a1bc7ba7a8",
+      "actor_count": 2
+    }
+  ],
+  "checks": 71,
+  "failures": [],
+  "errors": [],
+  "cache_reopens_per_file": 2,
+  "compared_input_hashes_event_order_counts_and_actors": true,
+  "passes": [
+    "[Stage2History] old-kernel.json pass=1 events=720",
+    "[Stage2History] seek/rewind completed at ms=5684",
+    "[Stage2History] playback/checkpoint completed at ms=8261",
+    "[Stage2History] old-kernel.json pass=2 events=720",
+    "[Stage2History] seek/rewind completed at ms=5112",
+    "[Stage2History] playback/checkpoint completed at ms=7825",
+    "[Stage2History] replay-arena-5b9bd2c6.json pass=1 events=590",
+    "[Stage2History] seek/rewind completed at ms=3559",
+    "[Stage2History] playback/checkpoint completed at ms=5678",
+    "[Stage2History] replay-arena-5b9bd2c6.json pass=2 events=590",
+    "[Stage2History] seek/rewind completed at ms=3828",
+    "[Stage2History] playback/checkpoint completed at ms=6467",
+    "[Stage2History] battle-2.json pass=1 events=1245",
+    "[Stage2History] seek/rewind completed at ms=6598",
+    "[Stage2History] playback/checkpoint completed at ms=11487",
+    "[Stage2History] battle-2.json pass=2 events=1245",
+    "[Stage2History] seek/rewind completed at ms=6130",
+    "[Stage2History] playback/checkpoint completed at ms=11655",
+    "[Stage2History] checks=71 failures=0"
+  ],
+  "passed": true
+}

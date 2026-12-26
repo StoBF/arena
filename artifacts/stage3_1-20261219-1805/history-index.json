@@ -1,0 +1,176 @@
+{
+  "method": "Unchanged Godot loader + controller, headless, two openings each, no OS gestures, no database, no progress",
+  "runs": [
+    {
+      "replay_scope": "core",
+      "checks": 71,
+      "wall_s": 58.333,
+      "passed": true,
+      "timeout_s": 220,
+      "receipt": "history-core-1797703902128995600/RESULT.json"
+    },
+    {
+      "replay_scope": "five",
+      "checks": 41,
+      "wall_s": 156.672,
+      "passed": true,
+      "timeout_s": 220,
+      "receipt": "history-five-1797704935105425400/RESULT.json"
+    },
+    {
+      "replay_scope": "fresh",
+      "checks": 97,
+      "wall_s": 111.64,
+      "passed": true,
+      "timeout_s": 220,
+      "receipt": "history-fresh-1797705100230897000/RESULT.json"
+    },
+    {
+      "replay_scope": "prechange",
+      "checks": 49,
+      "wall_s": 37.645,
+      "passed": true,
+      "timeout_s": 220,
+      "receipt": "history-prechange-1797705221803370600/RESULT.json"
+    },
+    {
+      "replay_scope": "raid",
+      "checks": 54,
+      "wall_s": 92.208,
+      "passed": true,
+      "timeout_s": 220,
+      "receipt": "history-raid-1797704275855007500/RESULT.json"
+    }
+  ],
+  "cases": [
+    {
+      "fixture": "old-kernel.json",
+      "battle_uuid": "phase8d-realistic-1v1",
+      "events": 720,
+      "checkpoints": 2,
+      "actor_count": 2,
+      "event_order_sha256": "6b1a91c7357a7e05b16bbcd599217abca4d5f27eda28d3132ea2920033a2ce19",
+      "final_sha256": "8ebedb3b882ca82231fcc9b83cafba0c57083a64dbc3e6af8df06abdea6483e0",
+      "file_sha256": "1d88cfcbcde4564a782b5f0fd895e73814d4d1e8b3e1382d1c43578fed20ce24",
+      "compared_equal_to": "artifacts/stage2-20261218/views-history-1366x768-1797617779059591900/RESULT.json"
+    },
+    {
+      "fixture": "replay-arena-5b9bd2c6.json",
+      "battle_uuid": "189828fa-3d20-59db-a490-87d3cc420bd5",
+      "events": 590,
+      "checkpoints": 2,
+      "actor_count": 2,
+      "event_order_sha256": "fb643b0b62dc82be26e48ebc12be275a4868679b792a23c2873473e8a013db5c",
+      "final_sha256": "3038fcf982f3ff0cb7a50cbcb769bad2259a34c457d9fc32fe2d142166af712c",
+      "file_sha256": "513b6801f4799268c33466b0ae2ea94373714b7a8194951e4c529172f7926b81",
+      "compared_equal_to": "artifacts/stage2-20261218/views-history-1366x768-1797617779059591900/RESULT.json"
+    },
+    {
+      "fixture": "battle-2.json",
+      "battle_uuid": "13d3ebba-a1a6-53b3-897c-cc5cb54d6cfb",
+      "events": 1245,
+      "checkpoints": 2,
+      "actor_count": 2,
+      "event_order_sha256": "6b4fdf7c9c39d7b76a94e5f062834d877072044bcfcc650c8a6546a1bc7ba7a8",
+      "final_sha256": "c006fdbab831aa42a69ced9282b9fdd306e010b1cb0ba8dc0e0e9c850052f6d4",
+      "file_sha256": "7d5c5182f2146cb522a3b669b561c9db1bc1e2c351cea2d0b55aade5fc886ac7"
+    },
+    {
+      "fixture": "replay-arena-five-89e83d3c.json",
+      "battle_uuid": "074beac2-1eae-5bdb-96c4-e57d86889309",
+      "events": 19313,
+      "checkpoints": 2,
+      "actor_count": 10,
+      "event_order_sha256": "a04430fa3b3d463988d88332d9d2118a5f08fb3a69103e1199db6b2e03154b9f",
+      "final_sha256": "077dfd0e6913cb01e612353050d8b050a8f780cd4d051bbf4308255dc788e7ff",
+      "file_sha256": "4dfb6d6d23f85ec544021b24f4bdda16ac9ba0e9f2962056f13a977b8e104920",
+      "compared_equal_to": "artifacts/stage2-20261218/views-history-1366x768-1797617545515544600/RESULT.json"
+    },
+    {
+      "fixture": "battle-4.json",
+      "battle_uuid": "dbde5c1c-4f3d-5a1f-acad-16b6d81b1581",
+      "events": 1107,
+      "checkpoints": 2,
+      "actor_count": 2,
+      "event_order_sha256": "03598a227dda88b764ef1a1ff6c201095b7dc8d5dd073efb6bc67337d58450ba",
+      "final_sha256": "8924f08c9aaab949a66c0b3a7c459a664a4f4aa462feb0090d057362d85599a7",
+      "file_sha256": "7af41713bfee5c2d4f6f1cfe4c7c90c3bdf53ba9022fa83bfe09326f1587af26"
+    },
+    {
+      "fixture": "battle-5.json",
+      "battle_uuid": "cd9ae08d-73f7-5697-a566-09e11ebb3e75",
+      "events": 844,
+      "checkpoints": 2,
+      "actor_count": 2,
+      "event_order_sha256": "ecd4e9c6f7bfd8d1c7159f027637e8c2fa758b7bfc0a9268d707f104bf209cde",
+      "final_sha256": "8d58ba810421a3b503f7fd665abca0cf1415abc477f6e083fdc9a17efb1af131",
+      "file_sha256": "36e56f75f08a0c8ce3f8946f870261ca0066de75b0c6e9793fe00998035c6ae1"
+    },
+    {
+      "fixture": "battle-6.json",
+      "battle_uuid": "8cffa71b-d38b-5766-9c2f-84afaf61aff3",
+      "events": 1037,
+      "checkpoints": 2,
+      "actor_count": 2,
+      "event_order_sha256": "b041641958ea1ce0a86f67024add13054a25b72c6e8ce69123c137f8eaaac6de",
+      "final_sha256": "c9691013e326c76259c729642c776ec2cc9f222341f45a422aa07512a4004a6e",
+      "file_sha256": "e8b71e0d4e1fc6e1ddb57733111d34b5b94146603dae074b15335cd135520462"
+    },
+    {
+      "fixture": "battle-7.json",
+      "battle_uuid": "2e2ebd1b-0b8b-5dfd-890f-24b9fd0e2b34",
+      "events": 1118,
+      "checkpoints": 2,
+      "actor_count": 2,
+      "event_order_sha256": "314525cb2e8e7b185f5a6e432e603be1d5b580c4ca744caf40a2cb92230a8d28",
+      "final_sha256": "47d50b93f0515c64158919bffd80c4c71326387b6a88fcdf26a66b7e9d3ef286",
+      "file_sha256": "fd32d72ce4cb0fee89afcab5eebd08c4802e328fdbb09fba9b30cea56d0d5cf6"
+    },
+    {
+      "fixture": "baseline-replay.json",
+      "battle_uuid": "6eef5516-90be-533f-8ad0-63c2efa144cb",
+      "events": 373,
+      "checkpoints": 2,
+      "actor_count": 2,
+      "event_order_sha256": "d6cef5cb0ec4396e807e7bd41932a6bdcc180daa1bf36929454c82c28e5e8fc2",
+      "final_sha256": "056a0141115a5f27cec2d713a8088f49e7c62d535b5c122ff85766eaf271432e",
+      "file_sha256": "0212456cfd403287b3f4affe3ec3ea1c2bfef04dfa46552e2517f0ad9e1b68a1"
+    },
+    {
+      "fixture": "old-replay.json",
+      "battle_uuid": "189828fa-3d20-59db-a490-87d3cc420bd5",
+      "events": 590,
+      "checkpoints": 2,
+      "actor_count": 2,
+      "event_order_sha256": "fb643b0b62dc82be26e48ebc12be275a4868679b792a23c2873473e8a013db5c",
+      "final_sha256": "3038fcf982f3ff0cb7a50cbcb769bad2259a34c457d9fc32fe2d142166af712c",
+      "file_sha256": "b447e27391c802020fc394d176dfac26b832635c986a565736a9848aea818ebf",
+      "same_public_recording_as": "replay-arena-5b9bd2c6.json"
+    },
+    {
+      "fixture": "replay-full-raid-a35bfe32.json",
+      "battle_uuid": "c4263b71-7add-559a-bc36-49d682275140",
+      "events": 1332,
+      "checkpoints": 2,
+      "actor_count": 3,
+      "event_order_sha256": "6b3a4fd6eac2982ea2f82844855ca30481041f75a1c54e1c9972a0d460e12763",
+      "final_sha256": "9c427f1c1d18687ddf22eab3cdaebbbc49e04493757aaf7594b6a1997b032b76",
+      "file_sha256": "ed589935bae5bee08b28e0f2f45495280128477b630cbc43658edef1d79ce189",
+      "compared_equal_to": "artifacts/stage2-20261218/views-history-1366x768-1797617779059591900/RESULT.json"
+    },
+    {
+      "fixture": "replay-legacy-raid-b1c6c935.json",
+      "battle_uuid": "3ea03ce9-362d-52ec-958e-c0bb647908a1",
+      "events": 3260,
+      "checkpoints": 2,
+      "actor_count": 2,
+      "event_order_sha256": "2cadbd4655474ff8b7a045c36bd26e8ae2565d3edc3314d72bd6dc365305f935",
+      "final_sha256": "c3fee695bb7e85bec2ac8ec2730e1ad53daac3b7b5967be6a11f2a977c214f7d",
+      "file_sha256": "cf6608c1de5d7c7cba03ba1b1521f9eb4475164b7580342b7ef99d82aa83c63f",
+      "compared_equal_to": "artifacts/stage2-20261218/views-history-1366x768-1797617779059591900/RESULT.json"
+    }
+  ],
+  "distinct_public_recordings": 11,
+  "stage2_timeout": "views-history-1366x768-1797617257403638600: only startup was logged. Cause not proven. The original 220s ceiling is preserved, no reduced playback.",
+  "scope": "Matching public evidence does not establish equality of private policy/profile payloads."
+}

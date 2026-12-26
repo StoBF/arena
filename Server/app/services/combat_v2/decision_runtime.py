@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.services.combat_v2.causal_trace import producer as causal_producer
+
 from dataclasses import dataclass
 
 from app.services.combat_v2.runtime_models import CombatantRuntime, CompiledSkill
@@ -13,6 +15,7 @@ from app.services.combat_v2.skill_runtime import (
     can_cast_skill,
     choose_skill_target,
     classify_skill,
+    diagnose_skill_candidate,
 )
 from app.services.combat_v2.targeting_runtime import (
     score_ally_target,
@@ -29,6 +32,7 @@ class CombatDecision:
     skill_action: SkillActionSelection | None = None
 
 
+@causal_producer
 def decide_combat_action(
     *,
     context: SimulationContext,
@@ -37,12 +41,15 @@ def decide_combat_action(
     """Return the best deterministic target/skill decision for the current tick."""
 
     preferred_target = _current_live_target(context=context, caster=caster)
-    enemy_target = select_best_enemy_target(
-        context=context,
-        actor=caster,
-        preferred_target=preferred_target,
-        purpose=_enemy_target_purpose(caster),
-    )
+    if context.arena_tactics is not None:
+        enemy_target = context.arena_tactics.target(context, caster, preferred_target, _enemy_target_purpose(caster))
+    else:
+        enemy_target = select_best_enemy_target(
+            context=context,
+            actor=caster,
+            preferred_target=preferred_target,
+            purpose=_enemy_target_purpose(caster),
+        )
     skill_action = select_best_skill_action(
         context=context,
         caster=caster,
@@ -61,6 +68,7 @@ def decide_combat_action(
     )
 
 
+@causal_producer
 def select_best_skill_action(
     *,
     context: SimulationContext,
@@ -70,9 +78,19 @@ def select_best_skill_action(
     """Choose the highest-scoring castable supported skill for the combatant."""
 
     candidates: list[tuple[tuple[int, int, int, str, str], SkillActionSelection]] = []
+    diagnostics: list[dict] = []
     for skill in _ordered_skills(caster):
         classification = classify_skill(skill)
         if classification is None:
+            diagnostics.append(
+                diagnose_skill_candidate(
+                    context=context,
+                    caster=caster,
+                    skill=skill,
+                    classification=None,
+                    target=None,
+                )
+            )
             continue
         target = choose_skill_target(
             context=context,
@@ -82,7 +100,26 @@ def select_best_skill_action(
             current_enemy_target=current_enemy_target,
         )
         if target is None:
+            diagnostics.append(
+                {
+                    **diagnose_skill_candidate(
+                        context=context,
+                        caster=caster,
+                        skill=skill,
+                        classification=classification,
+                        target=None,
+                    ),
+                    "rejected_reason": "no_target",
+                }
+            )
             continue
+        diagnostic = diagnose_skill_candidate(
+            context=context,
+            caster=caster,
+            skill=skill,
+            classification=classification,
+            target=target,
+        )
         if not can_cast_skill(
             context=context,
             caster=caster,
@@ -90,6 +127,7 @@ def select_best_skill_action(
             classification=classification,
             target=target,
         ):
+            diagnostics.append(diagnostic)
             continue
         selection = SkillActionSelection(
             skill=skill,
@@ -104,6 +142,8 @@ def select_best_skill_action(
             target=target,
             current_enemy_target=current_enemy_target,
         )
+        diagnostic["score"] = int(score)
+        diagnostics.append(diagnostic)
         candidates.append(
             (
                 (
@@ -116,9 +156,87 @@ def select_best_skill_action(
                 selection,
             )
         )
-    if not candidates:
+    selected: SkillActionSelection | None = None
+    if candidates:
+        selected = sorted(candidates, key=lambda item: item[0])[0][1]
+
+    for diagnostic in diagnostics:
+        if diagnostic.get("rejected_reason") is not None:
+            continue
+        if selected is None:
+            diagnostic["rejected_reason"] = "lower_score_than_basic"
+            continue
+        if int(diagnostic.get("skill_id") or 0) != int(selected.skill.skill_instance_id):
+            diagnostic["rejected_reason"] = "lower_score_than_selected"
+
+    _record_action_selection_trace(
+        context=context,
+        caster=caster,
+        enemy_target=current_enemy_target,
+        selected=selected,
+        diagnostics=diagnostics,
+    )
+    if selected is None:
         return None
-    return sorted(candidates, key=lambda item: item[0])[0][1]
+    return selected
+
+
+def _record_action_selection_trace(
+    *,
+    context: SimulationContext,
+    caster: CombatantRuntime,
+    enemy_target: CombatantRuntime | None,
+    selected: SkillActionSelection | None,
+    diagnostics: list[dict],
+) -> None:
+    if context.decision_trace_recorder is None:
+        return
+    available_actions: list[str] = []
+    if enemy_target is not None:
+        available_actions.append("basic_attack")
+    for diagnostic in diagnostics:
+        if diagnostic.get("rejected_reason") is None:
+            available_actions.append("skill:%s" % str(diagnostic.get("skill_code") or diagnostic.get("skill_id")))
+    chosen_action = "cast_skill" if selected is not None else ("basic_attack" if enemy_target is not None else "none")
+    selected_combat_action = "skill" if selected is not None else ("basic_attack" if enemy_target is not None else "none")
+    rejected_actions = [
+        {
+            "action": "skill",
+            "skill_id": int(diagnostic.get("skill_id") or 0),
+            "skill_name": str(diagnostic.get("skill_name") or ""),
+            "rejected_reason": str(diagnostic.get("rejected_reason") or "unknown"),
+        }
+        for diagnostic in diagnostics
+        if diagnostic.get("rejected_reason") is not None
+    ]
+    target_id = (
+        selected.target_id
+        if selected is not None
+        else (enemy_target.snapshot.combatant_id if enemy_target is not None else None)
+    )
+    context.record_decision_trace(
+        actor=caster,
+        event_type="DECISION",
+        reason="action_selection",
+        movement_intent="hold",
+        target=target_id,
+        available_actions=available_actions,
+        chosen_action=chosen_action,
+        selected_combat_action=selected_combat_action,
+        combat_action_ready=bool(selected is not None or enemy_target is not None),
+        chosen_skill_id=int(selected.skill.skill_instance_id) if selected is not None else None,
+        chosen_skill_name=selected.skill.name if selected is not None else None,
+        rejected_actions=rejected_actions,
+        skill_candidates=diagnostics,
+        raw_payload={
+            "available_actions": available_actions,
+            "chosen_action": chosen_action,
+            "chosen_skill_id": int(selected.skill.skill_instance_id) if selected is not None else None,
+            "chosen_skill_name": selected.skill.name if selected is not None else None,
+            "rejected_actions": rejected_actions,
+            "skill_candidates": diagnostics,
+        },
+    )
 
 
 def _skill_action_score(

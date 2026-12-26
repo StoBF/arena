@@ -30,7 +30,8 @@ Removed (v1 → v2)
 
 from sqlalchemy import (
     Column, Integer, String, ForeignKey, UniqueConstraint,
-    Boolean, DateTime, Index, Text, Float,
+    Boolean, DateTime, Index, Text, Float, BigInteger, FetchedValue,
+    CheckConstraint, ForeignKeyConstraint, text,
     Enum as SAEnum,
 )
 from sqlalchemy.orm import relationship
@@ -117,11 +118,52 @@ class BodyPartStatus(str, enum.Enum):
 # 1. heroes
 # ───────────────────────────────────────────────────────────────────
 
+class HeroOwnerHistory(Base):
+    """Audit history deliberately survives retention deletion of the Hero."""
+    __tablename__ = "hero_owner_history"
+    hero_id = Column(Integer, primary_key=True)
+    owner_epoch = Column(BigInteger, primary_key=True)
+    owner_id = Column(Integer, nullable=False)
+    started_at = Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    ended_at = Column(DateTime(timezone=True))
+    source = Column(String(20), nullable=False)
+    __table_args__ = (
+        CheckConstraint("owner_epoch > 0"),
+        CheckConstraint("source IN ('migration','creation','transfer')"),
+        Index("uq_hero_current_owner", "hero_id", unique=True,
+              postgresql_where=text("ended_at IS NULL"), sqlite_where=text("ended_at IS NULL")),
+    )
+
+
+class HeroActivityClaim(Base):
+    """PostgreSQL projects domain rows here; workers use the fenced API."""
+    __tablename__ = "hero_activity_claims"
+    hero_id = Column(Integer, ForeignKey("heroes.id", ondelete="RESTRICT"), primary_key=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    owner_epoch = Column(BigInteger, nullable=False)
+    kind = Column(String(32), nullable=False)
+    operation_id = Column(String(160), nullable=False)
+    attempt = Column(BigInteger, nullable=False, server_default="1")
+    acquired_at = Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    __table_args__ = (
+        CheckConstraint("owner_epoch > 0 AND attempt > 0"),
+        ForeignKeyConstraint(["hero_id", "owner_epoch"],
+                             ["hero_owner_history.hero_id", "hero_owner_history.owner_epoch"]),
+        Index("ix_hero_activity_source", "kind", "operation_id"),
+    )
+
+
 class Hero(SoftDeleteMixin, Base):
     __tablename__ = "heroes"
+    # PostgreSQL increments these in the same statement as a transfer,
+    # life transition or ordinary change. RETURNING keeps ORM readers fresh.
+    __mapper_args__ = {"eager_defaults": True}
 
     id       = Column(Integer, primary_key=True, index=True)
     owner_id = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
+    owner_epoch = Column(BigInteger, nullable=False, default=1, server_default="1", server_onupdate=FetchedValue())
+    life_version = Column(BigInteger, nullable=False, default=1, server_default="1", server_onupdate=FetchedValue())
+    state_version = Column(BigInteger, nullable=False, default=1, server_default="1", server_onupdate=FetchedValue())
     name     = Column(String(100), nullable=False)
 
     # ── Generation meta ──────────────────────────────────────────

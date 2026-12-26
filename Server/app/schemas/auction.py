@@ -10,8 +10,9 @@ from app.schemas.tactical_market_profile import TacticalMarketProfileCompactOut
 from app.schemas.inventory_grid import ItemInstanceOut, ItemTemplateOut
 
 class AuctionCreate(BaseModel):
-    item_id: int = Field(...)
-    start_price: Decimal = Field(..., decimal_places=2)
+    model_config = ConfigDict(json_schema_extra={"required": ["item_instance_id", "expected_version"]})
+    item_id: Optional[int] = Field(default=None, deprecated=True, description="Retired catalog template identifier; cannot select a physical item")
+    start_price: Decimal = Field(..., decimal_places=2, max_digits=12, gt=0)
     duration: int = Field(..., description="у годинах (max 24)")
     quantity: int = Field(1, ge=1)
     """Stackable stash lots: quantity > 1 allowed. Unique instance lots: must be 1."""
@@ -19,9 +20,20 @@ class AuctionCreate(BaseModel):
         None,
         description="Concrete ItemInstance id for unique equipment/artifacts (from inventory grid).",
     )
+    expected_version: Optional[int] = Field(
+        None,
+        ge=1,
+        description="Required canonical ownership version for listing.",
+    )
+    idempotency_key: Optional[str] = Field(
+        None,
+        min_length=1,
+        max_length=128,
+        description="Stable command key; repeated listing requests return the same auction.",
+    )
     buyout_price: Optional[Decimal] = Field(
         None,
-        decimal_places=2,
+        decimal_places=2, max_digits=12, gt=0,
         description="Optional instant purchase price (>= start_price). Same semantics as hero lots.",
     )
 
@@ -61,6 +73,11 @@ class AuctionOut(BaseModel):
     winner_id: Optional[int] = Field(None)
     quantity: int = Field(...)
     created_at: datetime = Field(...)
+    version: int = Field(1, ge=1)
+    fee_amount: Decimal = Field(Decimal("0.00"), ge=0)
+    fee_policy: Optional[str] = Field(None)
+    settlement_reason: Optional[str] = Field(None)
+    terminal_at: Optional[datetime] = Field(None)
     item: Optional[ItemTemplateOut] = Field(
         None,
         description="Catalog template (bonuses/name) for list and detail rows.",
@@ -91,9 +108,11 @@ class AuctionListOut(AuctionOut):
     pass
 
 class AuctionLotCreate(BaseModel):
+    expected_owner_epoch: Optional[int] = Field(None, strict=True, ge=1)
+    idempotency_key: Optional[str] = Field(None, min_length=1, max_length=128)
     hero_id: int = Field(..., gt=0)
-    starting_price: Decimal = Field(..., decimal_places=2, gt=0)
-    buyout_price: Optional[Decimal] = Field(None, decimal_places=2)
+    starting_price: Decimal = Field(..., decimal_places=2, max_digits=12, gt=0)
+    buyout_price: Optional[Decimal] = Field(None, decimal_places=2, max_digits=12, gt=0)
     duration: int = Field(..., description="in hours, max 24")
 
     @field_validator('duration')
@@ -110,6 +129,8 @@ class AuctionLotCreate(BaseModel):
 
 
 class AuctionLotOut(BaseModel):
+    listing_request_id: Optional[str] = None
+    settlement_reason: Optional[str] = None
     model_config = ConfigDict(from_attributes=True)
 
     id: int = Field(...)
@@ -172,20 +193,34 @@ class HeroLotSummaryOut(BaseModel):
         )
 
 
+class TrainingSummary(BaseModel):
+    mastery: int
+    samples: int
+    battle_xp: int
+
+
 class AuctionLotPublicOut(AuctionLotOut):
     """Lot plus embedded hero summary; optional full HeroRead for rich UI (popups)."""
 
     hero: Optional[HeroLotSummaryOut] = None
+    training_summary: Optional[TrainingSummary] = None
     hero_detail: Optional[HeroRead] = Field(
         default=None,
-        description="Full hero payload for inspection (any authenticated user; active or closed lot).",
+        description="Current public hero projection for active listings only; terminal receipts omit live owner data.",
     )
 
 
 class AutoBidCreate(BaseModel):
     auction_id: Optional[int] = Field(None)
     lot_id: Optional[int] = Field(None)
-    max_amount: Decimal = Field(..., decimal_places=2)
+    max_amount: Decimal = Field(..., decimal_places=2, max_digits=12, gt=0)
+
+    @model_validator(mode="after")
+    def exactly_one_target(self):
+        if (self.auction_id is None) == (self.lot_id is None):
+            raise ValueError("Specify exactly one auction or hero lot")
+        return self
+
 
 class AutoBidOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)

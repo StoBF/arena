@@ -1,0 +1,51 @@
+{
+  "replay_scope": "five",
+  "method": "Godot headless, existing loader and controller; no live writes or rendered pixels",
+  "command": [
+    "D:\\git\\arena\\.codex-tools\\godot-4.5-stable\\Godot_v4.5-stable_win64_console.exe",
+    "--headless",
+    "--path",
+    "D:\\git\\arena\\client",
+    "--log-file",
+    "D:\\git\\arena\\artifacts\\stage3_1-20261219-1805\\history-five-1797704935105425400\\godot.log",
+    "--quit-after",
+    "12000",
+    "--script",
+    "res://tests/test_stage2_replay.gd"
+  ],
+  "invocation": "artifacts/stage3_1-20261219-1805/history.py five",
+  "reader_sha256": "97484e729207c1381d1bec0f5d86b5c2af8907f5c39e74a45f3d8b9b89a4fbc3",
+  "exit_code": 0,
+  "wall_s": 156.672,
+  "timeout_s": 220,
+  "sources": [
+    {
+      "source": "artifacts/stage2-20261218/replay-arena-five-89e83d3c.json",
+      "fixture": "replay-arena-five-89e83d3c.json",
+      "file_sha256": "4dfb6d6d23f85ec544021b24f4bdda16ac9ba0e9f2962056f13a977b8e104920",
+      "mode": "five_v_five",
+      "battle_uuid": "074beac2-1eae-5bdb-96c4-e57d86889309",
+      "manifest_sha256": "dd9a10146fa8b4376b492bfa8905824feca3265c10661db88799760d8133f7ca",
+      "public_checksum": "a3c6c622307005ea6624dbc88e71795c7f93090aa73c51f47c08e68b50cca524",
+      "events": 19313,
+      "checkpoints": 2,
+      "event_order_sha256": "a04430fa3b3d463988d88332d9d2118a5f08fb3a69103e1199db6b2e03154b9f",
+      "actor_count": 10
+    }
+  ],
+  "checks": 41,
+  "failures": [],
+  "errors": [],
+  "cache_reopens_per_file": 2,
+  "compared_input_hashes_event_order_counts_and_actors": true,
+  "passes": [
+    "[Stage2History] replay-arena-five-89e83d3c.json pass=1 events=19313",
+    "[Stage2History] seek/rewind completed at ms=39221",
+    "[Stage2History] playback/checkpoint completed at ms=74952",
+    "[Stage2History] replay-arena-five-89e83d3c.json pass=2 events=19313",
+    "[Stage2History] seek/rewind completed at ms=38697",
+    "[Stage2History] playback/checkpoint completed at ms=68020",
+    "[Stage2History] checks=41 failures=0"
+  ],
+  "passed": true
+}

@@ -1,0 +1,49 @@
+{
+  "actor": 1,
+  "epoch": 3,
+  "room": 5,
+  "opponent": 8,
+  "before": [
+    1,
+    3,
+    4,
+    1,
+    47,
+    1,
+    7
+  ],
+  "status": "complete",
+  "battle": "cd9ae08d-73f7-5697-a566-09e11ebb3e75",
+  "attempts": 1,
+  "generation": 1,
+  "xp": {
+    "hero_id": 1,
+    "earned": 1,
+    "total": 5
+  },
+  "after": [
+    1,
+    3,
+    5,
+    1,
+    47,
+    1,
+    8
+  ],
+  "profile_revision": "1",
+  "decision": {
+    "attempts": 0,
+    "blocked": 0,
+    "choices": 0,
+    "confirmed": 0,
+    "example": null,
+    "guarded": 11,
+    "invoked": true,
+    "opportunities": 0,
+    "policy_checksum": "f910ef9f8f8a3cc0b6212ccd42152c769757b73757f920566376ec821171cfd4",
+    "sample": null,
+    "unknown": 0
+  },
+  "replay": "36e56f75f08a0c8ce3f8946f870261ca0066de75b0c6e9793fe00998035c6ae1",
+  "seconds": 79.66
+}

@@ -13,6 +13,7 @@ from app.database.models.raid_v2 import (
     RaidBossTemplate, RaidBossSpawn, RaidBossProgress,
     RaidAccessScore, SpawnStatus,
 )
+from app.services.raid_gate import require_admin_operation_enabled, require_compat_worker_enabled as require_worker_enabled, require_compat_v2_write_enabled as require_v2_write_enabled
 
 
 class SpawnService:
@@ -20,7 +21,10 @@ class SpawnService:
         self.db = db
 
     # ── Bootstrap templates (called during seeding / startup) ────────────────
-    async def ensure_templates_exist(self) -> List[RaidBossTemplate]:
+    async def ensure_templates_exist(self, actor=None) -> List[RaidBossTemplate]:
+        # Seeding is an administrative mutation, never an implicit startup/read action.
+        # Service callers must pass through the same feature boundary as the router.
+        require_admin_operation_enabled(actor)
         from app.services.raid_boss.catalog import BOSS_CATALOG
         from app.database.models.raid_v2 import (
             RaidBossPhase, RaidDropEntry,
@@ -99,7 +103,8 @@ class SpawnService:
         return list(result.scalars().all())
 
     # ── Create scheduled spawns for all templates ────────────────────────────
-    async def schedule_next_spawn(self, template: RaidBossTemplate) -> RaidBossSpawn:
+    async def schedule_next_spawn(self, template: RaidBossTemplate, actor=None) -> RaidBossSpawn:
+        require_admin_operation_enabled(actor)
         cfg = template.spawn_config
         interval_hours  = cfg.get("interval_hours", 1)
         window_minutes  = cfg.get("window_minutes", 15)
@@ -137,6 +142,7 @@ class SpawnService:
 
     # ── Tick: open pending spawns, expire overdue ────────────────────────────
     async def tick(self) -> None:
+        require_worker_enabled()
         now = datetime.utcnow()
         result = await self.db.execute(
             select(RaidBossSpawn).where(
@@ -193,7 +199,8 @@ class AccessService:
         return row
 
     async def add_points(self, clan_id: int, points: int,
-                         cycle: str = "weekly") -> RaidAccessScore:
+                         cycle: str = "weekly", actor=None) -> RaidAccessScore:
+        require_admin_operation_enabled(actor)
         key = self._weekly_key() if cycle == "weekly" else self._monthly_key()
         row = await self._upsert(clan_id, key)
         row.points += points

@@ -1,0 +1,32 @@
+{
+  "database": "arena_stage31_1219_market2_test",
+  "cluster": "7718713905942285576",
+  "utc": "2026-12-19T17:18:12.859934+00:00",
+  "readonly_origin": "arena_stage3_1219_learn_test",
+  "snapshot": {
+    "hero": [
+      1,
+      3,
+      1,
+      3,
+      1,
+      47,
+      6,
+      "f910ef9f8f8a3cc0b6212ccd42152c769757b73757f920566376ec821171cfd4"
+    ],
+    "jobs": [
+      [
+        "9b18db6a-0d4c-501e-8331-5c3f5c2da0f2",
+        "6a64ff2eba9883fdd8fbfe67cd57b508d15e1ff86c6d096f6950210e51285967"
+      ],
+      [
+        "13d3ebba-a1a6-53b3-897c-cc5cb54d6cfb",
+        "45324de1e7994869f178a8539e7bf7eddf99838c2f27e5ed777a2d10fafb6dd1"
+      ],
+      [
+        "8ef3cc03-a83b-52b2-9d31-aeae6a608de7",
+        "cb282b1231b5acc9a96d1b908a41b3bbe20bd1d24388466ae6e81c5f7d75d71c"
+      ]
+    ]
+  }
+}

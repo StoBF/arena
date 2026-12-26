@@ -1,0 +1,22 @@
+{
+  "checks": 11,
+  "failures": [],
+  "geometry": [],
+  "observed": {
+    "epoch": 1.0,
+    "gear_count": 0,
+    "hero_id": 1,
+    "id": "fd3a6faf-bee2-4a87-81ca-05da399368da",
+    "progress": {
+      "approved_revisions": [
+        0.0
+      ],
+      "battle_xp": 0.0,
+      "mastery": 0.0,
+      "policy_revision": 0.0,
+      "samples": 0.0
+    },
+    "quota": "HELD",
+    "state": "RUNNING"
+  }
+}

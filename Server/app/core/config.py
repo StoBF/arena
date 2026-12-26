@@ -1,16 +1,101 @@
 from typing import List
 import os
+import socket
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 
 _SERVER_ROOT = Path(__file__).resolve().parents[2]
-_ENV_PATH = _SERVER_ROOT / "app" / ".env"
+
+
+def _resolve_configuration_file() -> Path:
+    """Select one installation configuration for API, probes and migrations."""
+    explicit = os.environ.get("ARENA_ENV_FILE")
+    if explicit:
+        candidate = Path(explicit).expanduser()
+        if not candidate.is_absolute():
+            candidate = _SERVER_ROOT / candidate
+        candidate = candidate.resolve()
+        if not candidate.is_file():
+            raise ValueError(f"Не знайдено вибраний файл конфігурації: {candidate}")
+        return candidate
+    # Preserve the application's existing file when an update leaves app.env
+    # beside it. ARENA_ENV_FILE is the explicit way to choose another file.
+    application = _SERVER_ROOT / "app" / ".env"
+    installed = _SERVER_ROOT / "app.env"
+    return application if application.is_file() else installed if installed.is_file() else application
+
+
+_ENV_PATH = _resolve_configuration_file()
+CONFIGURATION_FILE = _ENV_PATH
+
+
+def configuration_file() -> Path:
+    """Compatibility accessor for the file actually selected by our loader."""
+    return CONFIGURATION_FILE
 _DEFAULT_SQLITE_PATH = (_SERVER_ROOT / "data" / "hero_manager.db").resolve()
 _DEFAULT_SQLITE_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-load_dotenv(_ENV_PATH)
+# Tests must select their environment before importing application modules.  In
+# test mode the developer .env is deliberately ignored: it may point at a real
+# database and must never influence a pytest process.
+_PROCESS_ENV_KEYS = frozenset(os.environ.keys())
+_BOOTSTRAP_APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
+if _BOOTSTRAP_APP_ENV not in ("test", "testing"):
+    load_dotenv(_ENV_PATH)
+
+
+def _environment_key(*names: str) -> str | None:
+    for name in names:
+        if name in _PROCESS_ENV_KEYS and name in os.environ:
+            return name
+    return next((name for name in names if name in os.environ), None)
+
+
+def configuration_source(*names: str) -> str:
+    """Return the highest-precedence source used for a setting.
+
+    Process environment is captured before dotenv loading, so a value loaded
+    from ``app/.env`` cannot be misreported as an explicit process override.
+    Runtime monkeypatches are intentionally reported separately by the
+    authority resolver when it receives explicit values.
+    """
+
+    name = _environment_key(*names)
+    if name in _PROCESS_ENV_KEYS:
+        return "process_environment"
+    if name is not None:
+        return "dotenv"
+    return "default"
+
+
+def _environment_value(*names: str, default: str) -> str:
+    """Resolve aliases without letting dotenv shadow an explicit process value.
+
+    Keep the canonical name first within each source, while process settings
+    take precedence over values loaded from the installation's dotenv file.
+    """
+
+    name = _environment_key(*names)
+    return os.environ[name] if name is not None else default
+
+
+def _api_port() -> int:
+    raw = _environment_value("PORT", "APP_PORT", default="8081")
+    try:
+        port = int(raw)
+    except (TypeError, ValueError):
+        port = 0
+    if not 1 <= port <= 65535:
+        name = _environment_key("PORT", "APP_PORT") or "PORT"
+        source = {"process_environment": "середовище процесу", "dotenv": str(_ENV_PATH),
+                  "default": "типові налаштування"}[configuration_source("PORT", "APP_PORT")]
+        # Raise outside the conversion handler so an accidental secret in the
+        # supplied value cannot appear in a chained int() ValueError.
+        raise ValueError(f"Некоректний порт API: {name} ({source}). "
+                         "Вкажіть ціле число від 1 до 65535 у цьому джерелі та повторіть запуск.")
+    return port
 
 
 def _is_local_development_env(raw_env: str | None) -> bool:
@@ -30,6 +115,10 @@ _DEFAULT_COMBAT_V2_AUTHORITY_MODE = _default_combat_v2_authority_mode_for_env(_A
 _DEFAULT_COMBAT_V2_REQUIRE_ALLOWLIST = _default_combat_v2_require_allowlist_for_env(_APP_ENV)
 
 
+def _env_bool(name: str, default: str = "false") -> bool:
+    return os.getenv(name, default).strip().lower() in ("1", "true", "yes", "on")
+
+
 class Settings:
     # Reads DATABASE_URL from environment; falls back to a persistent on-disk SQLite DB.
     # In-memory SQLite loses all data on process restart, so never use it as the default.
@@ -37,6 +126,14 @@ class Settings:
     # JWT secret must be provided via environment in production-like environments.
     # In development we allow a local secret ONLY when explicitly enabled.
     APP_ENV: str = _APP_ENV
+    # Optional first-party custom PNG storage; empty keeps uploads disabled.
+    SPONSOR_ASSET_DIRECTORY: str = os.getenv("SPONSOR_ASSET_DIRECTORY", "")
+    SPONSOR_IMAGE_DECODER_PYTHON: str = os.getenv("SPONSOR_IMAGE_DECODER_PYTHON", "")
+    # Explicit launcher-owned DEV capability. Empty is the production/default policy.
+    MVP_PVP_REWARD_PROFILE: str = os.getenv("MVP_PVP_REWARD_PROFILE", "")
+    MVP_PVP_REWARD_MATERIAL_TEMPLATE_ID: int = int(os.getenv("MVP_PVP_REWARD_MATERIAL_TEMPLATE_ID", "0"))
+    MVP_PVP_REWARD_OWNED_DATA_DIRECTORY: str = os.getenv("MVP_PVP_REWARD_OWNED_DATA_DIRECTORY", "")
+    MVP_PVP_REWARD_ACTIVATION_ID: str = os.getenv("MVP_PVP_REWARD_ACTIVATION_ID", "")
     ALLOW_DEV_JWT_SECRET_FALLBACK: bool = os.getenv("ALLOW_DEV_JWT_SECRET_FALLBACK", "false").lower() in ("1", "true", "yes")
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "")
     JWT_ALGORITHM: str = "HS256"
@@ -52,7 +149,7 @@ class Settings:
     ALLOWED_ORIGINS: str = "*"
     REDIS_URL: str = os.getenv("REDIS_URL", "")
     HOST: str = os.getenv("HOST", "0.0.0.0")
-    PORT: int = int(os.getenv("PORT", os.getenv("APP_PORT", "8081")))
+    PORT: int = _api_port()
 
     # Diagnostic HTTP tracing (logs request/response headers + bodies, with redaction).
     # Enable only for debugging: can be noisy and may log sensitive payload fields.
@@ -61,6 +158,22 @@ class Settings:
     HTTP_TRACE_BODIES: bool = os.getenv("HTTP_TRACE_BODIES", "false").lower() in ("1", "true", "yes")
 
     # Tactical battle room: planning phase length before auto-start (seconds).
+    AUTOMATIC_DUEL_EXECUTION_ENABLED: bool = _env_bool("AUTOMATIC_DUEL_EXECUTION_ENABLED", "true")
+    # Admission only: switching back to legacy never changes an existing job.
+    ARENA_TACTICAL_POLICY: str = os.getenv("ARENA_TACTICAL_POLICY", "legacy").strip()
+    # Independent pilots. A lesson does not enable its use in a real match.
+    ARENA_TRAINING_ENABLED: bool = _env_bool("ARENA_TRAINING_ENABLED", "false")
+    ARENA_LEARNED_DODGE_ENABLED: bool = _env_bool("ARENA_LEARNED_DODGE_ENABLED", "false")
+    TRAINING_QUEUE_LIMIT: int = int(os.getenv("TRAINING_QUEUE_LIMIT", "8"))
+    TRAINING_MASTERY_CAP: int = int(os.getenv("TRAINING_MASTERY_CAP", "10"))
+    TRAINING_DUEL_XP: int = int(os.getenv("TRAINING_DUEL_XP", "1"))
+    AUTOMATIC_DUEL_MAX_QUEUED: int = int(os.getenv("AUTOMATIC_DUEL_MAX_QUEUED", "32"))
+    BATTLE_EXECUTION_MAX_RUNNING: int = int(os.getenv("BATTLE_EXECUTION_MAX_RUNNING", "2"))
+    BATTLE_EXECUTION_MAX_HEAVY: int = int(os.getenv("BATTLE_EXECUTION_MAX_HEAVY", "1"))
+    BATTLE_EXECUTION_PREFIX_INTERVAL_TICKS: int = int(os.getenv("BATTLE_EXECUTION_PREFIX_INTERVAL_TICKS", "100"))
+    BATTLE_EXECUTION_LEASE_SECONDS: int = int(os.getenv("BATTLE_EXECUTION_LEASE_SECONDS", "120"))
+    BATTLE_EXECUTION_MAX_RUNTIME_SECONDS: int = int(os.getenv("BATTLE_EXECUTION_MAX_RUNTIME_SECONDS", "1800"))
+    BOUNDED_RAID_EXECUTION_ENABLED: bool = _env_bool("BOUNDED_RAID_EXECUTION_ENABLED", "true")
     BATTLE_PLANNING_SECONDS: int = int(os.getenv("BATTLE_PLANNING_SECONDS", "120"))
     # Tactical room startup recovery: planning/simulating rooms older than this are force-cancelled.
     TACTICAL_ROOM_STALE_MINUTES: int = int(os.getenv("TACTICAL_ROOM_STALE_MINUTES", "15"))
@@ -90,6 +203,31 @@ class Settings:
         "COMBAT_V2_AUTHORITY_FALLBACK_TO_LEGACY",
         "true",
     ).lower() in ("1", "true", "yes")
+    # When true, full_authority room simulations persist decision traces under Server/data/debug/combat_v2_traces/.
+    COMBAT_V2_DECISION_TRACE: bool = os.getenv(
+        "COMBAT_V2_DECISION_TRACE",
+        "false",
+    ).lower() in ("1", "true", "yes")
+    # Traversal applies only to newly built frozen Signal 1v1 snapshots;
+    # existing battles retain their declared capability. Set false to disable.
+    COMBAT_V2_ARENA_TRAVERSAL_ENABLED: bool = os.getenv(
+        "COMBAT_V2_ARENA_TRAVERSAL_ENABLED", "true"
+    ).lower() in ("1", "true", "yes")
+    # Developer-only compact replay/debug JSON export. Disabled by default and
+    # intentionally separate from authoritative replay persistence.
+    COMBAT_V2_REPLAY_DEBUG_EXPORT: bool = os.getenv(
+        "COMBAT_V2_REPLAY_DEBUG_EXPORT",
+        "false",
+    ).lower() in ("1", "true", "yes")
+    # Developer-only full Combat V2 battle trace export. Disabled by default.
+    COMBAT_V2_TRACE_EXPORT_ENABLED: bool = os.getenv(
+        "COMBAT_V2_TRACE_EXPORT_ENABLED",
+        "false",
+    ).lower() in ("1", "true", "yes")
+    COMBAT_V2_TRACE_EXPORT_DIR: str = os.getenv(
+        "COMBAT_V2_TRACE_EXPORT_DIR",
+        "Server/logs/combat_replays",
+    )
 
     # Cookie/auth behavior
     COOKIE_SECURE: bool = os.getenv("COOKIE_SECURE", "false").lower() in ("1", "true", "yes")
@@ -105,6 +243,86 @@ class Settings:
     RUN_ALEMBIC_ON_STARTUP: bool = os.getenv("RUN_ALEMBIC_ON_STARTUP", "false").lower() in ("1", "true", "yes")
     ALEMBIC_STARTUP_TIMEOUT_SECONDS: float = float(os.getenv("ALEMBIC_STARTUP_TIMEOUT_SECONDS", "60"))
 
+    # Canonical crafting operational controls.  These settings affect polling,
+    # leases and retry safety only; they do not alter recipe/economy policy.
+    CRAFT_WORKER_ENABLED: bool = _env_bool("CRAFT_WORKER_ENABLED", "true")
+    CRAFT_COMPLETION_POLL_INTERVAL_SECONDS: float = float(os.getenv("CRAFT_COMPLETION_POLL_INTERVAL_SECONDS", "5"))
+    CRAFT_COMPLETION_BATCH_SIZE: int = int(os.getenv("CRAFT_COMPLETION_BATCH_SIZE", "25"))
+    CRAFT_OUTBOX_POLL_INTERVAL_SECONDS: float = float(os.getenv("CRAFT_OUTBOX_POLL_INTERVAL_SECONDS", "5"))
+    CRAFT_OUTBOX_BATCH_SIZE: int = int(os.getenv("CRAFT_OUTBOX_BATCH_SIZE", "100"))
+    CRAFT_WORKER_ID: str = os.getenv("CRAFT_WORKER_ID", f"craft-{socket.gethostname()}-{os.getpid()}")
+    CRAFT_MAX_ATTEMPTS: int = int(os.getenv("CRAFT_MAX_ATTEMPTS", "5"))
+    CRAFT_RETRY_BASE_SECONDS: float = float(os.getenv("CRAFT_RETRY_BASE_SECONDS", "5"))
+    CRAFT_RETRY_MAX_SECONDS: float = float(os.getenv("CRAFT_RETRY_MAX_SECONDS", "300"))
+    CRAFT_RETRY_JITTER_SECONDS: float = float(os.getenv("CRAFT_RETRY_JITTER_SECONDS", "1"))
+    CRAFT_OUTBOX_MAX_ATTEMPTS: int = int(os.getenv("CRAFT_OUTBOX_MAX_ATTEMPTS", "10"))
+    CRAFT_OUTBOX_RETRY_BASE_SECONDS: float = float(os.getenv("CRAFT_OUTBOX_RETRY_BASE_SECONDS", "5"))
+    CRAFT_OUTBOX_RETRY_MAX_SECONDS: float = float(os.getenv("CRAFT_OUTBOX_RETRY_MAX_SECONDS", "300"))
+    CRAFT_OUTBOX_LEASE_SECONDS: float = float(os.getenv("CRAFT_OUTBOX_LEASE_SECONDS", "30"))
+    CRAFT_PUBLISH_TIMEOUT_SECONDS: float = float(os.getenv("CRAFT_PUBLISH_TIMEOUT_SECONDS", "5"))
+    CRAFT_CLAIM_LEASE_SECONDS: float = float(os.getenv("CRAFT_CLAIM_LEASE_SECONDS", "60"))
+    CRAFT_WORKER_HEARTBEAT_TIMEOUT_SECONDS: float = float(os.getenv("CRAFT_WORKER_HEARTBEAT_TIMEOUT_SECONDS", "30"))
+    CRAFT_WORKER_BATCH_DEADLINE_SECONDS: float = float(os.getenv("CRAFT_WORKER_BATCH_DEADLINE_SECONDS", "120"))
+    CRAFT_METRICS_HOST: str = os.getenv("CRAFT_METRICS_HOST", "127.0.0.1")
+    CRAFT_METRICS_PORT: int = int(os.getenv("CRAFT_METRICS_PORT", "9108"))
+
+    # Explicit owned-disposable nonfatal Raid; ordinary/public defaults stay closed.
+    MVP_RAID_PROFILE: str = os.getenv("MVP_RAID_PROFILE", "")
+    MVP_RAID_MATERIAL_TEMPLATE_ID: int = int(os.getenv("MVP_RAID_MATERIAL_TEMPLATE_ID", "0"))
+    MVP_RAID_OWNED_DATA_DIRECTORY: str = os.getenv("MVP_RAID_OWNED_DATA_DIRECTORY", "")
+    MVP_RAID_ACTIVATION_ID: str = os.getenv("MVP_RAID_ACTIVATION_ID", "")
+
+    # Raid safety freeze.  All raid mutation surfaces are fail-closed until a
+    # separately approved canonical authority is deployed.  These switches
+    # are intentionally independent so an administrator cannot accidentally
+    # enable gameplay writes by enabling a worker (or vice versa).
+    RAID_WRITES_ENABLED: bool = _env_bool("RAID_WRITES_ENABLED", "false")
+    RAID_V2_ENABLED: bool = _env_bool("RAID_V2_ENABLED", "false")
+    # A drain-only transition stops new player mutations while retaining the
+    # independently supervised authority needed to settle already committed
+    # work.  It is inert unless the normal V2/write gates are enabled and is
+    # false by default, so it cannot open the feature on its own.
+    RAID_V2_DRAIN_ONLY_MODE: bool = _env_bool("RAID_V2_DRAIN_ONLY_MODE", "false")
+    RAID_ADMIN_ENABLED: bool = _env_bool("RAID_ADMIN_ENABLED", "false")
+    RAID_WORKER_ENABLED: bool = _env_bool("RAID_WORKER_ENABLED", "false")
+    RAID_WORKER_ID: str = os.getenv("RAID_WORKER_ID", f"raid-{socket.gethostname()}-{os.getpid()}")
+    RAID_WORKER_BATCH_SIZE: int = int(os.getenv("RAID_WORKER_BATCH_SIZE", "25"))
+    RAID_WORKER_LEASE_SECONDS: float = float(os.getenv("RAID_WORKER_LEASE_SECONDS", "60"))
+    RAID_WORKER_HEARTBEAT_TIMEOUT_SECONDS: float = float(os.getenv("RAID_WORKER_HEARTBEAT_TIMEOUT_SECONDS", "30"))
+    RAID_WORKER_POLL_INTERVAL_SECONDS: float = float(os.getenv("RAID_WORKER_POLL_INTERVAL_SECONDS", "5"))
+    # Combat bridge is a separately supervised authority.  It is intentionally
+    # independent from the lifecycle worker and disabled unless every raid
+    # write gate is explicitly enabled by a guarded deployment/test.
+    RAID_COMBAT_BRIDGE_ENABLED: bool = _env_bool("RAID_COMBAT_BRIDGE_ENABLED", "false")
+    RAID_COMBAT_BRIDGE_WORKER_ENABLED: bool = _env_bool("RAID_COMBAT_BRIDGE_WORKER_ENABLED", "false")
+    RAID_COMBAT_BRIDGE_WORKER_ID: str = os.getenv("RAID_COMBAT_BRIDGE_WORKER_ID", f"raid-combat-{socket.gethostname()}-{os.getpid()}")
+    RAID_COMBAT_BRIDGE_WORKER_BATCH_SIZE: int = int(os.getenv("RAID_COMBAT_BRIDGE_WORKER_BATCH_SIZE", "10"))
+    RAID_COMBAT_BRIDGE_WORKER_LEASE_SECONDS: float = float(os.getenv("RAID_COMBAT_BRIDGE_WORKER_LEASE_SECONDS", "60"))
+    RAID_COMBAT_BRIDGE_WORKER_HEARTBEAT_TIMEOUT_SECONDS: float = float(os.getenv("RAID_COMBAT_BRIDGE_WORKER_HEARTBEAT_TIMEOUT_SECONDS", "30"))
+    RAID_COMBAT_BRIDGE_WORKER_POLL_INTERVAL_SECONDS: float = float(os.getenv("RAID_COMBAT_BRIDGE_WORKER_POLL_INTERVAL_SECONDS", "5"))
+    RAID_COMBAT_BRIDGE_MAX_ATTEMPTS: int = int(os.getenv("RAID_COMBAT_BRIDGE_MAX_ATTEMPTS", "3"))
+    # Phase 2E settlement/projection controls are independently guarded.  A
+    # worker cannot activate reward mutation by enabling only the combat
+    # bridge or lifecycle worker.
+    RAID_SETTLEMENT_ENABLED: bool = _env_bool("RAID_SETTLEMENT_ENABLED", "false")
+    RAID_SETTLEMENT_WORKER_ENABLED: bool = _env_bool("RAID_SETTLEMENT_WORKER_ENABLED", "false")
+    RAID_SETTLEMENT_WORKER_ID: str = os.getenv("RAID_SETTLEMENT_WORKER_ID", f"raid-settlement-{socket.gethostname()}-{os.getpid()}")
+    RAID_SETTLEMENT_WORKER_BATCH_SIZE: int = int(os.getenv("RAID_SETTLEMENT_WORKER_BATCH_SIZE", "10"))
+    RAID_SETTLEMENT_WORKER_LEASE_SECONDS: float = float(os.getenv("RAID_SETTLEMENT_WORKER_LEASE_SECONDS", "60"))
+    RAID_SETTLEMENT_WORKER_HEARTBEAT_TIMEOUT_SECONDS: float = float(os.getenv("RAID_SETTLEMENT_WORKER_HEARTBEAT_TIMEOUT_SECONDS", "30"))
+    RAID_SETTLEMENT_WORKER_POLL_INTERVAL_SECONDS: float = float(os.getenv("RAID_SETTLEMENT_WORKER_POLL_INTERVAL_SECONDS", "5"))
+    RAID_SETTLEMENT_MAX_ATTEMPTS: int = int(os.getenv("RAID_SETTLEMENT_MAX_ATTEMPTS", "3"))
+    RAID_SETTLEMENT_RETRY_BASE_SECONDS: float = float(os.getenv("RAID_SETTLEMENT_RETRY_BASE_SECONDS", "5"))
+    RAID_SETTLEMENT_RETRY_MAX_SECONDS: float = float(os.getenv("RAID_SETTLEMENT_RETRY_MAX_SECONDS", "300"))
+    RAID_OUTBOX_WORKER_ENABLED: bool = _env_bool("RAID_OUTBOX_WORKER_ENABLED", "false")
+    RAID_OUTBOX_WORKER_ID: str = os.getenv("RAID_OUTBOX_WORKER_ID", f"raid-outbox-{socket.gethostname()}-{os.getpid()}")
+    RAID_OUTBOX_LEASE_SECONDS: float = float(os.getenv("RAID_OUTBOX_LEASE_SECONDS", "60"))
+    RAID_OUTBOX_MAX_ATTEMPTS: int = int(os.getenv("RAID_OUTBOX_MAX_ATTEMPTS", "10"))
+    RAID_PREPARING_TIMEOUT_MINUTES: float = float(os.getenv("RAID_PREPARING_TIMEOUT_MINUTES", "30"))
+    RAID_EMPTY_ROOM_TIMEOUT_MINUTES: float = float(os.getenv("RAID_EMPTY_ROOM_TIMEOUT_MINUTES", "2"))
+    RAID_READY_TIMEOUT_MINUTES: float = float(os.getenv("RAID_READY_TIMEOUT_MINUTES", "5"))
+    RAID_COUNTDOWN_SECONDS: float = float(os.getenv("RAID_COUNTDOWN_SECONDS", "30"))
+
     EMAIL_HOST: str = "smtp.example.com"
     EMAIL_PORT: int = 587
     EMAIL_FROM: str = "noreply@example.com"
@@ -119,6 +337,128 @@ class Settings:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
 
 settings = Settings()
+
+
+def raid_configuration_issues() -> list[str]:
+    """Return safety configuration violations; callers must fail closed.
+
+    A partially enabled control plane is never considered ready.  Keeping
+    this as a pure function lets health checks and fresh-process audits use it
+    without opening a database connection.
+    """
+    issues: list[str] = []
+    if settings.RAID_V2_ENABLED and not settings.RAID_WRITES_ENABLED:
+        issues.append("RAID_V2_ENABLED requires RAID_WRITES_ENABLED")
+    if settings.RAID_ADMIN_ENABLED and not settings.RAID_V2_ENABLED:
+        issues.append("RAID_ADMIN_ENABLED requires RAID_V2_ENABLED")
+    if settings.RAID_WORKER_ENABLED and not settings.RAID_V2_ENABLED:
+        issues.append("RAID_WORKER_ENABLED requires RAID_V2_ENABLED")
+    if settings.RAID_WORKER_ENABLED:
+        for name in (
+            "RAID_WORKER_BATCH_SIZE", "RAID_WORKER_LEASE_SECONDS",
+            "RAID_WORKER_HEARTBEAT_TIMEOUT_SECONDS", "RAID_WORKER_POLL_INTERVAL_SECONDS",
+        ):
+            if getattr(settings, name) <= 0:
+                issues.append(f"{name} must be positive when RAID_WORKER_ENABLED")
+    if settings.RAID_COMBAT_BRIDGE_ENABLED and not settings.RAID_V2_ENABLED:
+        issues.append("RAID_COMBAT_BRIDGE_ENABLED requires RAID_V2_ENABLED")
+    if settings.RAID_COMBAT_BRIDGE_ENABLED and not settings.RAID_WRITES_ENABLED:
+        issues.append("RAID_COMBAT_BRIDGE_ENABLED requires RAID_WRITES_ENABLED")
+    if settings.RAID_COMBAT_BRIDGE_WORKER_ENABLED and not settings.RAID_COMBAT_BRIDGE_ENABLED:
+        issues.append("RAID_COMBAT_BRIDGE_WORKER_ENABLED requires RAID_COMBAT_BRIDGE_ENABLED")
+    if settings.RAID_COMBAT_BRIDGE_WORKER_ENABLED:
+        for name in (
+            "RAID_COMBAT_BRIDGE_WORKER_BATCH_SIZE", "RAID_COMBAT_BRIDGE_WORKER_LEASE_SECONDS",
+            "RAID_COMBAT_BRIDGE_WORKER_HEARTBEAT_TIMEOUT_SECONDS",
+            "RAID_COMBAT_BRIDGE_WORKER_POLL_INTERVAL_SECONDS", "RAID_COMBAT_BRIDGE_MAX_ATTEMPTS",
+        ):
+            if getattr(settings, name) <= 0:
+                issues.append(f"{name} must be positive when RAID_COMBAT_BRIDGE_WORKER_ENABLED")
+    if settings.RAID_SETTLEMENT_ENABLED and not settings.RAID_COMBAT_BRIDGE_ENABLED:
+        issues.append("RAID_SETTLEMENT_ENABLED requires RAID_COMBAT_BRIDGE_ENABLED")
+    if settings.RAID_SETTLEMENT_ENABLED and not settings.RAID_WRITES_ENABLED:
+        issues.append("RAID_SETTLEMENT_ENABLED requires RAID_WRITES_ENABLED")
+    if settings.RAID_SETTLEMENT_WORKER_ENABLED and not settings.RAID_SETTLEMENT_ENABLED:
+        issues.append("RAID_SETTLEMENT_WORKER_ENABLED requires RAID_SETTLEMENT_ENABLED")
+    if settings.RAID_OUTBOX_WORKER_ENABLED and not settings.RAID_SETTLEMENT_ENABLED:
+        issues.append("RAID_OUTBOX_WORKER_ENABLED requires RAID_SETTLEMENT_ENABLED")
+    if settings.RAID_SETTLEMENT_WORKER_ENABLED:
+        for name in (
+            "RAID_SETTLEMENT_WORKER_BATCH_SIZE", "RAID_SETTLEMENT_WORKER_LEASE_SECONDS",
+            "RAID_SETTLEMENT_WORKER_HEARTBEAT_TIMEOUT_SECONDS",
+            "RAID_SETTLEMENT_WORKER_POLL_INTERVAL_SECONDS", "RAID_SETTLEMENT_MAX_ATTEMPTS",
+            "RAID_SETTLEMENT_RETRY_BASE_SECONDS", "RAID_SETTLEMENT_RETRY_MAX_SECONDS",
+        ):
+            if getattr(settings, name) <= 0:
+                issues.append(f"{name} must be positive when RAID_SETTLEMENT_WORKER_ENABLED")
+    if settings.RAID_OUTBOX_WORKER_ENABLED:
+        for name in ("RAID_OUTBOX_LEASE_SECONDS", "RAID_OUTBOX_MAX_ATTEMPTS"):
+            if getattr(settings, name) <= 0:
+                issues.append(f"{name} must be positive when RAID_OUTBOX_WORKER_ENABLED")
+    for name in (
+        "RAID_PREPARING_TIMEOUT_MINUTES", "RAID_EMPTY_ROOM_TIMEOUT_MINUTES",
+        "RAID_READY_TIMEOUT_MINUTES", "RAID_COUNTDOWN_SECONDS",
+    ):
+        if getattr(settings, name) <= 0:
+            issues.append(f"{name} must be positive")
+    return issues
+
+
+def validate_crafting_operational_settings() -> None:
+    """Fail closed for invalid worker/retry/lease configuration."""
+    positive = {
+        "CRAFT_COMPLETION_POLL_INTERVAL_SECONDS": settings.CRAFT_COMPLETION_POLL_INTERVAL_SECONDS,
+        "CRAFT_COMPLETION_BATCH_SIZE": settings.CRAFT_COMPLETION_BATCH_SIZE,
+        "CRAFT_OUTBOX_POLL_INTERVAL_SECONDS": settings.CRAFT_OUTBOX_POLL_INTERVAL_SECONDS,
+        "CRAFT_OUTBOX_BATCH_SIZE": settings.CRAFT_OUTBOX_BATCH_SIZE,
+        "CRAFT_MAX_ATTEMPTS": settings.CRAFT_MAX_ATTEMPTS,
+        "CRAFT_RETRY_BASE_SECONDS": settings.CRAFT_RETRY_BASE_SECONDS,
+        "CRAFT_RETRY_MAX_SECONDS": settings.CRAFT_RETRY_MAX_SECONDS,
+        "CRAFT_RETRY_JITTER_SECONDS": settings.CRAFT_RETRY_JITTER_SECONDS,
+        "CRAFT_OUTBOX_MAX_ATTEMPTS": settings.CRAFT_OUTBOX_MAX_ATTEMPTS,
+        "CRAFT_OUTBOX_RETRY_BASE_SECONDS": settings.CRAFT_OUTBOX_RETRY_BASE_SECONDS,
+        "CRAFT_OUTBOX_RETRY_MAX_SECONDS": settings.CRAFT_OUTBOX_RETRY_MAX_SECONDS,
+        "CRAFT_OUTBOX_LEASE_SECONDS": settings.CRAFT_OUTBOX_LEASE_SECONDS,
+        "CRAFT_PUBLISH_TIMEOUT_SECONDS": settings.CRAFT_PUBLISH_TIMEOUT_SECONDS,
+        "CRAFT_CLAIM_LEASE_SECONDS": settings.CRAFT_CLAIM_LEASE_SECONDS,
+        "CRAFT_WORKER_HEARTBEAT_TIMEOUT_SECONDS": settings.CRAFT_WORKER_HEARTBEAT_TIMEOUT_SECONDS,
+        "CRAFT_WORKER_BATCH_DEADLINE_SECONDS": settings.CRAFT_WORKER_BATCH_DEADLINE_SECONDS,
+        "CRAFT_METRICS_PORT": settings.CRAFT_METRICS_PORT,
+    }
+    invalid = [name for name, value in positive.items() if float(value) <= 0]
+    if float(settings.CRAFT_RETRY_MAX_SECONDS) < float(settings.CRAFT_RETRY_BASE_SECONDS):
+        invalid.append("CRAFT_RETRY_MAX_SECONDS")
+    if float(settings.CRAFT_OUTBOX_RETRY_MAX_SECONDS) < float(settings.CRAFT_OUTBOX_RETRY_BASE_SECONDS):
+        invalid.append("CRAFT_OUTBOX_RETRY_MAX_SECONDS")
+    if not str(settings.CRAFT_WORKER_ID).strip():
+        invalid.append("CRAFT_WORKER_ID")
+    if int(settings.CRAFT_METRICS_PORT) < 0 or int(settings.CRAFT_METRICS_PORT) > 65535:
+        invalid.append("CRAFT_METRICS_PORT")
+    if invalid:
+        raise RuntimeError("Invalid crafting operational settings: " + ", ".join(sorted(set(invalid))))
+
+
+def _database_name(database_url: str) -> str:
+    """Return the URL database name without logging credentials."""
+    from urllib.parse import urlparse
+
+    return urlparse(database_url.replace("postgresql+asyncpg://", "postgresql://", 1)).path.lstrip("/")
+
+
+def validate_test_database_url(database_url: str | None = None) -> None:
+    """Abort test processes unless their database name visibly contains `_test`."""
+    if str(settings.APP_ENV).strip().lower() not in ("test", "testing"):
+        return
+    url = str(database_url or settings.DATABASE_URL).strip()
+    name = _database_name(url)
+    if "_test" not in name.lower():
+        raise RuntimeError(
+            "Refusing test database connection: database name must contain '_test' "
+            f"(received database={name or '<missing>'!r})."
+        )
+
+
+validate_test_database_url()
 
 
 def _validate_jwt_secret() -> None:

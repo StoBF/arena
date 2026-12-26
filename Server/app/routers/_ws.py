@@ -23,6 +23,7 @@ async def websocket_loop(
     save_callback,
     *,
     user_id: int = 0,
+    on_subscribed=None,
 ):
     """Generic websocket loop.
 
@@ -43,12 +44,20 @@ async def websocket_loop(
         _listen_user_id: Optional[int] = int(user_id) if channel == "private" and user_id else None
 
         async def sender():
-            async for msg in subscribe_channel(channel, _listen_user_id):
-                # msg may be a dict (normal case) or a raw string (legacy)
-                if isinstance(msg, dict):
-                    await websocket.send_text(json.dumps(msg))
-                else:
-                    await websocket.send_text(json.dumps({"text": str(msg), "channel": channel}))
+            options = {"on_subscribed": on_subscribed} if on_subscribed is not None else {}
+            try:
+                async for msg in subscribe_channel(channel, _listen_user_id, **options):
+                    # msg may be a dict (normal case) or a raw string (legacy)
+                    if isinstance(msg, dict):
+                        await websocket.send_text(json.dumps(msg))
+                    else:
+                        await websocket.send_text(json.dumps({"text": str(msg), "channel": channel}))
+            except Exception:
+                logger.exception("[WS_SUBSCRIPTION_ERROR] channel=%s user_id=%s", channel, user_id)
+                try:
+                    await websocket.close(code=1011)
+                except RuntimeError:
+                    pass
 
         send_task = asyncio.create_task(sender())
 
@@ -93,3 +102,4 @@ async def websocket_loop(
     finally:
         if send_task:
             send_task.cancel()
+            await asyncio.gather(send_task, return_exceptions=True)

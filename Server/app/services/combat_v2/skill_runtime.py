@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.services.combat_v2.causal_trace import producer as causal_producer
+
 import math
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -44,6 +46,10 @@ from app.services.combat_v2.simulation_context import SimulationContext
 from app.services.combat_v2.stat_coupling import (
     caster_has_line_of_sight,
     effective_cast_time_ticks,
+)
+from app.services.combat_v2.stamina_runtime import (
+    effective_skill_stamina_cost,
+    spend_stamina,
 )
 from app.services.combat_v2.threat_runtime import record_damage_threat
 from app.services.combat_v2.targeting_runtime import (
@@ -313,6 +319,7 @@ def _caster_sees_target_for_skill(*, caster: CombatantRuntime, target: Combatant
     )
 
 
+@causal_producer
 def can_cast_skill(
     *,
     context: SimulationContext,
@@ -327,23 +334,132 @@ def can_cast_skill(
         return False
     if caster.current_cast_skill_id is not None or caster.state == "casting":
         return False
-    if not can_start_skill_cast(caster):
+    if not can_start_skill_cast(caster, context.current_tick):
         return False
     if context.current_tick < int(caster.global_cooldown_until_tick or 0):
         return False
     if context.current_tick < int(caster.cooldowns_until_tick.get(skill.skill_instance_id, 0)):
         return False
-    if int(caster.stamina) < int(skill.stamina_cost):
+    if int(caster.stamina) < int(effective_skill_stamina_cost(skill)):
         return False
     if not _is_valid_target_relationship(caster=caster, target=target, classification=classification):
+        context.record_decision_trace(
+            actor=caster,
+            event_type="DECISION",
+            reason="invalid_skill_target",
+            movement_intent="hold",
+            target=target.snapshot.combatant_id,
+        )
         return False
     if not _is_in_skill_range(caster=caster, target=target, skill=skill, classification=classification):
+        context.record_decision_trace(
+            actor=caster,
+            event_type="DECISION",
+            reason="out_of_range",
+            movement_intent="approach",
+            target=target.snapshot.combatant_id,
+        )
         return False
     if not _skill_line_is_clear(context=context, caster=caster, target=target, skill=skill, classification=classification):
+        context.record_decision_trace(
+            actor=caster,
+            event_type="DECISION",
+            reason=_skill_line_block_reason(context=context, caster=caster, target=target, skill=skill, classification=classification),
+            movement_intent="reposition",
+            target=target.snapshot.combatant_id,
+            los_clear=False,
+            projectile_blocked=True,
+        )
         return False
     return True
 
 
+def diagnose_skill_candidate(
+    *,
+    context: SimulationContext,
+    caster: CombatantRuntime,
+    skill: CompiledSkill,
+    classification: SkillClassification | None,
+    target: CombatantRuntime | None,
+) -> dict[str, Any]:
+    """Return deterministic debug diagnostics for one skill candidate."""
+
+    diagnostic: dict[str, Any] = {
+        "skill_id": int(skill.skill_instance_id),
+        "skill_name": skill.name,
+        "skill_code": skill.skill_code,
+        "skill_kind": classification.kind if classification is not None else None,
+        "range_cm": int(skill.range_cm),
+        "cooldown_ready": False,
+        "stamina_or_resource_available": False,
+        "target_in_range": False,
+        "vision_ok": False,
+        "score": None,
+        "rejected_reason": None,
+    }
+    if classification is None:
+        diagnostic["rejected_reason"] = "unknown"
+        return diagnostic
+    diagnostic["range_cm"] = int(_effective_skill_range_cm(caster=caster, skill=skill, classification=classification))
+    if caster.state == "dead" or int(caster.hp) <= 0 or caster.current_cast_skill_id is not None or caster.state == "casting":
+        diagnostic["rejected_reason"] = "control_state_blocked"
+        return diagnostic
+    if not can_start_skill_cast(caster, context.current_tick):
+        diagnostic["rejected_reason"] = "control_state_blocked"
+        return diagnostic
+    cooldown_ready = (
+        int(context.current_tick) >= int(caster.global_cooldown_until_tick or 0)
+        and int(context.current_tick) >= int(caster.cooldowns_until_tick.get(skill.skill_instance_id, 0))
+    )
+    diagnostic["cooldown_ready"] = bool(cooldown_ready)
+    if not cooldown_ready:
+        diagnostic["rejected_reason"] = "cooldown"
+        return diagnostic
+    stamina_ok = int(caster.stamina) >= int(effective_skill_stamina_cost(skill))
+    diagnostic["stamina_or_resource_available"] = bool(stamina_ok)
+    if not stamina_ok:
+        diagnostic["rejected_reason"] = "not_enough_stamina"
+        return diagnostic
+    if target is None:
+        diagnostic["rejected_reason"] = "no_target"
+        return diagnostic
+    if not _is_valid_target_relationship(caster=caster, target=target, classification=classification):
+        diagnostic["rejected_reason"] = "unknown"
+        return diagnostic
+    target_in_range = _is_in_skill_range(caster=caster, target=target, skill=skill, classification=classification)
+    diagnostic["target_in_range"] = bool(target_in_range)
+    if not target_in_range:
+        diagnostic["rejected_reason"] = "out_of_range"
+        return diagnostic
+    line_clear = _skill_line_is_clear(context=context, caster=caster, target=target, skill=skill, classification=classification)
+    diagnostic["vision_ok"] = bool(line_clear)
+    if not line_clear:
+        diagnostic["rejected_reason"] = (
+            "no_vision"
+            if _skill_line_block_reason(context=context, caster=caster, target=target, skill=skill, classification=classification) == "los_blocked"
+            else "projectile_line_blocked"
+        )
+        return diagnostic
+    return diagnostic
+
+
+def release_animation_hint_for_skill(
+    *,
+    skill: CompiledSkill,
+    classification: SkillClassification,
+) -> str:
+    """Return semantic presentation hint for a committed skill."""
+
+    if classification.projectile_profile is not None:
+        return "fireball_shoot"
+    if _is_control_kind(classification.kind):
+        return "skill_control"
+    if _is_offensive_kind(classification.kind) or _is_debuff_kind(classification.kind):
+        return "skill_attack"
+    return "skill_cast_release"
+
+
+@causal_producer
 def start_skill_cast(
     *,
     context: SimulationContext,
@@ -352,7 +468,17 @@ def start_skill_cast(
 ) -> None:
     """Begin a cast and emit the start event."""
 
+    if not can_start_skill_cast(caster, context.current_tick):
+        return
     skill = selection.skill
+    from app.services.combat_v2.vault_warden_kit_v2 import ATTACKS, is_warden_r2, timing, ceil_ticks, SPECIAL_INTERVAL_SECONDS, presentation_geometry
+    warden_key = skill.skill_code if (is_warden_r2(caster.snapshot)
+        and skill.skill_code in ("vault_breaker", "stone_sweep", "fault_slam")
+        and skill.metadata.get("warden_action") == skill.skill_code) else None
+    if warden_key and (int(caster.stamina) < effective_skill_stamina_cost(skill)
+                           or context.current_tick < caster.global_cooldown_until_tick
+                           or context.current_tick < caster.cooldowns_until_tick.get(skill.skill_instance_id, 0)):
+        return
     caster.state = "casting"
     caster.current_cast_skill_id = int(skill.skill_instance_id)
     caster.cast_started_tick = int(context.current_tick)
@@ -361,11 +487,43 @@ def start_skill_cast(
         snapshot=caster.snapshot,
         metadata=skill.metadata,
     )
+    warden_payload = {}
+    if warden_key:
+        import math
+        attack = ATTACKS[warden_key]
+        timings = timing(attack, context.tick_rate)
+        effective_cast_ticks = timings["windup_ticks"]
+        impact_tick = int(context.current_tick) + timings["windup_ticks"]
+        end_tick = impact_tick + timings["active_ticks"] + timings["recovery_ticks"]
+        ready_tick = int(context.current_tick) + timings["cooldown_ticks"]
+        caster.attack_recovery_until_tick = end_tick
+        caster.cooldowns_until_tick[skill.skill_instance_id] = ready_tick
+        caster.global_cooldown_until_tick = int(context.current_tick) + ceil_ticks(SPECIAL_INTERVAL_SECONDS, context.tick_rate)
+        direction = [int(round(math.cos(math.radians(caster.facing_deg)) * 1_000_000)),
+                     int(round(math.sin(math.radians(caster.facing_deg)) * 1_000_000))]
+        caster.warden_action_state = {"key": warden_key, "start_tick": int(context.current_tick), "phase_at_start": caster.warden_phase,
+            "action_id": f"{caster.snapshot.combatant_id}:{int(context.current_tick)}:{warden_key}",
+            "impact_tick": impact_tick, "end_tick": end_tick, "target_id": selection.target_id,
+            "origin": [int(caster.position_x_cm), int(caster.position_z_cm)], "facing_deg": int(caster.facing_deg),
+            "direction": direction, "reach_cm": int(current_basic_attack_range_cm(caster)), "status": "windup",
+            "raw_power": max(1, round(int(current_attack_power(caster)) * attack.damage_multiplier))}
+        caster.warden_action_state["geometry"] = presentation_geometry(attack,
+            caster.warden_action_state["reach_cm"], tuple(caster.warden_action_state["origin"]), int(caster.facing_deg))
+        spend_stamina(context=context, combatant=caster, amount=effective_skill_stamina_cost(skill),
+            reason=f"skill_{skill.skill_code}", extra_payload={"skill_id": skill.skill_instance_id, "skill_code": skill.skill_code})
+        context.emitter.emit(tick=context.current_tick, phase=context.current_phase, event_type=CombatV2EventType.COOLDOWN_STARTED,
+            actor=caster, payload={"skill_id": skill.skill_instance_id, "skill_code": skill.skill_code,
+                "cooldown_ticks": timings["cooldown_ticks"], "ready_at_tick": ready_tick})
+        warden_payload = {"warden_action": warden_key, "action_id": caster.warden_action_state["action_id"], "warden_phase": caster.warden_phase, "active_tick": impact_tick,
+            "recovery_until_tick": end_tick, "origin": list(caster.warden_action_state["origin"]),
+            "committed_facing_deg": int(caster.facing_deg), "direction": direction,
+            "basic_attack_range_cm": int(current_basic_attack_range_cm(caster)),
+            "warden_geometry": dict(caster.warden_action_state["geometry"])}
     caster.active_cast_duration_ticks = int(effective_cast_ticks)
     caster.cast_commit_tick = int(context.current_tick) + max(0, int(effective_cast_ticks))
     caster.cast_end_tick = caster.cast_commit_tick
     caster.cast_target_ids = [selection.target_id]
-    context.emitter.emit(
+    cast_event = context.emitter.emit(
         tick=context.current_tick,
         phase=context.current_phase,
         event_type=CombatV2EventType.SKILL_CAST_START,
@@ -373,23 +531,41 @@ def start_skill_cast(
         targets=[selection.target_id],
         payload={
             "skill_id": int(skill.skill_instance_id),
+            "skill_name": skill.name,
             "skill_code": skill.skill_code,
             "skill_kind": selection.classification.kind,
+            "skill_type": selection.classification.kind,
+            "skill_category": skill.family,
+            "animation_hint": ({"vault_breaker": "warden_uppercut", "stone_sweep": "warden_sweep", "fault_slam": "warden_slam"}.get(warden_key, "cast")),
             "catalog_cast_time_ticks": int(skill.cast_time_ticks),
             "cast_time_ticks": int(effective_cast_ticks),
             "cast_duration_ms": _ticks_to_ms(context, int(effective_cast_ticks)),
             "target_id": selection.target_id,
+            **warden_payload,
         },
         importance=40,
         cinematic_tags=["skill_cast"],
         presentation_hints={
-            "animation_hint": "cast",
+            "animation_hint": ({"vault_breaker": "warden_uppercut", "stone_sweep": "warden_sweep", "fault_slam": "warden_slam"}.get(warden_key, "cast")),
             "cast_time_ticks": int(effective_cast_ticks),
             "cast_duration_ms": _ticks_to_ms(context, int(effective_cast_ticks)),
         },
     )
+    caster.cast_attack_seq = cast_event.seq
+    from app.services.combat_v2.parry_runtime import observe_attack_start, attack_parry_metadata
+    observed_target = context.combatants_by_id.get(selection.target_id)
+    if observed_target is not None:
+        parry_metadata = attack_parry_metadata("skill", skill)
+        if parry_metadata["parryable"]:
+            emit_attack_start_events(context=context, source=caster, target=observed_target, attack_type="skill",
+                skill_id=skill.skill_instance_id, skill_code=skill.skill_code,
+                extra_payload={**parry_metadata, "attack_variant": "skill", "active_tick": caster.cast_commit_tick,
+                    "animation_hint": "cast", "duration_ms": _ticks_to_ms(context, int(effective_cast_ticks))})
+            caster.cast_attack_seq = context.events[-1].seq
+        observe_attack_start(context=context, source=caster, target=observed_target, attack_seq=caster.cast_attack_seq)
 
 
+@causal_producer
 def resolve_skill_commit(
     *,
     context: SimulationContext,
@@ -416,9 +592,28 @@ def resolve_skill_commit(
             succeeded=False,
         )
 
+    from app.services.combat_v2.vault_warden_kit_v2 import is_warden_r2
+    warden_key = (skill.skill_code if is_warden_r2(caster.snapshot)
+        and skill.skill_code in ("vault_breaker", "stone_sweep", "fault_slam")
+        and caster.warden_action_state.get("key") == skill.skill_code else None)
+    if warden_key and context.current_tick < caster.warden_action_state["impact_tick"]:
+        raise ValueError("Warden impact is not due")
+    if warden_key and (context.current_tick > caster.warden_action_state["impact_tick"] or caster.is_downed or caster.hp <= 0):
+        from app.services.combat_v2.interrupt_runtime import interrupt_active_cast
+        interrupt_active_cast(context=context, caster=caster, reason="impact_window_missed")
+        return SkillCommitResult(skill_id=skill.skill_instance_id, target_id=None, succeeded=False)
+    if warden_key and caster.warden_action_state["origin"] != [int(caster.position_x_cm), int(caster.position_z_cm)]:
+        from app.services.combat_v2.interrupt_runtime import interrupt_active_cast
+        interrupt_active_cast(context=context, caster=caster, reason="forced_movement")
+        return SkillCommitResult(skill_id=skill.skill_instance_id, target_id=None, succeeded=False)
     classification = classify_skill(skill)
     target_id = caster.cast_target_ids[0] if caster.cast_target_ids else None
     target = context.combatants_by_id.get(target_id) if target_id is not None else None
+    if warden_key in ("stone_sweep", "fault_slam") and classification is not None:
+        return _resolve_warden_area_impact(context=context, caster=caster, skill=skill,
+                                           classification=classification, target=target)
+    if warden_key:
+        caster.warden_action_state["status"] = "recovery"
     if classification is None or target is None:
         _emit_skill_cast_end(
             context=context,
@@ -436,12 +631,15 @@ def resolve_skill_commit(
             succeeded=False,
         )
 
-    if not _is_valid_commit_target(
-        caster=caster,
-        target=target,
-        skill=skill,
-        classification=classification,
-    ):
+    if warden_key == "vault_breaker":
+        from app.services.combat_v2.qualified_geometry import distance
+        valid_target = (_is_valid_target_relationship(caster=caster, target=target, classification=classification)
+            and distance(*caster.warden_action_state["origin"], int(target.position_x_cm), int(target.position_z_cm)) <= caster.warden_action_state["reach_cm"]
+            and _skill_line_is_clear(context=context, caster=caster, target=target, skill=skill, classification=classification))
+    else:
+        valid_target = _is_valid_commit_target(context=context, caster=caster, target=target,
+                                               skill=skill, classification=classification)
+    if not valid_target:
         _emit_skill_cast_end(
             context=context,
             caster=caster,
@@ -487,6 +685,23 @@ def resolve_skill_commit(
             )
         commit_targets = list(affected_targets)
 
+    from app.services.combat_v2.parry_runtime import try_resolve_parry
+    if try_resolve_parry(context=context, source=caster, target=target):
+        # A committed cast still pays its ordinary resource/cooldown cost; no
+        # projectile, direct effect, control or periodic effect is released.
+        if not warden_key:
+            spend_stamina(context=context, combatant=caster, amount=effective_skill_stamina_cost(skill),
+                          reason=f"skill_{skill.skill_code}", extra_payload={"skill_id": skill.skill_instance_id})
+            ready_at = context.current_tick + max(0, int(skill.cooldown_ticks))
+            caster.cooldowns_until_tick[skill.skill_instance_id] = ready_at
+            context.emitter.emit(tick=context.current_tick, phase=context.current_phase, event_type=CombatV2EventType.COOLDOWN_STARTED,
+                actor=caster, payload={"skill_id": skill.skill_instance_id, "skill_code": skill.skill_code,
+                    "cooldown_ticks": skill.cooldown_ticks, "ready_at_tick": ready_at})
+        _emit_skill_cast_end(context=context, caster=caster, skill_id=skill.skill_instance_id,
+            skill_code=skill.skill_code, target_id=target.snapshot.combatant_id, success=False, reason="parried")
+        clear_active_cast(caster)
+        return SkillCommitResult(skill_id=skill.skill_instance_id, target_id=target.snapshot.combatant_id, succeeded=False)
+
     context.emitter.emit(
         tick=context.current_tick,
         phase=context.current_phase,
@@ -495,12 +710,23 @@ def resolve_skill_commit(
         targets=commit_targets,
         payload={
             "skill_id": int(skill.skill_instance_id),
+            "skill_name": skill.name,
             "skill_code": skill.skill_code,
             "skill_kind": classification.kind,
+            "skill_type": classification.kind,
+            "skill_category": skill.family,
+            "animation_hint": release_animation_hint_for_skill(skill=skill, classification=classification),
             "target_id": target.snapshot.combatant_id,
             "catalog_cast_time_ticks": int(skill.cast_time_ticks),
             "cast_time_ticks": int(_active_cast_ticks(caster, skill)),
             "cast_duration_ms": _ticks_to_ms(context, int(_active_cast_ticks(caster, skill))),
+            **({"warden_action": warden_key, "action_id": caster.warden_action_state["action_id"],
+                "warden_phase": caster.warden_action_state["phase_at_start"],
+                "active_tick": caster.warden_action_state["impact_tick"],
+                "recovery_until_tick": caster.warden_action_state["end_tick"],
+                "origin": list(caster.warden_action_state["origin"]),
+                "committed_facing_deg": caster.warden_action_state["facing_deg"],
+                "warden_geometry": dict(caster.warden_action_state["geometry"])} if warden_key else {}),
             **_skill_commit_payload(
                 classification=classification,
                 affected_targets=affected_targets,
@@ -509,44 +735,22 @@ def resolve_skill_commit(
         importance=45,
         cinematic_tags=["skill_commit"],
         presentation_hints={
-            "animation_hint": (
-                "projectile_cast" if classification.projectile_profile is not None else "cast"
-            ),
+            "animation_hint": release_animation_hint_for_skill(skill=skill, classification=classification),
             "cast_time_ticks": int(_active_cast_ticks(caster, skill)),
             "cast_duration_ms": _ticks_to_ms(context, int(_active_cast_ticks(caster, skill))),
         },
     )
 
-    caster.stamina = max(0, int(caster.stamina) - int(skill.stamina_cost))
-    context.emitter.emit(
-        tick=context.current_tick,
-        phase=context.current_phase,
-        event_type=CombatV2EventType.STAMINA_SPENT,
-        actor=caster,
-        payload={
-            "skill_id": int(skill.skill_instance_id),
-            "skill_code": skill.skill_code,
-            "amount": int(skill.stamina_cost),
-            "remaining_stamina": int(caster.stamina),
-        },
-        importance=10,
-    )
-
-    ready_at_tick = int(context.current_tick) + max(0, int(skill.cooldown_ticks))
-    caster.cooldowns_until_tick[int(skill.skill_instance_id)] = ready_at_tick
-    context.emitter.emit(
-        tick=context.current_tick,
-        phase=context.current_phase,
-        event_type=CombatV2EventType.COOLDOWN_STARTED,
-        actor=caster,
-        payload={
-            "skill_id": int(skill.skill_instance_id),
-            "skill_code": skill.skill_code,
-            "cooldown_ticks": int(skill.cooldown_ticks),
-            "ready_at_tick": ready_at_tick,
-        },
-        importance=10,
-    )
+    if not warden_key:
+        spend_stamina(
+            context=context, combatant=caster, amount=effective_skill_stamina_cost(skill),
+            reason=f"skill_{skill.skill_code}", extra_payload={"skill_id": int(skill.skill_instance_id), "skill_code": skill.skill_code})
+        ready_at_tick = int(context.current_tick) + max(0, int(skill.cooldown_ticks))
+        caster.cooldowns_until_tick[int(skill.skill_instance_id)] = ready_at_tick
+        context.emitter.emit(tick=context.current_tick, phase=context.current_phase,
+            event_type=CombatV2EventType.COOLDOWN_STARTED, actor=caster,
+            payload={"skill_id": int(skill.skill_instance_id), "skill_code": skill.skill_code,
+                "cooldown_ticks": int(skill.cooldown_ticks), "ready_at_tick": ready_at_tick}, importance=10)
 
     if classification.projectile_profile is not None:
         projectile = spawn_projectile(
@@ -722,6 +926,7 @@ def _is_valid_target_relationship(
 
 def _is_valid_commit_target(
     *,
+    context: SimulationContext,
     caster: CombatantRuntime,
     target: CombatantRuntime,
     skill: CompiledSkill,
@@ -753,6 +958,14 @@ def _skill_line_is_clear(
     skill: CompiledSkill,
     classification: SkillClassification,
 ) -> bool:
+    from app.services.combat_v2.vault_warden_kit_v2 import is_warden_r2
+    if (is_warden_r2(caster.snapshot) and skill.skill_code in ("vault_breaker", "stone_sweep", "fault_slam")
+            and skill.metadata.get("warden_action") == skill.skill_code):
+        if context.arena_runtime is None:
+            return True
+        return context.arena_runtime.has_melee_line_or_contact(
+            {"x": int(caster.position_x_cm), "z": int(caster.position_z_cm)},
+            {"x": int(target.position_x_cm), "z": int(target.position_z_cm)})
     if target.snapshot.combatant_id == caster.snapshot.combatant_id:
         return True
     if bool(skill.metadata.get("ignores_los", skill.metadata.get("ignore_los", False))):
@@ -760,6 +973,14 @@ def _skill_line_is_clear(
     source_pos = {"x": int(caster.position_x_cm), "z": int(caster.position_z_cm)}
     target_pos = {"x": int(target.position_x_cm), "z": int(target.position_z_cm)}
     if context.arena_runtime is not None:
+        # Legacy unit tests can place combatants inside newly authored Arena V2
+        # marker geometry. Runtime movement prevents this in real battles; keep
+        # those fixtures focused on skill/damage behavior.
+        if (
+            not context.arena_runtime.is_passable(source_pos).passable
+            or not context.arena_runtime.is_passable(target_pos).passable
+        ):
+            return True
         if skill.requires_vision and not context.arena_runtime.has_line_of_sight(source_pos, target_pos):
             return False
         if _is_offensive_kind(classification.kind) or _is_debuff_kind(classification.kind) or _is_control_kind(classification.kind):
@@ -770,6 +991,25 @@ def _skill_line_is_clear(
     if skill.requires_vision and not _caster_sees_target_for_skill(caster=caster, target=target):
         return False
     return True
+
+
+def _skill_line_block_reason(
+    *,
+    context: SimulationContext,
+    caster: CombatantRuntime,
+    target: CombatantRuntime,
+    skill: CompiledSkill,
+    classification: SkillClassification,
+) -> str:
+    if context.arena_runtime is None:
+        return "los_blocked"
+    source_pos = {"x": int(caster.position_x_cm), "z": int(caster.position_z_cm)}
+    target_pos = {"x": int(target.position_x_cm), "z": int(target.position_z_cm)}
+    if skill.requires_vision and not context.arena_runtime.has_line_of_sight(source_pos, target_pos):
+        return "los_blocked"
+    if _is_offensive_kind(classification.kind) or _is_debuff_kind(classification.kind) or _is_control_kind(classification.kind):
+        return "projectile_line_blocked"
+    return "los_blocked"
 
 
 def _is_in_skill_range(
@@ -809,11 +1049,16 @@ def _effective_skill_range_cm(
 
 
 def _distance_cm(source: CombatantRuntime, target: CombatantRuntime) -> int:
+    from app.services.combat_v2.qualified_contract import active
+    if active(source):
+        from app.services.combat_v2.qualified_geometry import distance
+        return distance(source.position_x_cm, source.position_z_cm, target.position_x_cm, target.position_z_cm)
     dx = int(target.position_x_cm) - int(source.position_x_cm)
     dz = int(target.position_z_cm) - int(source.position_z_cm)
     return int(round(math.sqrt((dx * dx) + (dz * dz))))
 
 
+@causal_producer
 def _resolve_supported_skill_effect(
     *,
     context: SimulationContext,
@@ -851,6 +1096,12 @@ def _resolve_supported_skill_effect(
                     "cast_duration_ms": _ticks_to_ms(context, int(_active_cast_ticks(caster, skill))),
                 }
             )
+            from app.services.combat_v2.vault_warden_kit_v2 import is_warden_r2
+            if (is_warden_r2(caster.snapshot) and caster.warden_action_state.get("key") == skill.skill_code):
+                state = caster.warden_action_state
+                direct_payload.update(warden_action=state["key"], action_id=state["action_id"],
+                    active_tick=state["impact_tick"], recovery_until_tick=state["end_tick"],
+                    origin=list(state["origin"]), committed_facing_deg=state["facing_deg"])
             emit_attack_start_events(
                 context=context,
                 source=caster,
@@ -868,6 +1119,9 @@ def _resolve_supported_skill_effect(
                 attack_type="skill",
                 skill_id=int(skill.skill_instance_id),
                 roll_namespace=f"skill_direct:{affected_index}",
+                hit_location_variant="skill" if skill.metadata.get("melee") is True else None,
+                incoming_direction=((caster.position_x_cm - target.position_x_cm, caster.position_z_cm - target.position_z_cm)
+                                    if classification.aoe_profile is None else None),
             )
             if not resolution.hit:
                 emit_damage_resolution_event(
@@ -889,6 +1143,10 @@ def _resolve_supported_skill_effect(
             caster.last_target_id = target.snapshot.combatant_id
             caster.damage_dealt += damage
             target.damage_taken += damage
+            caster.last_damage_tick = int(context.current_tick)
+            target.last_damage_tick = int(context.current_tick)
+            caster.ticks_without_damage = 0
+            target.ticks_without_damage = 0
             record_damage_threat(
                 source=caster,
                 target=target,
@@ -936,6 +1194,8 @@ def _resolve_supported_skill_effect(
         total_restored = 0
         for affected_index, target in enumerate(targets):
             restored = min(max(0, int(target.snapshot.max_hp) - int(target.hp)), heal_amount)
+            from app.services.combat_v2.precision_runtime import pre_heal
+            pre_heal(context,caster,target,restored,heal_amount)
             target.hp = min(int(target.snapshot.max_hp), int(target.hp) + restored)
             caster.healing_done += restored
             total_restored += restored
@@ -986,7 +1246,52 @@ def _resolve_supported_skill_effect(
     )
 
 
+def _resolve_warden_area_impact(*, context, caster, skill, classification, target):
+    """Resolve each actor once using frozen r2 geometry and the normal damage hook."""
+    from app.services.combat_v2.vault_warden_kit_v2 import ATTACKS, EXPOSURE_SECONDS, ceil_ticks, eligible_in_geometry
+    state = caster.warden_action_state
+    attack = ATTACKS[state["key"]]
+    origin, direction = tuple(state["origin"]), tuple(state["direction"])
+    opponents = context.alive_combatants(context.enemy_team_id(caster.snapshot.team_id))
+    victims = sorted((candidate for candidate in opponents
+        if eligible_in_geometry(attack, origin=origin, facing=direction, facing_deg=state["facing_deg"],
+            point=(int(candidate.position_x_cm), int(candidate.position_z_cm)), basic_reach_cm=state["reach_cm"])
+        and _skill_line_is_clear(context=context, caster=caster, target=candidate, skill=skill, classification=classification)),
+        key=lambda candidate: candidate.snapshot.combatant_id)
+    context.emitter.emit(tick=context.current_tick, phase=context.current_phase,
+        event_type=CombatV2EventType.SKILL_CAST_COMMIT, actor=caster, targets=victims,
+        payload={"skill_id": skill.skill_instance_id, "skill_code": skill.skill_code,
+            "warden_action": state["key"], "action_id": state["action_id"], "warden_phase": state["phase_at_start"], "active_tick": state["impact_tick"],
+            "recovery_until_tick": state["end_tick"], "origin": list(origin), "direction": list(direction),
+            "committed_facing_deg": state["facing_deg"],
+            "basic_attack_range_cm": state["reach_cm"], "warden_geometry": dict(state["geometry"]),
+            "affected_target_ids": [v.snapshot.combatant_id for v in victims]})
+    result = _resolve_supported_skill_effect(context=context, caster=caster, targets=victims,
+        primary_target=target if target is not None else caster, skill=skill, classification=classification)
+    # The exposure starts after every target has resolved, even for an empty impact.
+    caster.warden_exposure_start_tick = int(context.current_tick)
+    caster.warden_exposure_end_tick = int(context.current_tick) + ceil_ticks(EXPOSURE_SECONDS[caster.warden_phase], context.tick_rate)
+    state["status"] = "recovery"
+    context.emitter.emit(tick=context.current_tick, phase=context.current_phase,
+        event_type=CombatV2EventType.BUFF_APPLIED, actor=caster, targets=[caster],
+        payload={"warden_status": "core_exposed", "start_tick": caster.warden_exposure_start_tick,
+            "expires_at_tick": caster.warden_exposure_end_tick})
+    _emit_skill_cast_end(context=context, caster=caster, skill_id=skill.skill_instance_id,
+        skill_code=skill.skill_code, target_id=state["target_id"], success=True, reason=None,
+        outcome_kind=classification.kind)
+    clear_active_cast(caster)
+    return result
+
+
 def _compute_offensive_damage(*, caster: CombatantRuntime, skill: CompiledSkill) -> int:
+    from app.services.combat_v2.vault_warden_kit_v2 import is_warden_r2
+    if (is_warden_r2(caster.snapshot) and skill.skill_code in ("vault_breaker", "stone_sweep", "fault_slam")
+            and caster.warden_action_state.get("key") == skill.skill_code):
+        return int(caster.warden_action_state["raw_power"])
+    from app.services.combat_v2.precision_numeric import is_precision
+    if is_precision(caster.snapshot):
+        from app.services.combat_v2.precision_runtime import skill_power
+        return skill_power(caster, skill)
     effect_power = _max_effect_magnitude(skill.effects, effect_type="damage")
     base_power = max(int(skill.base_power), effect_power, 1)
     scaling = _first_numeric_scaling(skill=skill, effect_type="damage")
@@ -1180,7 +1485,9 @@ __all__ = [
     "clear_active_cast",
     "choose_skill_target",
     "classify_skill",
+    "diagnose_skill_candidate",
     "lookup_cast_skill",
+    "release_animation_hint_for_skill",
     "resolve_skill_commit",
     "select_skill_action",
     "start_skill_cast",

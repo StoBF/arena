@@ -147,6 +147,7 @@ def project_tactical_markers(
 ) -> list[dict[str, Any]]:
     """Return stable MVP tactical markers for legacy recap compatibility."""
 
+    _simulation_result(completed_result)
     del initial_state
     del completed_result
     del hero_names
@@ -155,10 +156,12 @@ def project_tactical_markers(
 
 
 def _simulation_result(completed_result: ProjectionSource) -> SimulationResult:
+    from app.services.combat_v2.hp_link_runtime import reject_experimental_result
+    if isinstance(completed_result, CompletedBattlePersistenceResult):
+        completed_result = completed_result.simulation_result
+    reject_experimental_result(completed_result)
     if isinstance(completed_result, SimulationResult):
         return completed_result
-    if isinstance(completed_result, CompletedBattlePersistenceResult):
-        return completed_result.simulation_result
     raise TypeError(
         "Combat V2 result projection requires SimulationResult or CompletedBattlePersistenceResult."
     )

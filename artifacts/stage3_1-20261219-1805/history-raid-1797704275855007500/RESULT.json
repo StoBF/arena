@@ -1,0 +1,70 @@
+{
+  "replay_scope": "raid",
+  "method": "Godot headless, existing loader and controller; no live writes or rendered pixels",
+  "command": [
+    "D:\\git\\arena\\.codex-tools\\godot-4.5-stable\\Godot_v4.5-stable_win64_console.exe",
+    "--headless",
+    "--path",
+    "D:\\git\\arena\\client",
+    "--log-file",
+    "D:\\git\\arena\\artifacts\\stage3_1-20261219-1805\\history-raid-1797704275855007500\\godot.log",
+    "--quit-after",
+    "12000",
+    "--script",
+    "res://tests/test_stage2_replay.gd"
+  ],
+  "invocation": "artifacts/stage3_1-20261219-1805/history.py raid",
+  "reader_sha256": "97484e729207c1381d1bec0f5d86b5c2af8907f5c39e74a45f3d8b9b89a4fbc3",
+  "exit_code": 0,
+  "wall_s": 92.208,
+  "timeout_s": 220,
+  "sources": [
+    {
+      "source": "artifacts/stage2-20261218/replay-full-raid-a35bfe32.json",
+      "fixture": "replay-full-raid-a35bfe32.json",
+      "file_sha256": "ed589935bae5bee08b28e0f2f45495280128477b630cbc43658edef1d79ce189",
+      "mode": "raid",
+      "battle_uuid": "c4263b71-7add-559a-bc36-49d682275140",
+      "manifest_sha256": "bd293535a34de62f6a030c5de2a58d35f9f984af62c936c51dc4584da800d660",
+      "public_checksum": "01d94230d1b3452a5e3ceb6a30de0d6bfe3149713d2300ec1de083808deddba6",
+      "events": 1332,
+      "checkpoints": 2,
+      "event_order_sha256": "6b3a4fd6eac2982ea2f82844855ca30481041f75a1c54e1c9972a0d460e12763",
+      "actor_count": 3
+    },
+    {
+      "source": "artifacts/stage2-20261218/replay-legacy-raid-b1c6c935.json",
+      "fixture": "replay-legacy-raid-b1c6c935.json",
+      "file_sha256": "cf6608c1de5d7c7cba03ba1b1521f9eb4475164b7580342b7ef99d82aa83c63f",
+      "mode": "one_v_one",
+      "battle_uuid": "3ea03ce9-362d-52ec-958e-c0bb647908a1",
+      "manifest_sha256": "c97e6fcad79934919abac627e820acaa1748078413bc5b426dd564a8db7d2e99",
+      "public_checksum": "ccfc5535281b6519b0d773870363f6ab4a4c238e5c1c4fc364e121852e063c6c",
+      "events": 3260,
+      "checkpoints": 2,
+      "event_order_sha256": "2cadbd4655474ff8b7a045c36bd26e8ae2565d3edc3314d72bd6dc365305f935",
+      "actor_count": 2
+    }
+  ],
+  "checks": 54,
+  "failures": [],
+  "errors": [],
+  "cache_reopens_per_file": 2,
+  "compared_input_hashes_event_order_counts_and_actors": true,
+  "passes": [
+    "[Stage2History] replay-full-raid-a35bfe32.json pass=1 events=1332",
+    "[Stage2History] seek/rewind completed at ms=10993",
+    "[Stage2History] playback/checkpoint completed at ms=14456",
+    "[Stage2History] replay-full-raid-a35bfe32.json pass=2 events=1332",
+    "[Stage2History] seek/rewind completed at ms=6734",
+    "[Stage2History] playback/checkpoint completed at ms=10228",
+    "[Stage2History] replay-legacy-raid-b1c6c935.json pass=1 events=3260",
+    "[Stage2History] seek/rewind completed at ms=16566",
+    "[Stage2History] playback/checkpoint completed at ms=28717",
+    "[Stage2History] replay-legacy-raid-b1c6c935.json pass=2 events=3260",
+    "[Stage2History] seek/rewind completed at ms=19374",
+    "[Stage2History] playback/checkpoint completed at ms=31403",
+    "[Stage2History] checks=54 failures=0"
+  ],
+  "passed": true
+}

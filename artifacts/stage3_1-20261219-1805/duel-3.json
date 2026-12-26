@@ -1,0 +1,75 @@
+{
+  "actor": 2,
+  "epoch": 4,
+  "room": 7,
+  "opponent": 10,
+  "before": [
+    2,
+    4,
+    5,
+    1,
+    47,
+    1,
+    9
+  ],
+  "status": "complete",
+  "battle": "2e2ebd1b-0b8b-5dfd-890f-24b9fd0e2b34",
+  "attempts": 1,
+  "generation": 1,
+  "xp": {
+    "hero_id": 1,
+    "earned": 0,
+    "total": 5
+  },
+  "after": [
+    2,
+    4,
+    5,
+    1,
+    47,
+    1,
+    10
+  ],
+  "profile_revision": "1",
+  "decision": {
+    "attempts": 0,
+    "blocked": 0,
+    "choices": 0,
+    "confirmed": 0,
+    "example": null,
+    "guarded": 3,
+    "invoked": true,
+    "opportunities": 1,
+    "policy_checksum": "f910ef9f8f8a3cc0b6212ccd42152c769757b73757f920566376ec821171cfd4",
+    "sample": {
+      "active_tick": 179,
+      "attack_seq": 442,
+      "choice": "baseline",
+      "decision_tick": 179,
+      "observed_tick": 176,
+      "opportunity_tick": 179,
+      "outcome": {
+        "causal": false,
+        "damage": 0,
+        "event": "DODGE",
+        "seq": 447,
+        "tick": 179
+      },
+      "reaction_delay": 2,
+      "signal_tick": 175,
+      "source": "b-0-hero-10",
+      "start": null,
+      "target": "a-0-hero-1",
+      "view": {
+        "in_reach": true,
+        "reserve": true,
+        "ticks_to_contact": 0,
+        "variant": "hook"
+      }
+    },
+    "unknown": 0,
+    "unsupported_context": 1
+  },
+  "replay": "fd32d72ce4cb0fee89afcab5eebd08c4802e328fdbb09fba9b30cea56d0d5cf6",
+  "seconds": 84.563
+}

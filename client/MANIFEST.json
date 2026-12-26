@@ -1,0 +1,27 @@
+{
+  "godot": "4.5",
+  "runtime_files": {
+    "core/Palette.gd": "5a62f56b9419d85c5a160b1bac4cc18be396208ea76199eb60fdb1c369169f5d",
+    "autoload/ThemeController.gd": "39941a1bed1acd072dc89be4098558c966516564f6ece646b9d4a2ba699ec90c",
+    "autoload/AppState.gd": "495f2922246c0473b6b4290289cddb418934c9bc78fb347fa395b6f9fb526dac",
+    "scenes/Main.gd": "5d1389c7c124c366058b54ed914cd7b9d7520de1f04b26f8f843a89a1071d421",
+    "scenes/hub/PlayerHubScene.gd": "991a7425b6eaf58c76f3df6599143f5dd09460dcdfe168e70383c95734e853c6",
+    "scenes/hub/PlayerHubScene.tscn": "822def477c0e846b59073125b39edab6aff6847cee6a848d494622642fddd579",
+    "scenes/auction/AuctionScene.gd": "afd322bae79a0c232416059f0509aa768af8ecabbb07a6f1f1ea6e08997fa185",
+    "scenes/auction/AuctionScene.tscn": "aa42ce487c2df8da0c55cfaac985bb976059dab780b41cc3b796b62fcb4c0b2b",
+    "scenes/hero/HeroScene.gd": "5faa30889a3c4bccbcef47e25bbbb651de0b24465b02e8e64a06fab92849dcac",
+    "scenes/generation/HeroGenerationScene.gd": "506c04a91b9b5792f073467ad845df7be800078d856ab4d289b984fb22e1c6ab",
+    "scenes/settings/SettingsScene.gd": "a15be0446edaaa24b7231d9f20b25fde83030f33401f90086fef311c5e1951da",
+    "scenes/medical/MedicalScene.gd": "698180238c5522f591348cb79b5a19ba2d2f7065e053c5da3d3e03725d0d5cfa",
+    "scenes/arena/ArenaScene.gd": "c1ab495754bd3ebfe8730cd664959c96d152c01d8521596cc9aeaebf3e41b414",
+    "scripts/ui/experience/ExperienceStyle.gd": "07d9fd1f7314aee45f30d9fa06fe6ce5c86ac26b3b597fa3f186269d7b2bed28",
+    "scripts/ui/experience/SponsorPlacement.gd": "38bac088c9a76ad5d559991e010d8913b1366a5f0b1826892bdf0e877f70d623",
+    "scripts/ui/components/GlobalChatDock.gd": "e3244c64d5a20c5cb054bb3a27301adf83238d7d7b7f30ee229d8b6af420c9b5",
+    "scripts/ui/components/HeroDock.gd": "4f1c191f7d385b0115c416f8a6a39126feb1762d608db95b9bc6a67682cf2537",
+    "scripts/ui/components/CommandNavigation.gd": "c4d277bd7e9848793e41096c6cf1423253daff57783b5a4fbe973c6ba9f3e47d",
+    "scripts/ui/components/NeonBackdrop.gd": "1e3deb91def426e135c0d1a3b12d2774f2ab9cccfa4f91b9e7b91a377e6f1848",
+    "scripts/combat_replay/CombatReplayDebugPanel.gd": "6550cdd6c08c30260884cf72fec0d1c746d116130203ee6053b0a08c442fdcc6",
+    "scripts/debug/ReplayTemporalTrace.gd": "00ba5128508799a034a53c9b08b92f73bc2be96bf6ec85de562a05e453eaebe6",
+    "scripts/combat_replay/ReplayArenaController.gd": "fc451711748b820a948a260bf9d84ef0fab58ced3070625f55479a324209304b"
+  }
+}

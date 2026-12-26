@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Header
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import get_session
-from app.auth import get_current_user_info
+from app.auth import get_current_user_info, require_current_operator
 from app.services.alliance_service import AllianceService
 
 
@@ -32,7 +32,7 @@ class LeaveClanIn(BaseModel):
 
 class DepositIn(BaseModel):
     clan_id:   int
-    currency:  int = Field(0, ge=0)
+    currency:  int = Field(..., gt=0, strict=True)
     resources: Optional[Dict[str, int]] = None
 
 
@@ -165,6 +165,7 @@ async def leave_alliance(
 async def deposit(
     alliance_id: int,
     body:        DepositIn,
+    intent: str | None = Header(None, alias="Idempotency-Key"),
     user_info:   dict = Depends(get_current_user_info),
     db: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
@@ -173,12 +174,11 @@ async def deposit(
         chest = await svc.deposit_to_chest(
             alliance_id=alliance_id, clan_id=body.clan_id,
             user_id=user_info["user_id"], currency=body.currency,
-            resources=body.resources,
+            resources=body.resources, intent=intent,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
-    return {"alliance_id": alliance_id, "chest_currency": chest.currency,
-            "chest_resources": chest.resources}
+    return chest
 
 
 @router.post("/{alliance_id}/upkeep")
@@ -187,6 +187,5 @@ async def run_upkeep(
     user_info:   dict = Depends(get_current_user_info),
     db: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
-    if user_info.get("role") not in ("admin", "moderator"):
-        raise HTTPException(403, "Admin only")
+    await require_current_operator(db, user_info["user_id"])
     return await AllianceService(db).process_upkeep_tick(alliance_id)

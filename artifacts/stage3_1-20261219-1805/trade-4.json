@@ -1,0 +1,31 @@
+{
+  "seller": 2,
+  "buyer": 1,
+  "epoch": 4,
+  "before": [
+    2,
+    4,
+    5,
+    1,
+    47,
+    1,
+    10
+  ],
+  "listing": "f9c2135d-4ba5-480b-937d-38560e4ea527",
+  "payment": "d99ec28f-7391-4719-875c-5abcb3cfff72",
+  "after": [
+    1,
+    5,
+    5,
+    1,
+    47,
+    1,
+    10
+  ],
+  "public_summary": {
+    "mastery": 1,
+    "samples": 47,
+    "battle_xp": 5
+  },
+  "lot_id": 4
+}

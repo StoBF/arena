@@ -1,37 +1,22 @@
 import pytest
 from app.services.auth import AuthService
-from app.database.models.user import User
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker
-from app.database.session import Base
-import asyncio
-
-DATABASE_URL = "sqlite+aiosqlite:///:memory:"
-
-@pytest.fixture(scope="module")
-def event_loop():
-    loop = asyncio.get_event_loop()
-    yield loop
-
-@pytest.fixture(scope="module")
-async def db():
-    engine = create_async_engine(DATABASE_URL, echo=False)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    async with async_session() as session:
-        yield session
-    await engine.dispose()
+from sqlalchemy import text
+from uuid import uuid4
 
 @pytest.mark.asyncio
-async def test_create_and_authenticate_user(db):
+async def test_create_and_authenticate_user(async_session):
+    db = async_session
     service = AuthService(db)
-    email = "test@example.com"
-    username = "testuser"
+    username = "test" + uuid4().hex[:10]
+    email = username + "@example.com"
     password = "testpass123"
-    user = await service.create_user(email, username, password)
+    user = await service.create_user(email, username, password, nickname=username)
     assert user.email == email
     assert user.username == username
+    if db.bind.dialect.name == "postgresql":
+        assert await db.scalar(text(
+            "SELECT count(*) FROM wallet_postings WHERE credit_account=:account AND kind='opening'"
+        ), {"account": f"user:{user.id}"}) == 1
     # Аутентифікація
     auth_user = await service.authenticate_user(email, password)
     assert auth_user is not None
@@ -41,5 +26,8 @@ async def test_create_and_authenticate_user(db):
     assert "access_token" in tokens
     assert "refresh_token" in tokens
     # Оновлення access токена
-    new_access = service.refresh_access_token(tokens["refresh_token"])
-    assert isinstance(new_access, str) 
+    rotated = service.refresh_access_token(tokens["refresh_token"])
+    assert isinstance(rotated, dict)
+    assert isinstance(rotated["access_token"], str)
+    assert isinstance(rotated["refresh_token"], str)
+    assert rotated["family"] == tokens["family"]

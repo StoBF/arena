@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 from app.auth import get_current_user_info
 from app.database.session import get_session
 from app.database.models.armor import ArmorItem, ArmorSetBonus, PlayerArmorInventory
+from app.services.item_ownership import retired_item_api_error
 
 router = APIRouter(prefix="/armor", tags=["Armor"])
 
@@ -134,32 +135,28 @@ async def my_armor(
     return out
 
 
-@router.post("/equip/{inventory_id}", summary="Equip an armor piece on a hero")
+@router.post("/equip/{inventory_id}", deprecated=True, summary="Retired armor projection equip")
 async def equip_armor(
     inventory_id: int,
     hero_id: int,
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
 ):
-    row = await db.get(PlayerArmorInventory, inventory_id)
-    if not row or row.user_id != user["user_id"]:
-        raise HTTPException(404, "Armor piece not found")
-    row.hero_id = hero_id
-    row.is_equipped = True
-    await db.commit()
-    return {"ok": True}
+    raise retired_item_api_error(
+        "LEGACY_ARMOR_PROJECTION_RETIRED",
+        "Armor projection IDs cannot select or mutate a canonical physical item.",
+        "Use POST /equipment/ with item_instance_id and expected_version",
+    )
 
 
-@router.post("/unequip/{inventory_id}", summary="Unequip an armor piece")
+@router.post("/unequip/{inventory_id}", deprecated=True, summary="Retired armor projection unequip")
 async def unequip_armor(
     inventory_id: int,
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
 ):
-    row = await db.get(PlayerArmorInventory, inventory_id)
-    if not row or row.user_id != user["user_id"]:
-        raise HTTPException(404, "Armor piece not found")
-    row.is_equipped = False
-    row.hero_id = None
-    await db.commit()
-    return {"ok": True}
+    raise retired_item_api_error(
+        "LEGACY_ARMOR_PROJECTION_RETIRED",
+        "Armor projection IDs cannot select or mutate a canonical physical item.",
+        "Use POST /equipment/unequip with item_instance_id and expected_version",
+    )

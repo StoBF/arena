@@ -13,19 +13,34 @@ from .hero import (
     SkillSourceType, HeroCondition, BodyPartStatus,
 )
 from .user import User
+from .wallet import WalletHold, WalletPosting, WalletReceipt, WalletOutbox
+from .chat_contact import ContactPreference, ContactPermission, ContactBlock, ContactRequest
+from .hero_generation import HeroGenerationOperation
+from .sponsorship import (
+    Sponsor, SponsorCampaign, SponsorCreative, SponsorPlacement,
+    SponsorContextBinding, SponsorPresentation, SponsorDisplay,
+    SponsorDailyAggregate, SponsorAdminAction,
+)
 from .perk import Perk, HeroPerk
 from .resource import GameResource
-from .craft import CraftRecipe, CraftRecipeResource, CraftedItem, CraftQueue
+from .craft import (
+    CraftRecipe, CraftRecipeResource, CraftedItem, CraftQueue,
+    CraftInputReservation, CraftOutput, CraftCompletionJournal,
+    CraftResourceEffect, CraftDisenchantJournal, CraftOutbox,
+    CraftAdminAction,
+)
 from .pve import MobTemplate, RaidArenaInstance, PvEBattleLog
 from .raid_boss import RaidBoss, RaidDropItem, RecipeDrop
 from .tournament import TournamentTemplate, TournamentInstance
 from .event import EventDefinition, EventInstance
 from .currency_transaction import CurrencyTransaction
+from .fixed_betting import FixedBetOffer, FixedBetTicket, FixedBetReceipt
 from .battle import BattleQueueEntry, BattleBet
 from .models import (
-    Item, Auction, AuctionLot, AutoBid, Bid, Announcement,
+    Item, Auction, AuctionLot, AutoBid, Bid, AuctionBidReservation,
+    AuctionSettlement, AuctionLedgerEntry, AuctionOutbox, Announcement,
     ChatMessage, OfflineMessage, Equipment, Stash,
-    ItemInstance, InventorySlot,
+    ItemInstance, InventorySlot, ItemOwnership, ItemLocationState,
     PvPMatch, PvPBattleLog, LeaderboardEntry,
 )
 from .armor import ArmorItem, ArmorSetBonus, PlayerArmorInventory, ArmorSlot, ArmorSetType
@@ -45,6 +60,10 @@ from .combat_v2 import (
     CombatV2BattleCheckpoint,
     CombatV2ReplayManifest,
 )
+from .combat_execution import (
+    CombatExecutionBudget, CombatExecutionJob, ExecutionRoomBinding,
+    CombatExecutionAttempt, CombatExecutionArtifact, CombatExecutionOutbox,
+)
 from .clan import (
     Clan, ClanMember, ClanApplication, ClanActivityLog,
     ClanStorageItem, ClanStorageTransaction,
@@ -60,6 +79,20 @@ from .raid_v2 import (
     RaidCoalition, RaidCoalitionClan,
     RaidAccessScore, RaidBattleLog, RaidContribution, RaidRewardRoll,
     RaidBossHistory,
+)
+from .raid_canonical import (
+    RaidCatalogVersion, RaidBossIdentity, RaidBossIncarnation,
+    RaidCanonicalRoom, CanonicalRaidRoom, RaidRoomClan, RaidHeroReservation,
+    RaidRoomLockSnapshot, RaidCombatLinkage, RaidContributionSnapshot,
+    RaidRewardSettlement, RaidSettlementEffect, RaidOutbox,
+    RaidTicketReservation, RaidAdminAction,
+    RaidCatalogCategory, RaidIncarnationState, CanonicalRaidRoomState,
+    RaidHeroReservationState, RaidOutcome, RaidCombatLinkageStatus,
+    RaidSettlementState, RaidEffectType, RaidEffectState,
+    RaidOutboxState, RaidTicketReservationState,
+    RaidQueueStatus, RaidParticipantState, RaidParticipantRole,
+    RaidLifecycleLeaseStatus, RaidCatalogPublication, RaidRoomParticipant,
+    RaidRoomCancellationVote, RaidLifecycleTransition, RaidLifecycleLease,
 )
 from . import quantum_models  # noqa: F401 – registers quantum_* tables
 from .game_systems import (

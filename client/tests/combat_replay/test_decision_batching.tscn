@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/combat_replay/test_decision_batching.gd" id="1"]
+
+[node name="DecisionBatching" type="Node"]
+script = ExtResource("1")

@@ -1,0 +1,28 @@
+{
+  "schedule_version": "hp_link_synthetic_actions_v1",
+  "synthetic": true,
+  "label": "SYNTHETIC ACTION SCHEDULE — existing clips; timing and movement are not server events",
+  "linked_case_id": "standard_20_60_5",
+  "linked_battle_uuid": "bound-explicitly-by-make_synthetic_schedule",
+  "tick_rate": 10,
+  "start_tick": 0,
+  "end_tick": 80,
+  "presentation_origins_cm": {"a0": [-300, 0, 0], "b0": [0, 0, 0], "c0": [300, 0, 0]},
+  "actions": [
+    {"instance_id": "a:jab:1", "actor_id": "a0", "logical_action": "basic_jab", "start_tick": 14, "end_tick": 24, "interrupts_instance_id": null},
+    {"instance_id": "c:hit:1", "actor_id": "c0", "logical_action": "hit_body", "start_tick": 18, "end_tick": 24, "interrupts_instance_id": null},
+    {"instance_id": "a:jab:2", "actor_id": "a0", "logical_action": "basic_jab", "start_tick": 24, "end_tick": 34, "interrupts_instance_id": null},
+    {"instance_id": "b:cast:interrupted", "actor_id": "b0", "logical_action": "skill_cast_start", "start_tick": 26, "end_tick": 38, "interrupts_instance_id": null},
+    {"instance_id": "b:hit:interrupt", "actor_id": "b0", "logical_action": "hit_body", "start_tick": 30, "end_tick": 36, "interrupts_instance_id": "b:cast:interrupted"},
+    {"instance_id": "a:cross:cancel-overlap", "actor_id": "a0", "logical_action": "basic_cross", "start_tick": 35, "end_tick": 47, "interrupts_instance_id": null},
+    {"instance_id": "b:cast:start", "actor_id": "b0", "logical_action": "skill_cast_start", "start_tick": 50, "end_tick": 54, "interrupts_instance_id": null},
+    {"instance_id": "b:cast:loop", "actor_id": "b0", "logical_action": "skill_cast_loop", "start_tick": 54, "end_tick": 62, "interrupts_instance_id": null},
+    {"instance_id": "b:cast:release", "actor_id": "b0", "logical_action": "skill_cast_release", "start_tick": 62, "end_tick": 68, "interrupts_instance_id": null}
+  ],
+  "movements": [
+    {"instance_id": "a:move:1", "actor_id": "a0", "start_tick": 8, "end_tick": 44, "from_cm": [-300, 0, 0], "to_cm": [-170, 0, -80]},
+    {"instance_id": "b:move:1", "actor_id": "b0", "start_tick": 16, "end_tick": 52, "from_cm": [0, 0, 0], "to_cm": [80, 0, 90]},
+    {"instance_id": "c:move:1", "actor_id": "c0", "start_tick": 24, "end_tick": 70, "from_cm": [300, 0, 0], "to_cm": [210, 0, -90]},
+    {"instance_id": "a:move:termination", "actor_id": "a0", "start_tick": 70, "end_tick": 80, "from_cm": [-170, 0, -80], "to_cm": [-300, 0, 0]}
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "nova_circuit": {
+    "file": "nova_circuit.png",
+    "sha256": "e65652f23148bc8311d8a8e80cd21666cfbfbc5ebb28623b6e15649be663b932",
+    "width": 1024,
+    "height": 256,
+    "media_type": "image/png",
+    "demo": true,
+    "license": "Original geometric artwork and fictional lettering created for this repository"
+  },
+  "forgeworks": {
+    "file": "forgeworks.png",
+    "sha256": "b842deb1761000f5fed53d3a5b7dbf55abcb56f78066d84ba693b7e3c3df433b",
+    "width": 1024,
+    "height": 256,
+    "media_type": "image/png",
+    "demo": true,
+    "license": "Original geometric artwork and fictional lettering created for this repository"
+  },
+  "restwell": {
+    "file": "restwell.png",
+    "sha256": "d22d2908ade0b02d724304e7765830aced1e22c7ab78a71f138f7f95eeb7514e",
+    "width": 1024,
+    "height": 256,
+    "media_type": "image/png",
+    "demo": true,
+    "license": "Original geometric artwork and fictional lettering created for this repository"
+  }
+}

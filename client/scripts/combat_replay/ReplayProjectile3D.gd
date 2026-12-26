@@ -1,6 +1,7 @@
 extends Node3D
 
 const CombatReplayArena3DScript := preload("res://scripts/combat_replay/CombatReplayArena3D.gd")
+const VisualPolicyScript := preload("res://scripts/combat_replay/ReplayProjectileVisualPolicy.gd")
 
 var projectile_id: String = ""
 var source_combatant_id: String = ""
@@ -10,8 +11,13 @@ var end_time_ms: float = 0.0
 var spawn_cm: Vector2 = Vector2.ZERO
 var impact_cm: Vector2 = Vector2.ZERO
 var color: Color = Color(1.0, 0.45, 0.08, 1.0)
+var visual_mode: String = VisualPolicyScript.LINEAR_AUTHORITATIVE
+var arc_height_cm: float = 0.0
+var target_position_provider: Callable
 
 var _progress: float = 0.0
+var _target_cm: Vector2 = Vector2.ZERO
+var _target_valid: bool = false
 var _sphere: MeshInstance3D
 var _trail: MeshInstance3D
 var _trail_mesh: ImmediateMesh
@@ -33,6 +39,8 @@ func configure_from_data(data: Dictionary) -> void:
 	spawn_cm = _coerce_vector2(data.get("spawn_cm", spawn_cm), spawn_cm)
 	impact_cm = _coerce_vector2(data.get("impact_cm", impact_cm), impact_cm)
 	color = _coerce_color(data.get("color", color), color)
+	visual_mode = str(data.get("visual_mode", VisualPolicyScript.LINEAR_AUTHORITATIVE))
+	arc_height_cm = max(0.0, float(data.get("arc_height_cm", 0.0)))
 	_build_visuals()
 	if _sphere != null:
 		_sphere.material_override = _material(color, true, true)
@@ -46,28 +54,55 @@ func set_arena_controller(arena_controller: Node) -> void:
 	update_for_time(start_time_ms)
 
 
+func set_target_position_provider(provider: Callable) -> void:
+	target_position_provider = provider
+	update_for_time(start_time_ms)
+
+
+func get_visual_mode() -> String:
+	return visual_mode
+
+
+func get_progress() -> float:
+	return _progress
+
+
+func get_current_world_cm() -> Vector2:
+	return VisualPolicyScript.position_cm(visual_mode, spawn_cm, impact_cm, _progress, arc_height_cm, _target_cm, _target_valid)
+
+
 func set_world_path(start_cm: Vector2, end_cm: Vector2) -> void:
 	spawn_cm = start_cm
 	impact_cm = end_cm
 	update_for_time(start_time_ms)
 
 
+func set_terminal_time(time_ms: float) -> void:
+	end_time_ms = max(start_time_ms, float(time_ms))
+
+
 func update_for_time(current_time_ms: float) -> void:
 	if current_time_ms < start_time_ms:
 		visible = false
 		return
-	var duration_ms: float = max(1.0, end_time_ms - start_time_ms)
-	_progress = clamp((current_time_ms - start_time_ms) / duration_ms, 0.0, 1.0)
+	_progress = VisualPolicyScript.normalized_progress(current_time_ms, start_time_ms, end_time_ms)
+	_sample_target(current_time_ms)
 	visible = current_time_ms <= end_time_ms
-	var current_cm: Vector2 = spawn_cm.lerp(impact_cm, _progress)
-	global_position = _server_vector2_cm_to_world_position(current_cm) + Vector3(0.0, 1.05, 0.0)
+	var current_cm: Vector2 = get_current_world_cm()
+	var current_height_cm: float = VisualPolicyScript.vertical_offset_cm(visual_mode, _progress, arc_height_cm)
+	if not is_inside_tree():
+		return
+	global_position = _server_vector2_cm_to_world_position(current_cm) + Vector3(0.0, 1.05 + (current_height_cm / 100.0), 0.0)
+	_orient_to_tangent()
 	_refresh_trail(current_cm)
 
 
 func force_complete() -> void:
 	_progress = 1.0
+	_target_valid = false
 	visible = true
 	global_position = _server_vector2_cm_to_world_position(impact_cm) + Vector3(0.0, 1.05, 0.0)
+	_orient_to_tangent()
 	_refresh_trail(impact_cm)
 
 
@@ -99,9 +134,11 @@ func _build_visuals() -> void:
 
 
 func _refresh_trail(current_cm: Vector2) -> void:
-	if _trail_mesh == null:
+	if _trail_mesh == null or not is_inside_tree():
 		return
-	var start_position: Vector3 = _server_vector2_cm_to_world_position(spawn_cm) + Vector3(0.0, 1.05, 0.0)
+	var trail_start_cm: Vector2 = VisualPolicyScript.position_cm(visual_mode, spawn_cm, impact_cm, max(0.0, _progress - 0.22), arc_height_cm, _target_cm, _target_valid)
+	var trail_height_cm: float = VisualPolicyScript.vertical_offset_cm(visual_mode, max(0.0, _progress - 0.22), arc_height_cm)
+	var start_position: Vector3 = _server_vector2_cm_to_world_position(trail_start_cm) + Vector3(0.0, 1.05 + (trail_height_cm / 100.0), 0.0)
 	var current_position: Vector3 = _server_vector2_cm_to_world_position(current_cm) + Vector3(0.0, 1.05, 0.0)
 	var local_start: Vector3 = start_position - global_position
 	var local_current: Vector3 = current_position - global_position
@@ -110,6 +147,34 @@ func _refresh_trail(current_cm: Vector2) -> void:
 	_trail_mesh.surface_add_vertex(local_start)
 	_trail_mesh.surface_add_vertex(local_current)
 	_trail_mesh.surface_end()
+
+
+func _sample_target(current_time_ms: float) -> void:
+	_target_valid = false
+	if visual_mode != VisualPolicyScript.HOMING_TARGET_PRESENTATION or not target_position_provider.is_valid():
+		return
+	var candidate: Variant = target_position_provider.call(target_combatant_id, current_time_ms)
+	if candidate is Vector2 and is_finite(candidate.x) and is_finite(candidate.y):
+		_target_cm = candidate
+		_target_valid = true
+
+
+func _orient_to_tangent() -> void:
+	if not is_inside_tree():
+		return
+	var tangent_cm: Vector2 = VisualPolicyScript.tangent_cm(visual_mode, spawn_cm, impact_cm, _progress, arc_height_cm, _target_cm, _target_valid)
+	if tangent_cm.length_squared() <= 0.000001:
+		return
+	var tangent_world := Vector3(tangent_cm.x / 100.0, 0.0, tangent_cm.y / 100.0)
+	if visual_mode == VisualPolicyScript.ARC_AUTHORITATIVE:
+		var t0: float = max(0.0, _progress - 0.01)
+		var t1: float = min(1.0, _progress + 0.01)
+		var y0: float = VisualPolicyScript.vertical_offset_cm(visual_mode, t0, arc_height_cm)
+		var y1: float = VisualPolicyScript.vertical_offset_cm(visual_mode, t1, arc_height_cm)
+		tangent_world.y = (y1 - y0) / 100.0
+	if tangent_world.length_squared() <= 0.000001 or not is_finite(tangent_world.x) or not is_finite(tangent_world.y) or not is_finite(tangent_world.z):
+		return
+	look_at(global_position + tangent_world.normalized(), Vector3.UP)
 
 
 func _material(material_color: Color, transparent: bool, emissive: bool) -> StandardMaterial3D:

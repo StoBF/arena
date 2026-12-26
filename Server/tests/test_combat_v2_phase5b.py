@@ -174,7 +174,7 @@ def _initial_state(
     seed_fingerprint: str | None = None,
 ) -> InitialBattleState:
     return InitialBattleState(
-        battle_uuid=battle_uuid or f"battle-{uuid4().hex}",
+        battle_uuid=battle_uuid or str(uuid4()),
         room_id=1,
         mode="one_v_one",
         arena_id="arena_skirmish_v2",
@@ -545,7 +545,14 @@ def test_projectile_target_death_before_impact_uses_stored_position_and_has_no_s
         max_hp=30,
     )
 
-    result = run_battle(_initial_state([projectile_caster, killer, doomed, survivor]), max_ticks=3)
+    result = run_battle(
+        _initial_state(
+            [projectile_caster, killer, doomed, survivor],
+            battle_uuid="phase5b-target-death-before-impact",
+            seed_fingerprint="phase5b-target-death-before-impact-seed",
+        ),
+        max_ticks=3,
+    )
     impacts = [
         event
         for event in _events_of_type(result.events, CombatV2EventType.PROJECTILE_IMPACT)
@@ -686,7 +693,14 @@ def test_projectile_aoe_impacts_resolve_with_deterministic_target_order():
         max_hp=25,
     )
 
-    result = run_battle(_initial_state([caster, primary, nearby, outside]), max_ticks=3)
+    result = run_battle(
+        _initial_state(
+            [caster, primary, nearby, outside],
+            battle_uuid="phase5b-projectile-aoe-order",
+            seed_fingerprint="projectile-aoe-order",
+        ),
+        max_ticks=3,
+    )
     commit = _events_of_type(result.events, CombatV2EventType.SKILL_CAST_COMMIT)[0]
     impact = _events_of_type(result.events, CombatV2EventType.PROJECTILE_IMPACT)[0]
     damages = _events_of_type(result.events, CombatV2EventType.DAMAGE)
@@ -745,7 +759,7 @@ def test_projectile_repeated_runs_are_deterministic():
     )
     initial = _initial_state(
         [caster, primary, nearby],
-        battle_uuid=f"battle-{uuid4().hex}",
+        battle_uuid=str(uuid4()),
         snapshot_checksum="phase5b-checksum",
         seed_fingerprint="phase5b-seed",
     )

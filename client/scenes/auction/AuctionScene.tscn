@@ -29,7 +29,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 10
 
 [node name="TopBar" type="PanelContainer" parent="MainLayout"]
 layout_mode = 2
@@ -153,7 +153,7 @@ text = "Sort lvl gen"
 [node name="ContentArea" type="HBoxContainer" parent="MainLayout"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 2
+theme_override_constants/separation = 10
 
 [node name="MainListPanel" type="PanelContainer" parent="MainLayout/ContentArea"]
 layout_mode = 2
@@ -189,8 +189,8 @@ autowrap_mode = 2
 
 [node name="RightArea" type="VBoxContainer" parent="MainLayout/ContentArea"]
 layout_mode = 2
-custom_minimum_size = Vector2(360, 0)
-theme_override_constants/separation = 2
+custom_minimum_size = Vector2(350, 0)
+theme_override_constants/separation = 10
 
 [node name="BackPanel" type="PanelContainer" parent="MainLayout/ContentArea/RightArea"]
 layout_mode = 2
@@ -256,69 +256,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "Bid"
 
-[node name="ChatPanel" type="PanelContainer" parent="MainLayout/ContentArea/RightArea"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="ChatMargin" type="MarginContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 6
-
-[node name="ChatContent" type="VBoxContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="ChatTabs" type="HBoxContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="GeneralTabBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
-unique_name_in_owner = true
-layout_mode = 2
-toggle_mode = true
-button_pressed = true
-button_group = SubResource("chat_tabs_group")
-text = "General"
-
-[node name="TradeTabBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
-unique_name_in_owner = true
-layout_mode = 2
-toggle_mode = true
-button_group = SubResource("chat_tabs_group")
-text = "Auction"
-
-[node name="PrivateTabBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
-unique_name_in_owner = true
-layout_mode = 2
-toggle_mode = true
-button_group = SubResource("chat_tabs_group")
-text = "Private"
-
-[node name="ChatMessages" type="RichTextLabel" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 3
-bbcode_enabled = true
-scroll_following = true
-
-[node name="ChatInputRow" type="HBoxContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="ChatInput" type="LineEdit" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-placeholder_text = "Type message..."
-
-[node name="SendBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Send"
-
 [node name="BottomStrip" type="PanelContainer" parent="MainLayout"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 96)
@@ -366,8 +303,3 @@ text = "No heroes detected."
 [connection signal="pressed" from="MainLayout/ContentArea/RightArea/BackPanel/BackMargin/BackBtn" to="." method="_on_back_pressed"]
 [connection signal="pressed" from="MainLayout/ContentArea/RightArea/SelectedPanel/SelectedMargin/SelectedVBox/ActionButtonsRow/BuyoutBtn" to="." method="_on_buyout_pressed"]
 [connection signal="pressed" from="MainLayout/ContentArea/RightArea/SelectedPanel/SelectedMargin/SelectedVBox/ActionButtonsRow/BidBtn" to="." method="_on_bid_pressed"]
-[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs/GeneralTabBtn" to="." method="_on_general_tab"]
-[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs/TradeTabBtn" to="." method="_on_trade_tab"]
-[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs/PrivateTabBtn" to="." method="_on_private_tab"]
-[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow/SendBtn" to="." method="_on_send_chat"]
-[connection signal="text_submitted" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow/ChatInput" to="." method="_on_chat_submitted"]

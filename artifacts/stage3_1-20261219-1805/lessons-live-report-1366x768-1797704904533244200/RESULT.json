@@ -1,0 +1,89 @@
+{
+  "command": [
+    "D:\\git\\arena\\.codex-tools\\godot-4.5-stable\\Godot_v4.5-stable_win64.exe",
+    "--windowed",
+    "--position",
+    "-12000,-12000",
+    "--resolution",
+    "256x192",
+    "--single-window",
+    "--disable-render-loop",
+    "--audio-driver",
+    "Dummy",
+    "--rendering-method",
+    "gl_compatibility",
+    "--path",
+    "D:\\git\\arena\\client",
+    "--log-file",
+    "D:\\git\\arena\\artifacts\\stage3_1-20261219-1805\\lessons-live-report-1366x768-1797704904533244200\\godot.log",
+    "res://tests/test_stage3_lesson.tscn"
+  ],
+  "mode": "live",
+  "action": "report",
+  "size": "1366x768",
+  "exit": 0,
+  "ssl_store": [],
+  "errors": [],
+  "provider": "Godot GL SubViewport, scripted press, authenticated loopback API report; no desktop or physical input",
+  "checks": 38,
+  "failures": [],
+  "geometry": [
+    {
+      "controls": [
+        [
+          "LessonRefresh",
+          855.0,
+          570.0,
+          95.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          960.0,
+          570.0,
+          93.0,
+          44.0
+        ]
+      ],
+      "png": "live-report.png",
+      "state": "live-report",
+      "viewport": [
+        1366.0,
+        768.0
+      ]
+    }
+  ],
+  "observed": {
+    "before": {
+      "opportunities": 32.0,
+      "successes": 0.0
+    },
+    "comparison": {
+      "opportunities": 32.0,
+      "successes": 0.0
+    },
+    "device": "Quadro K3000M",
+    "driver": "Windows",
+    "epoch": 1.0,
+    "gear_count": 0,
+    "hero_id": 1,
+    "id": "fd3a6faf-bee2-4a87-81ca-05da399368da",
+    "progress": {
+      "approved_revisions": [
+        0.0
+      ],
+      "battle_xp": 0.0,
+      "mastery": 3.0,
+      "policy_revision": 0.0,
+      "samples": 32.0
+    },
+    "promoted": false,
+    "quota": "CONSUMED",
+    "reason": "regression",
+    "state": "COMPLETED"
+  },
+  "captures": [
+    "live-report.png"
+  ],
+  "passed": true
+}

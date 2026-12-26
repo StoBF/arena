@@ -8,10 +8,10 @@ const ArenaJsonExporterScript := preload("res://scripts/arena_authoring/ArenaJso
 @export var arena_version: int = 1
 @export var units: String = "cm"
 @export_file("*.json") var export_server_json_path: String = "../Server/data/combat_v2/arenas/arena_skirmish_v2.json"
-@export var bounds_min_x_cm: int = -1200
-@export var bounds_max_x_cm: int = 1200
-@export var bounds_min_z_cm: int = -900
-@export var bounds_max_z_cm: int = 900
+@export var bounds_min_x_cm: int = -2400
+@export var bounds_max_x_cm: int = 2400
+@export var bounds_min_z_cm: int = -1800
+@export var bounds_max_z_cm: int = 1800
 @export var godot_units_to_cm: float = 100.0
 
 @export_group("Manual Export")
@@ -67,13 +67,13 @@ func export_server_json() -> void:
 		last_export_debug_path = str(result.get("generated_path", ""))
 		last_export_obstacle_count = int(result.get("obstacles", 0))
 		last_export_zone_count = int(result.get("zone_count", 0))
-		last_export_needs_checksum_update = true
-		last_export_status = "Export success. Checksum is pending; run server checksum update next."
+		last_export_needs_checksum_update = false
+		last_export_status = "Export success. Gameplay checksum computed."
 		last_export_summary = _build_export_summary(result)
 		print("[ArenaAuthoring] Export success.")
 		print("[ArenaAuthoring] Server JSON: %s" % last_export_path)
 		print("[ArenaAuthoring] Debug JSON: %s" % last_export_debug_path)
-		print("[ArenaAuthoring] Checksum is pending.")
+		print("[ArenaAuthoring] Gameplay checksum: %s" % str(result.get("checksum", "")))
 		for warning: String in _as_string_array(result.get("warnings", [])):
 			var warning_text: String = "[ArenaAuthoring][WARN] %s" % warning
 			push_warning(warning_text)
@@ -116,6 +116,7 @@ func _build_export_summary(result: Dictionary) -> String:
 		"cover_zones=%d" % int(result.get("cover_zones", 0)),
 		"elevation_zones=%d" % int(result.get("elevation_zones", 0)),
 		"jumpable_barriers=%d" % int(result.get("jumpable_barriers", 0)),
+		"search_waypoints=%d" % int(result.get("search_waypoints", 0)),
 		"checksum_status=%s" % str(result.get("checksum_status", "pending")),
 		"warnings=%d" % _as_string_array(result.get("warnings", [])).size(),
 	]
@@ -128,11 +129,10 @@ func _build_next_commands_text(server_json_path: String) -> String:
 	var lines: Array[String] = [
 		"[ArenaAuthoring] Next commands:",
 		"cd %s" % server_dir,
-		".\\.venv\\Scripts\\python.exe scripts\\update_arena_checksum.py %s" % arena_id,
+		"# Export already contains its computed gameplay checksum.",
 		".\\.venv\\Scripts\\python.exe scripts\\validate_arena.py %s" % arena_id,
 		"[ArenaAuthoring] If Server\\.venv is absent, run from repo root:",
 		"cd %s" % repo_root,
-		".\\.venv\\Scripts\\python.exe Server\\scripts\\update_arena_checksum.py %s" % arena_id,
 		".\\.venv\\Scripts\\python.exe Server\\scripts\\validate_arena.py %s" % arena_id,
 	]
 	return "\n".join(lines)

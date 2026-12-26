@@ -2,7 +2,8 @@ pydantic>=2.0
 pydantic-settings
 fastapi
 uvicorn[standard]
-sqlalchemy
+sqlalchemy[asyncio]
+greenlet>=3.1,<4
 asyncpg
 pydantic
 pydantic-settings
@@ -20,3 +21,6 @@ redis>=5.0.0
 passlib==1.7.4
 bcrypt==4.0.1
 python-multipart
+Pillow>=11.0,<13
+psutil>=7.0,<8
+PyYAML>=6.0,<7

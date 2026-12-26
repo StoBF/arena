@@ -2,13 +2,14 @@
 extends RefCounted
 
 const PENDING_CHECKSUM := "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+const ArenaGameplayContractScript := preload("res://scripts/arena_authoring/ArenaGameplayContract.gd")
 
 
 func export_arena(root: Node) -> Dictionary:
 	if root == null:
 		return {"ok": false, "error": "Missing ArenaAuthoringRoot."}
 
-	var definition: Dictionary = _build_definition(root)
+	var definition: Dictionary = ArenaGameplayContractScript.new().finalize_definition(_build_definition(root))
 	var warnings: Array[String] = _build_warnings(definition, root)
 	var json_text: String = JSON.stringify(definition, "\t", false, true)
 	var export_path: String = str(root.get("export_server_json_path"))
@@ -39,12 +40,15 @@ func export_arena(root: Node) -> Dictionary:
 		"water_zones": _as_array(definition.get("water_zones", [])).size(),
 		"hazard_zones": _as_array(definition.get("hazard_zones", [])).size(),
 		"jumpable_barriers": _as_array(definition.get("jumpable_barriers", [])).size(),
+		"search_waypoints": _as_array(definition.get("search_waypoints", [])).size(),
 		"zone_count": _as_array(definition.get("terrain_zones", [])).size()
 			+ _as_array(definition.get("cover_zones", [])).size()
 			+ _as_array(definition.get("elevation_zones", [])).size()
 			+ _as_array(definition.get("water_zones", [])).size()
-			+ _as_array(definition.get("hazard_zones", [])).size(),
-		"checksum_status": "pending",
+			+ _as_array(definition.get("hazard_zones", [])).size()
+			+ _as_array(definition.get("search_waypoints", [])).size(),
+		"checksum": str(definition.get("checksum", "")),
+		"checksum_status": "computed",
 		"warnings": warnings,
 	}
 
@@ -61,6 +65,7 @@ func _build_definition(root: Node) -> Dictionary:
 	var water_zones: Array[Dictionary] = []
 	var hazard_zones: Array[Dictionary] = []
 	var jumpable_barriers: Array[Dictionary] = []
+	var search_waypoints: Array[Dictionary] = []
 
 	for marker: Node in markers:
 		var exported: Dictionary = marker.call("to_arena_json", root) as Dictionary
@@ -90,6 +95,8 @@ func _build_definition(root: Node) -> Dictionary:
 						terrain_zones.append(exported)
 			"jumpable_barrier":
 				jumpable_barriers.append(exported)
+			"search_waypoint":
+				search_waypoints.append(exported)
 
 	_sort_by_id(spawn_zones)
 	_sort_by_id(obstacles)
@@ -99,6 +106,7 @@ func _build_definition(root: Node) -> Dictionary:
 	_sort_by_id(water_zones)
 	_sort_by_id(hazard_zones)
 	_sort_by_id(jumpable_barriers)
+	_sort_by_id(search_waypoints)
 
 	return {
 		"arena_id": str(root.get("arena_id")),
@@ -119,6 +127,7 @@ func _build_definition(root: Node) -> Dictionary:
 		"water_zones": water_zones,
 		"hazard_zones": hazard_zones,
 		"jumpable_barriers": jumpable_barriers,
+		"search_waypoints": search_waypoints,
 		"client_metadata": {
 			"godot_scene": str(_arena_root_node(root).scene_file_path),
 			"authoring_source": "godot",
@@ -145,7 +154,7 @@ func _build_warnings(definition: Dictionary, root: Node) -> Array[String]:
 	var water_zones: Array = _as_array(definition.get("water_zones", []))
 	var hazard_zones: Array = _as_array(definition.get("hazard_zones", []))
 	var all_shapes: Array = []
-	for group_name: String in ["spawn_zones", "obstacles", "terrain_zones", "cover_zones", "elevation_zones", "water_zones", "hazard_zones", "jumpable_barriers"]:
+	for group_name: String in ["spawn_zones", "obstacles", "terrain_zones", "cover_zones", "elevation_zones", "water_zones", "hazard_zones", "jumpable_barriers", "search_waypoints"]:
 		all_shapes.append_array(_as_array(definition.get(group_name, [])))
 
 	var bounds: Dictionary = _as_dictionary(definition.get("bounds", {}))
@@ -166,6 +175,8 @@ func _build_warnings(definition: Dictionary, root: Node) -> Array[String]:
 		warnings.append("No blocking obstacles exported.")
 	if vision_count < 2:
 		warnings.append("Fewer than 2 vision_blocking obstacles exported.")
+	if _as_array(definition.get("search_waypoints", [])).size() < 3:
+		warnings.append("Fewer than 3 search waypoints exported.")
 
 	var seen_ids: Dictionary = {}
 	for raw_shape: Variant in all_shapes:
@@ -202,6 +213,7 @@ func _build_warnings(definition: Dictionary, root: Node) -> Array[String]:
 				])
 
 	warnings.append_array(_visual_prop_warnings(root, seen_ids))
+	warnings.append_array(_scene_contract_warnings(root, bounds))
 	return warnings
 
 
@@ -272,6 +284,51 @@ func _visual_prop_warnings(root: Node, gameplay_ids: Dictionary) -> Array[String
 		if not matched:
 			warnings.append("Visual prop '%s' has no matching gameplay marker id; it is decorative only." % str(prop.name))
 	return warnings
+
+
+func _scene_contract_warnings(root: Node, bounds: Dictionary) -> Array[String]:
+	var warnings: Array[String] = []
+	var arena_root: Node = _arena_root_node(root)
+	if arena_root is Node3D:
+		var arena_root_3d: Node3D = arena_root as Node3D
+		if arena_root_3d.scale.distance_to(Vector3.ONE) > 0.001:
+			warnings.append("Arena root scale is not 1,1,1; server cm conversion expects identity root scale.")
+
+	var expected_width: float = float(int(bounds.get("max_x", 0)) - int(bounds.get("min_x", 0))) / max(1.0, float(root.get("godot_units_to_cm")))
+	var expected_depth: float = float(int(bounds.get("max_z", 0)) - int(bounds.get("min_z", 0))) / max(1.0, float(root.get("godot_units_to_cm")))
+	var floor: MeshInstance3D = arena_root.get_node_or_null(NodePath("Visuals/Floor")) as MeshInstance3D
+	if floor != null:
+		var actual_size: Vector2 = _floor_size(floor)
+		if abs(actual_size.x - expected_width) > 0.05 or abs(actual_size.y - expected_depth) > 0.05:
+			warnings.append("Floor dimensions %s do not match AuthoringRoot bounds %.2fx%.2f Godot units." % [
+				str(actual_size),
+				expected_width,
+				expected_depth,
+			])
+
+	for path_text: String in [
+		"RuntimeRoots",
+		"RuntimeRoots/CombatantRoot",
+		"RuntimeRoots/ProjectileRoot",
+		"RuntimeRoots/AoeRoot",
+		"RuntimeRoots/DebugRoot",
+	]:
+		var node: Node3D = arena_root.get_node_or_null(NodePath(path_text)) as Node3D
+		if node == null:
+			continue
+		if node.position.length() > 0.001 or node.rotation.length() > 0.001 or node.scale.distance_to(Vector3.ONE) > 0.001:
+			warnings.append("%s transform is not identity; runtime roots must not offset authoritative server positions." % path_text)
+	return warnings
+
+
+func _floor_size(floor: MeshInstance3D) -> Vector2:
+	var plane: PlaneMesh = floor.mesh as PlaneMesh
+	if plane != null:
+		return Vector2(abs(plane.size.x * floor.scale.x), abs(plane.size.y * floor.scale.z))
+	var box: BoxMesh = floor.mesh as BoxMesh
+	if box != null:
+		return Vector2(abs(box.size.x * floor.scale.x), abs(box.size.z * floor.scale.z))
+	return Vector2.ZERO
 
 
 func _collect_visual_prop_nodes(root: Node, out: Array[Node]) -> void:

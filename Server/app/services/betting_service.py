@@ -73,62 +73,12 @@ class BettingService:
         side:      str,     # "A" | "B"
         amount:    Decimal,
     ) -> MatchBet:
-        market = await self.db.get(BettingMarket, market_id)
-        if not market:
-            raise ValueError("Betting market not found")
-        if market.status != BetStatus.open:
-            raise ValueError(f"Market is {market.status.value}, not accepting bets")
+        from fastapi import HTTPException
+        raise HTTPException(410, detail={"code": "LEGACY_POOL_BET_RETIRED"})
 
-        side_u = (side or "").strip().upper()
-        if side_u not in ("A", "B"):
-            raise ValueError("Invalid side (expected 'A' or 'B')")
-
-        # Arena-integrated policy: participants cannot bet on their own tactical room.
-        if market.match_type == "tactical_room":
-            try:
-                room_id = int(str(market.match_id))
-            except ValueError:
-                room_id = -1
-            if room_id > 0:
-                from app.database.models.battle_room import BattleRoom
-
-                room = await self.db.get(BattleRoom, room_id)
-                if room and bettor_id in (room.team_a_ids or []) + (room.team_b_ids or []):
-                    raise ValueError("Room participants cannot bet on their own match")
-
-        # Check balance
-        from app.database.models.user import User
-        user = await self.db.get(User, bettor_id)
-        if not user or float(user.balance or 0) < float(amount):
-            raise ValueError("Insufficient balance")
-
-        # Deduct balance
-        user.balance = float(user.balance) - float(amount)
-
-        # Record bet
-        bet = MatchBet(
-            market_id = market_id,
-            bettor_id = bettor_id,
-            side      = side_u,
-            amount    = amount,
-        )
-        self.db.add(bet)
-
-        # Update market pools
-        market.total_pool = market.total_pool + amount
-        if side_u == "A":
-            market.side_a_pool = market.side_a_pool + amount
-        else:
-            market.side_b_pool = market.side_b_pool + amount
-
-        await self.db.commit()
-        await self.db.refresh(bet)
-        return bet
-
-    # ── Lock market (fight started) ───────────────────────────────────────────
     async def lock_market(self, market_id: int) -> BettingMarket:
-        market = await self.db.get(BettingMarket, market_id)
-        if market:
+        market = await self.db.get(BettingMarket, market_id, with_for_update=True, populate_existing=True)
+        if market and market.status == BetStatus.open:
             market.status   = BetStatus.locked
             market.locks_at = datetime.utcnow()
             await self.db.commit()
@@ -140,11 +90,13 @@ class BettingService:
         market_id:  int,
         winner_side: str,    # "A" | "B"
     ) -> Dict:
-        market = await self.db.get(BettingMarket, market_id)
+        market = await self.db.get(BettingMarket, market_id, with_for_update=True, populate_existing=True)
         if not market:
             raise ValueError("Market not found")
-        if market.status == BetStatus.settled:
+        if market.status in (BetStatus.settled, BetStatus.cancelled):
             return {"already_settled": True}
+        if winner_side.upper() not in ("A", "B"):
+            raise ValueError("Invalid winning side")
 
         winner_side = winner_side.upper()
         market.winner_ref  = winner_side
@@ -157,79 +109,54 @@ class BettingService:
         )
         bets: List[MatchBet] = list(result.scalars().all())
 
-        winning_bets = [b for b in bets if b.side == winner_side]
-        losing_pool  = float(
-            market.side_b_pool if winner_side == "A" else market.side_a_pool
-        )
-        winning_pool = float(
-            market.side_a_pool if winner_side == "A" else market.side_b_pool
-        )
-
-        # House takes edge from losing pool
-        house_take   = losing_pool * market.house_edge_pct
+        from app.services.wallet import Wallet, cents
+        from decimal import ROUND_HALF_UP
+        losing_pool = market.side_b_pool if winner_side == "A" else market.side_a_pool
+        winning_pool = market.side_a_pool if winner_side == "A" else market.side_b_pool
+        house_take = losing_pool * Decimal(str(market.house_edge_pct))
         distributable = losing_pool - house_take
-
-        total_payouts = 0.0
-        from app.database.models.user import User
-
+        total_payouts = Decimal(0)
+        wallet = Wallet(self.db)
+        users = await wallet.lock(*(bet.bettor_id for bet in bets))
         for bet in bets:
-            if bet.side != winner_side:
-                # Loser: nothing back
-                bet.is_winner  = False
-                bet.payout     = Decimal("0")
-                bet.settled_at = datetime.utcnow()
-                continue
-
-            bet.is_winner  = True
+            if bet.settled_at is not None:
+                raise ValueError("LEGACY_POOL_INCONSISTENT")
+            bet.is_winner = bet.side == winner_side
             bet.settled_at = datetime.utcnow()
-
-            if winning_pool > 0:
-                share   = float(bet.amount) / winning_pool
-                profit  = distributable * share
-                payout  = float(bet.amount) + profit
-            else:
-                payout  = float(bet.amount)  # refund if no one bet other side
-
-            bet.payout = Decimal(str(round(payout, 2)))
-            total_payouts += payout
-
-            # Credit winner
-            user = await self.db.get(User, bet.bettor_id)
-            if user:
-                user.balance = float(user.balance or 0) + payout
-
+            if not bet.is_winner:
+                bet.payout = Decimal(0)
+                continue
+            if winning_pool <= 0:
+                raise ValueError("LEGACY_POOL_INCONSISTENT")
+            bet.payout = (bet.amount + distributable * bet.amount / winning_pool).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP)
+            total_payouts += bet.payout
+            await wallet.post_locked(users[bet.bettor_id], cents(bet.payout), "pool_settlement", bet.id,
+                                     counterparty=f"system:historical_market:{market.id}")
         await self.db.commit()
-        return {
-            "market_id":    market_id,
-            "winner_side":  winner_side,
-            "total_pool":   float(market.total_pool),
-            "house_take":   house_take,
-            "total_payouts":total_payouts,
-            "bet_count":    len(bets),
-        }
+        return {"market_id":market_id, "winner_side":winner_side, "total_pool":market.total_pool,
+                "house_take":house_take, "total_payouts":total_payouts, "bet_count":len(bets)}
 
-    # ── Cancel market (refund all) ────────────────────────────────────────────
     async def cancel_market(self, market_id: int) -> None:
-        market = await self.db.get(BettingMarket, market_id)
-        if not market or market.status == BetStatus.settled:
+        from app.services.wallet import Wallet, cents
+        market = await self.db.get(BettingMarket, market_id, with_for_update=True, populate_existing=True)
+        if not market or market.status in (BetStatus.settled, BetStatus.cancelled):
             return
         market.status = BetStatus.cancelled
-
-        result = await self.db.execute(
-            select(MatchBet).where(MatchBet.market_id == market_id)
-        )
-        from app.database.models.user import User
-        for bet in result.scalars().all():
-            user = await self.db.get(User, bet.bettor_id)
-            if user:
-                user.balance = float(user.balance or 0) + float(bet.amount)
-            bet.payout     = bet.amount
-            bet.is_winner  = None
+        bets = list(await self.db.scalars(select(MatchBet).where(MatchBet.market_id == market_id)
+            .order_by(MatchBet.bettor_id).with_for_update().execution_options(populate_existing=True)))
+        wallet = Wallet(self.db)
+        users = await wallet.lock(*(bet.bettor_id for bet in bets))
+        for bet in bets:
+            if bet.settled_at is not None:
+                raise ValueError("LEGACY_POOL_INCONSISTENT")
+            await wallet.post_locked(users[bet.bettor_id], cents(bet.amount), "pool_refund", bet.id,
+                                     counterparty=f"system:historical_market:{market.id}")
+            bet.payout = bet.amount
+            bet.is_winner = None
             bet.settled_at = datetime.utcnow()
-
         await self.db.commit()
 
-    # ── Read ──────────────────────────────────────────────────────────────────
     async def get_market(self, market_id: int) -> Optional[BettingMarket]:
         return await self.db.get(BettingMarket, market_id)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -87,6 +88,14 @@ class ArenaRuntime:
         point: ArenaPointLike,
         movement_profile: Mapping[str, Any] | None = None,
     ) -> PassabilityResult:
+        from app.services.combat_v2.footprint_navigation import active, blocked
+        radius = int((movement_profile or {}).get("occupancy_radius_cm", 0))
+        if active(self) and radius and blocked(self, point, point, radius) is not None:
+            return PassabilityResult(passable=False, reason="footprint_blocked",
+                                     blocked_by=blocked(self, point, point, radius),
+                                     terrain_tags=tuple(self.get_environment_tags_at(point)),
+                                     movement_cost_multiplier=movement_cost_at(self.arena_definition, point, movement_profile),
+                                     hazard_risk=hazard_risk_at(self.arena_definition, point))
         if not self.is_inside_bounds(point):
             return PassabilityResult(
                 passable=False,
@@ -127,6 +136,27 @@ class ArenaRuntime:
             tags=tuple(sorted(tags)),
         )
 
+    def get_search_waypoints(self, team_id: str | None = None) -> list[dict[str, Any]]:
+        normalized_team = _normalize_team_id(team_id) if team_id is not None else None
+        rows: list[dict[str, Any]] = []
+        for waypoint in self.arena_definition.search_waypoints:
+            preferred = _normalize_team_id(waypoint.team_preference) if waypoint.team_preference is not None else None
+            if preferred is not None and normalized_team is not None and preferred != normalized_team:
+                continue
+            rows.append(
+                {
+                    "id": waypoint.id,
+                    "x": int(waypoint.center_x or 0),
+                    "z": int(waypoint.center_z or 0),
+                    "priority": int(waypoint.priority),
+                    "radius_cm": int(waypoint.radius_cm),
+                    "tags": tuple(waypoint.tags),
+                    "team_preference": preferred,
+                }
+            )
+        rows.sort(key=lambda item: (-int(item["priority"]), str(item["id"])))
+        return rows
+
     def get_spawn_position(self, team_id: str, slot_index: int, team_size: int) -> SpawnPlacement:
         normalized_team = _normalize_team_id(team_id)
         if slot_index < 0:
@@ -161,6 +191,48 @@ class ArenaRuntime:
         to_point: ArenaPointLike,
     ) -> list[BlockingHit]:
         return segment_intersects_blocking_obstacle(self.arena_definition, from_point, to_point)
+
+    def get_projectile_blockers_for_segment(
+        self,
+        from_point: ArenaPointLike,
+        to_point: ArenaPointLike,
+        *,
+        use_vision_blocking_fallback: bool = True,
+    ) -> list[BlockingHit]:
+        hits = segment_intersects_tagged_obstacle(
+            self.arena_definition,
+            from_point,
+            to_point,
+            required_tag="projectile_blocking",
+            reason="projectile_blocking_obstacle",
+        )
+        if hits or not use_vision_blocking_fallback:
+            return hits
+        return segment_intersects_tagged_obstacle(
+            self.arena_definition,
+            from_point,
+            to_point,
+            required_tag="vision_blocking",
+            reason="vision_blocking_obstacle",
+        )
+
+    def distance_to_nearest_blocker(self, point: ArenaPointLike) -> float:
+        """Return approximate cm distance from point to nearest blocking obstacle."""
+
+        x_cm, z_cm = normalize_point(point)
+        nearest: float | None = None
+        blockers = [obstacle for obstacle in self.arena_definition.obstacles if "blocking" in set(obstacle.tags)]
+        # Membership is a query against *all* blockers, so evaluating it once
+        # preserves exact behavior and avoids an O(blockers?) nested scan.
+        if blockers and point_blocked_by_obstacle(self.arena_definition, point) is not None:
+            return 0.0
+        for obstacle in blockers:
+            min_x, max_x, min_z, max_z = obstacle.bounding_box()
+            dx = max(int(min_x) - x_cm, 0, x_cm - int(max_x))
+            dz = max(int(min_z) - z_cm, 0, z_cm - int(max_z))
+            distance = math.sqrt(float((dx * dx) + (dz * dz)))
+            nearest = distance if nearest is None else min(nearest, distance)
+        return float("inf") if nearest is None else float(nearest)
 
     def has_line_of_sight(self, observer_position: ArenaPointLike, target_position: ArenaPointLike) -> bool:
         if not self.is_inside_bounds(observer_position) or not self.is_inside_bounds(target_position):
@@ -202,12 +274,10 @@ class ArenaRuntime:
             return False
         if not self.is_passable(source_position).passable or not self.is_passable(target_position).passable:
             return True
-        projectile_hits = segment_intersects_tagged_obstacle(
-            self.arena_definition,
+        projectile_hits = self.get_projectile_blockers_for_segment(
             source_position,
             target_position,
-            required_tag="projectile_blocking",
-            reason="projectile_blocking_obstacle",
+            use_vision_blocking_fallback=False,
         )
         if projectile_hits:
             return False

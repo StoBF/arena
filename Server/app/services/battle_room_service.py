@@ -16,6 +16,8 @@ from app.database.models.battle_room_lobby import (
     BattleTeam,
 )
 from app.database.models.hero import Hero
+from app.services.hero_operational_state import validate_hero_for_combat_engagement
+from app.services.hero_activity import require_owner_epoch
 
 
 _ACTIVE_ROOM_STATUSES = [
@@ -36,7 +38,7 @@ class BattleRoomService:
             return 5
         return 5  # raid: per-user max heroes
 
-    async def _validate_owned_active_heroes(self, user_id: int, hero_ids: List[int]) -> List[Hero]:
+    async def _validate_owned_active_heroes(self, user_id: int, hero_ids: List[int], epochs) -> List[Hero]:
         if not hero_ids:
             raise HTTPException(400, "hero_ids cannot be empty")
 
@@ -48,11 +50,14 @@ class BattleRoomService:
                 Hero.is_on_auction == False,
                 Hero.is_dead == False,
                 Hero.is_permadead == False,
-            )
+            ).order_by(Hero.id).with_for_update(of=Hero).execution_options(populate_existing=True)
         )
         heroes = list(result.scalars().all())
-        if len(heroes) != len(set(hero_ids)):
+        if len(heroes) != len(hero_ids):
             raise HTTPException(400, "Invalid hero selection")
+        for hero in heroes:
+            require_owner_epoch(hero, (epochs or {}).get(hero.id))
+            await validate_hero_for_combat_engagement(self.session, hero)
         return heroes
 
     async def _ensure_heroes_not_assigned_elsewhere(self, hero_ids: List[int]) -> None:
@@ -90,7 +95,7 @@ class BattleRoomService:
             "total": len(items),
         }
 
-    async def create_room(self, user_id: int, mode: BattleRoomMode, hero_ids: List[int]) -> Dict:
+    async def create_room(self, user_id: int, mode: BattleRoomMode, hero_ids: List[int], *, expected_owner_epochs=None) -> Dict:
         team_size = self._team_size_for_mode(mode)
         if mode == BattleRoomMode.one_v_one and len(hero_ids) != 1:
             raise HTTPException(400, "1v1 room requires exactly 1 hero")
@@ -99,7 +104,7 @@ class BattleRoomService:
         if mode == BattleRoomMode.raid and (len(hero_ids) < 1 or len(hero_ids) > team_size):
             raise HTTPException(400, "Raid room accepts 1..5 heroes per player")
 
-        await self._validate_owned_active_heroes(user_id, hero_ids)
+        await self._validate_owned_active_heroes(user_id, hero_ids, expected_owner_epochs)
         await self._ensure_heroes_not_assigned_elsewhere(hero_ids)
 
         room = BattleRoomLobby(
@@ -123,8 +128,8 @@ class BattleRoomService:
         await self.session.commit()
         return await self.get_room_state(room.id)
 
-    async def join_room(self, room_id: int, user_id: int, hero_ids: List[int]) -> Dict:
-        room = await self.session.get(BattleRoomLobby, room_id)
+    async def join_room(self, room_id: int, user_id: int, hero_ids: List[int], *, expected_owner_epochs=None) -> Dict:
+        room = await self.session.get(BattleRoomLobby, room_id, with_for_update=True, populate_existing=True)
         if not room:
             raise HTTPException(404, "Room not found")
         if room.status not in [BattleRoomLifecycle.waiting, BattleRoomLifecycle.ready]:
@@ -139,7 +144,7 @@ class BattleRoomService:
         if user_rows.scalars().first() is not None:
             raise HTTPException(409, "User already joined this room")
 
-        await self._validate_owned_active_heroes(user_id, hero_ids)
+        await self._validate_owned_active_heroes(user_id, hero_ids, expected_owner_epochs)
         await self._ensure_heroes_not_assigned_elsewhere(hero_ids)
 
         team_size = self._team_size_for_mode(room.mode)
@@ -177,7 +182,7 @@ class BattleRoomService:
         return await self.get_room_state(room_id)
 
     async def leave_room(self, room_id: int, user_id: int) -> Dict:
-        room = await self.session.get(BattleRoomLobby, room_id)
+        room = await self.session.get(BattleRoomLobby, room_id, with_for_update=True, populate_existing=True)
         if not room:
             raise HTTPException(404, "Room not found")
 

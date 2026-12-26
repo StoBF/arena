@@ -70,12 +70,12 @@ custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 placeholder_text = "your@email.com"
 
-[node name="UsernameLabel" type="Label" parent="CenterContainer/Panel/MarginContainer/VBox"]
+[node name="NicknameLabel" type="Label" parent="CenterContainer/Panel/MarginContainer/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "USERNAME"
+text = "NICKNAME"
 
-[node name="UsernameField" type="LineEdit" parent="CenterContainer/Panel/MarginContainer/VBox"]
+[node name="NicknameField" type="LineEdit" parent="CenterContainer/Panel/MarginContainer/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2

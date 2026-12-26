@@ -120,15 +120,16 @@ async def test_apply_trust_creates_and_caps_row(async_session):
     await async_session.commit()
     await async_session.refresh(h1)
     await async_session.refresh(h2)
+    h1_id, h2_id = h1.id, h2.id
 
     await async_session.execute(delete(HeroPairTrust))
     await async_session.commit()
 
-    await apply_trust_after_pvp_battle([h1.id, h2.id], [999], 5, room_id=42)
+    await apply_trust_after_pvp_battle([h1_id, h2_id], [999], 5, room_id=42)
     res = await async_session.execute(
         select(HeroPairTrust).where(
-            HeroPairTrust.hero_a_id == min(h1.id, h2.id),
-            HeroPairTrust.hero_b_id == max(h1.id, h2.id),
+            HeroPairTrust.hero_a_id == min(h1_id, h2_id),
+            HeroPairTrust.hero_b_id == max(h1_id, h2_id),
         )
     )
     row = res.scalars().first()
@@ -137,12 +138,12 @@ async def test_apply_trust_creates_and_caps_row(async_session):
 
     # Second apply same pair — still capped
     prev = row.trust_points
-    await apply_trust_after_pvp_battle([h1.id, h2.id], [999], 5, room_id=43)
+    await apply_trust_after_pvp_battle([h1_id, h2_id], [999], 5, room_id=43)
     async_session.expire_all()
     res2 = await async_session.execute(
         select(HeroPairTrust).where(
-            HeroPairTrust.hero_a_id == min(h1.id, h2.id),
-            HeroPairTrust.hero_b_id == max(h1.id, h2.id),
+            HeroPairTrust.hero_a_id == min(h1_id, h2_id),
+            HeroPairTrust.hero_b_id == max(h1_id, h2_id),
         )
     )
     row2 = res2.scalars().first()
@@ -153,6 +154,8 @@ async def test_apply_trust_creates_and_caps_row(async_session):
 
 @pytest.mark.asyncio
 async def test_apply_trust_skips_short_battle(async_session):
+    await async_session.execute(delete(HeroPairTrust))
+    await async_session.commit()
     await apply_trust_after_pvp_battle([1, 2], [3], 2, room_id=9)
     res = await async_session.execute(select(HeroPairTrust))
     assert len(list(res.scalars().all())) == 0

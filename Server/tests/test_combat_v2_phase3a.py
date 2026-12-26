@@ -159,16 +159,20 @@ def _initial_state(
     participants: list[CombatantSnapshot],
     *,
     battle_uuid: str | None = None,
+    seed_fingerprint: str | None = None,
 ) -> InitialBattleState:
     return InitialBattleState(
-        battle_uuid=battle_uuid or f"battle-{uuid4().hex}",
+        # Hit-roll material includes battle identity; keep the default fixture
+        # identity stable so this deterministic skill contract never depends
+        # on a random UUID. Callers may still provide an explicit identity.
+        battle_uuid=battle_uuid or "phase3a-instant-cast",
         room_id=1,
         mode="one_v_one",
         arena_id="arena_skirmish_v2",
         tick_rate=10,
         sim_version="combat_v2_phase3a",
-        snapshot_checksum=f"checksum-{uuid4().hex}",
-        seed_fingerprint=f"seed-{uuid4().hex}",
+        snapshot_checksum="checksum-phase3a-default",
+        seed_fingerprint=seed_fingerprint or "phase3a-seed",
         team_a_user_ids=[p.user_id for p in participants if p.team_id == "a"],
         team_b_user_ids=[p.user_id for p in participants if p.team_id == "b"],
         team_directives={"a": {}, "b": {}},
@@ -178,7 +182,11 @@ def _initial_state(
 
 
 def _context(participants: list[CombatantSnapshot]) -> SimulationContext:
-    return SimulationContext.from_initial_state(_initial_state(participants))
+    context = SimulationContext.from_initial_state(_initial_state(participants))
+    if context.perception_runtime is not None:
+        context.perception_runtime.update_all(context)
+        context.events.clear()
+    return context
 
 
 def _event_types(events) -> list[CombatV2EventType]:
@@ -416,7 +424,7 @@ def test_insufficient_stamina_blocks_cast_and_kernel_falls_back_to_basic_attack(
         spawn_facing_deg=180,
     )
 
-    result = run_battle(_initial_state([attacker, defender]), max_ticks=1)
+    result = run_battle(_initial_state([attacker, defender]), max_ticks=6)
     event_types = _event_types(result.events)
 
     assert CombatV2EventType.SKILL_CAST_START not in event_types
@@ -455,7 +463,7 @@ def test_active_cooldown_blocks_repeated_cast_and_kernel_falls_back_to_basic_att
         move_speed_cm_per_tick=0,
     )
 
-    result = run_battle(_initial_state([attacker, defender]), max_ticks=2)
+    result = run_battle(_initial_state([attacker, defender]), max_ticks=6)
     skill_starts = [event for event in result.events if event.event_type == CombatV2EventType.SKILL_CAST_START]
     attacks = [
         event
@@ -467,7 +475,9 @@ def test_active_cooldown_blocks_repeated_cast_and_kernel_falls_back_to_basic_att
     assert len(skill_starts) == 1
     assert skill_starts[0].tick == 0
     assert attacks
-    assert attacks[0].tick == 1
+    start = next(e for e in result.events if e.event_type == CombatV2EventType.BASIC_ATTACK_START and e.actor_combatant_id == "a0")
+    assert start.tick == 1
+    assert attacks[0].tick == start.payload["active_tick"]
 
 
 def test_offensive_skill_kill_emits_death_and_kill_once_and_updates_final_state():
@@ -806,7 +816,7 @@ def test_kernel_skill_execution_is_deterministic_across_repeated_runs():
     )
     initial = _initial_state(
         [attacker, defender],
-        battle_uuid=f"battle-{uuid4().hex}",
+        battle_uuid=str(uuid4()),
     ).model_copy(
         update={
             "snapshot_checksum": "phase3a-checksum",

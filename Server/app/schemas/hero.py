@@ -11,6 +11,8 @@ Removed from v1:
 from pydantic import BaseModel, Field, ConfigDict, computed_field
 from typing import Literal, List, Optional, Dict, Any
 from datetime import datetime
+from decimal import Decimal
+from app.core.generation_config import BOOST_MAX_SPEND
 
 from app.schemas.tactical_market_profile import TacticalMarketProfileOut
 from app.schemas.hero_tactical_biography import HeroTacticalBiographyOut
@@ -289,11 +291,7 @@ class HeroOut(BaseModel):
         }
         return _map.get(self.condition, "idle")
 
-    @computed_field
-    @property
-    def is_healing(self) -> bool:
-        """Placeholder for the future timed-healing mechanic."""
-        return False
+    is_healing: bool = False
 
     @computed_field
     @property
@@ -309,8 +307,35 @@ class HeroOut(BaseModel):
 
 # ─── Hero Read (with relationships + derived stats) ──────────────────────
 
+class HeroPvpEquipmentProjectionOut(BaseModel):
+    """Current PvP inputs; no battle-local temporary effects or commitment."""
+    max_hp: int
+    armor_efficiency: float  # ratio, not percentage points
+    critical_chance_pct: float
+    critical_resistance_pct: float
+    trauma_resistance_pct: float
+    attack_power: int
+    move_speed_cm_per_tick: int
+    basic_attack_interval_ticks: int
+
+
+class HeroEquipmentStatsOut(BaseModel):
+    """Equipment-only primary view, plus the existing current PvP projection."""
+    base: HeroStatsOut
+    equipment: Dict[str, int] = Field(default_factory=dict)
+    effective: HeroStatsOut
+    derived: DerivedStatsOut
+    pvp: HeroPvpEquipmentProjectionOut
+
+
 class HeroRead(HeroOut):
+    # Historic generation receipts may predate these server-issued revisions.
+    # Missing proof is never synthesized using the current owner.
+    owner_epoch: Optional[int] = None
+    life_version: Optional[int] = None
+    state_version: Optional[int] = None
     stats: Optional[HeroStatsOut] = None
+    equipment_stats: Optional[HeroEquipmentStatsOut] = None
     skills: List[SkillDetailOut] = Field(default_factory=list)
     tags: List[HeroTagOut] = Field(default_factory=list)
     body_parts: List[BodyPartOut] = Field(default_factory=list)
@@ -331,7 +356,7 @@ class HeroRead(HeroOut):
     )
 
 
-class DeletedHeroOut(BaseModel):
+class DeletedHeroOut(HeroRead):
     """Slim deleted-hero payload for restore UI."""
     id: int
     name: str
@@ -346,21 +371,31 @@ class DeletedHeroOut(BaseModel):
 # ─── Hero Generate Request ───────────────────────────────────────────────
 
 class HeroGenerateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     locale: Literal["en", "pl", "uk"] = Field("en")
-    seed: Optional[str] = Field(None, description="Hex seed for deterministic generation")
     boost_amount: int = Field(
         0,
+        strict=True,
         ge=0,
-        le=10000,
+        le=BOOST_MAX_SPEND,
         description=(
             "Currency spent to boost generation quality. "
-            "Each 100 coins adds ~5 % to every layer success rate (capped). "
+            "Uses capped diminishing returns; it never guarantees high generation levels. "
             "Deducted from player balance before generation."
         ),
     )
 
 
 # ─── Resurrection schemas ────────────────────────────────────────────────
+
+class HeroGenerationOperationRead(BaseModel):
+    operation_id: str
+    status: Literal["COMPLETED"] = "COMPLETED"
+    request: HeroGenerateRequest
+    hero: HeroRead
+    balance_after: Decimal
+    slots_after: int
+
 
 class ResurrectRequest(BaseModel):
     artifact_code: str = Field(..., max_length=120, description="Artifact used: 'phoenix_core' or 'heart_of_reversal'")
@@ -386,6 +421,7 @@ class HeroStatusResponse(BaseModel):
     is_dead: bool
     is_permadead: bool
     current_hp: int
+    max_hp: int | None = None
     resurrection_count: int
     death_cause: Optional[str] = None
     dead_at: Optional[datetime] = None

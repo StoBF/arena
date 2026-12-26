@@ -42,6 +42,7 @@ from app.services.combat_v2.persistence_service import (
 )
 from app.services.combat_v2.room_bridge import CombatV2RoomBridge
 from app.services.combat_v2.runtime_models import CombatantSnapshot
+from app.services.combat_v2.simulation_kernel import run_battle
 from app.services.combat_v2.snapshot_builder import CombatSnapshotBuilder
 
 
@@ -365,13 +366,98 @@ async def test_snapshot_builder_deterministic_one_v_one(async_session):
     ]
     assert first.snapshot_checksum == second.snapshot_checksum
     assert first.seed_fingerprint == second.seed_fingerprint
-    assert first.participants[0].spawn_x_cm == -975
+    assert first.arena_id == "signal_ring_v1"
+    assert first.participants[0].spawn_x_cm == -650
     assert first.participants[0].spawn_z_cm == 0
-    assert first.participants[0].spawn_facing_deg == 90
-    assert first.participants[1].spawn_x_cm == 975
+    assert first.participants[0].spawn_facing_deg == 0
+    assert first.participants[1].spawn_x_cm == 650
     assert first.participants[1].spawn_z_cm == 0
-    assert first.participants[1].spawn_facing_deg == 270
+    assert first.participants[1].spawn_facing_deg == 180
+    legacy = await CombatSnapshotBuilder(async_session, arena_id="arena_skirmish_v2").build_room_battle_snapshot(room.id)
+    assert [(p.spawn_x_cm, p.spawn_z_cm, p.spawn_facing_deg) for p in legacy.participants] == [
+        (-2100, 0, 90), (2100, 0, 270),
+    ]
     assert any("skill_missing_effect_rows" in warning for warning in first.build_warnings)
+
+
+@pytest.mark.asyncio
+async def test_snapshot_builder_loads_generated_fireball_and_traces_candidate(async_session):
+    ua = await _user(async_session, "cv2firea")
+    ub = await _user(async_session, "cv2fireb")
+    skill_code = f"fireball_{uuid4().hex[:8]}"
+    ha = await _hero_with_stats(
+        async_session,
+        owner_id=ua.id,
+        name="FireA",
+        role=HeroRole.CONTROLLER,
+        skill_code=skill_code,
+        missing_effect_rows=True,
+    )
+    hb = await _hero_with_stats(async_session, owner_id=ub.id, name="FireB")
+    room = await _room(
+        async_session,
+        creator_id=ua.id,
+        mode=BattleRoomMode.one_v_one,
+        team_a_ids=[ua.id],
+        team_b_ids=[ub.id],
+        team_a_hero_ids=[ha.id],
+        team_b_hero_ids=[hb.id],
+    )
+
+    initial_state = await CombatSnapshotBuilder(async_session).build_room_battle_snapshot(room.id)
+    caster = initial_state.participants[0]
+    assert caster.skills
+    assert caster.skills[0].skill_code == skill_code
+    assert caster.skills[0].effects
+    diagnostics = caster.snapshot_diagnostics
+    assert diagnostics["hero_id"] == ha.id
+    assert diagnostics["skills_loaded"][0]["skill_code"] == skill_code
+    assert diagnostics["skills_expected_from_catalog"][0]["skill_code"] == skill_code
+    assert diagnostics["skills_compile_errors"]
+    assert diagnostics["perks_loaded"] == []
+    assert diagnostics["perks_compile_errors"] == []
+    assert diagnostics["hero_order_loaded"] is True
+
+    close_participants = [
+        initial_state.participants[0].model_copy(
+            update={
+                # Translate both points by -650 cm. Keep the 900 cm gap,
+                # but put both full footprints inside the authored map.
+                "spawn_x_cm": -650,
+                "spawn_z_cm": 0,
+                "vision_range_cm": 5000,
+            }
+        ),
+        initial_state.participants[1].model_copy(
+            update={
+                "spawn_x_cm": 250,
+                "spawn_z_cm": 0,
+                "vision_range_cm": 5000,
+            }
+        ),
+    ]
+    close_state = initial_state.model_copy(update={"participants": close_participants})
+    result = run_battle(close_state, max_ticks=2, enable_decision_trace=True)
+    rows = result.decision_trace.to_dict()["rows"]
+    candidates = [
+        candidate
+        for row in rows
+        if row["actor"] == caster.combatant_id
+        for candidate in row.get("skill_candidates", [])
+    ]
+    assert any(candidate["skill_code"] == skill_code for candidate in candidates)
+    for candidate in candidates:
+        if candidate["skill_code"] == skill_code and candidate.get("rejected_reason") is not None:
+            assert candidate["rejected_reason"] in {
+                "out_of_range",
+                "not_enough_stamina",
+                "cooldown",
+                "no_target",
+                "projectile_line_blocked",
+                "no_vision",
+                "lower_score_than_basic",
+                "lower_score_than_selected",
+            }
 
 
 @pytest.mark.asyncio
@@ -397,18 +483,19 @@ async def test_snapshot_builder_assigns_stable_five_v_five_spawns(async_session)
     )
 
     state = await CombatSnapshotBuilder(async_session).build_room_battle_snapshot(room.id)
+    assert state.arena_id == "relay_station_v1"
 
     expected = [
-        ("a", 0, -975, 0),
-        ("a", 1, -975, -120),
-        ("a", 2, -975, 120),
-        ("a", 3, -975, -240),
-        ("a", 4, -975, 240),
-        ("b", 0, 975, 0),
-        ("b", 1, 975, -120),
-        ("b", 2, 975, 120),
-        ("b", 3, 975, -240),
-        ("b", 4, 975, 240),
+        ("a", 0, -1300, 0),
+        ("a", 1, -1300, -164),
+        ("a", 2, -1300, 164),
+        ("a", 3, -1300, -328),
+        ("a", 4, -1300, 328),
+        ("b", 0, 1300, 0),
+        ("b", 1, 1300, -164),
+        ("b", 2, 1300, 164),
+        ("b", 3, 1300, -328),
+        ("b", 4, 1300, 328),
     ]
     assert [
         (p.team_id, p.slot_index, p.spawn_x_cm, p.spawn_z_cm)
@@ -441,7 +528,7 @@ async def test_snapshot_builder_same_room_assignment_remains_valid(async_session
 
 @pytest.mark.asyncio
 async def test_persistence_service_writes_prepared_battle_package(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     manifest = _manifest(initial)
 
     result = await CombatV2PersistenceService(async_session).create_prepared_battle_package(
@@ -485,7 +572,7 @@ async def test_persistence_service_writes_prepared_battle_package(async_session)
 
 @pytest.mark.asyncio
 async def test_persistence_service_duplicate_battle_uuid_fails_clearly(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     manifest = _manifest(initial)
     service = CombatV2PersistenceService(async_session)
 
@@ -497,7 +584,7 @@ async def test_persistence_service_duplicate_battle_uuid_fails_clearly(async_ses
 
 @pytest.mark.asyncio
 async def test_persistence_service_enforces_manifest_uniqueness(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     manifest = _manifest(initial)
     service = CombatV2PersistenceService(async_session)
 
@@ -510,7 +597,7 @@ async def test_persistence_service_enforces_manifest_uniqueness(async_session):
 
 @pytest.mark.asyncio
 async def test_persistence_service_enforces_participant_uniqueness(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     manifest = _manifest(initial)
     service = CombatV2PersistenceService(async_session)
 
@@ -523,7 +610,7 @@ async def test_persistence_service_enforces_participant_uniqueness(async_session
 
 @pytest.mark.asyncio
 async def test_persistence_service_rejects_invalid_prepared_manifest(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     bad_manifest = _manifest(initial, event_count=1)
 
     with pytest.raises(CombatV2ConsistencyError):
@@ -535,7 +622,7 @@ async def test_persistence_service_rejects_invalid_prepared_manifest(async_sessi
 
 @pytest.mark.asyncio
 async def test_persistence_service_rejects_manifest_state_mismatch(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     mismatched_initial = initial.model_copy(update={"snapshot_checksum": f"other-{uuid4().hex}"})
     bad_manifest = _manifest(initial).model_copy(update={"initial_state": mismatched_initial})
 
@@ -549,10 +636,10 @@ async def test_persistence_service_rejects_manifest_state_mismatch(async_session
 @pytest.mark.asyncio
 async def test_persistence_duplicate_failure_does_not_poison_session(async_session):
     service = CombatV2PersistenceService(async_session)
-    initial_one = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial_one = _initial_state(battle_uuid=str(uuid4()))
     manifest_one = _manifest(initial_one)
     initial_two = _initial_state(
-        battle_uuid=f"battle-{uuid4().hex}",
+        battle_uuid=str(uuid4()),
         snapshot_checksum=f"checksum-{uuid4().hex}",
         seed_fingerprint=f"seed-{uuid4().hex}",
     )
@@ -572,7 +659,7 @@ async def test_persistence_duplicate_failure_does_not_poison_session(async_sessi
 
 @pytest.mark.asyncio
 async def test_persistence_service_nested_transaction_remains_usable(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
     manifest = _manifest(initial)
     suffix = uuid4().hex[:8]
 
@@ -655,7 +742,7 @@ async def test_room_bridge_prepares_and_persists_battle(async_session):
 
 @pytest.mark.asyncio
 async def test_room_bridge_uses_snapshot_builder_and_persistence_service(async_session):
-    initial = _initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _initial_state(battle_uuid=str(uuid4()))
 
     with patch(
         "app.services.combat_v2.room_bridge.CombatSnapshotBuilder.build_room_battle_snapshot",

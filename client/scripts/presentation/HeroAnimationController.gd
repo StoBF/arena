@@ -19,10 +19,19 @@ func play_action(root: Node, logical_action: String, timing: Dictionary = {}) ->
 		return
 
 	_mapper.play_best_animation(root, action_key, _desired_duration_ms(timing))
+	if bool(timing.get("seek_to_end", false)):
+		var player: AnimationPlayer = _mapper.find_animation_player(root)
+		if player != null and player.current_animation != "":
+			player.seek(player.current_animation_length, true)
+			player.pause()
 
 
 func canonical_action(logical_action: String) -> String:
 	return _mapper.canonical_action(logical_action)
+
+
+func action_policy(logical_action: String) -> Dictionary:
+	return _mapper.action_policy(logical_action)
 
 
 func _find_animation_tree(root: Node) -> AnimationTree:
@@ -87,3 +96,7 @@ func _warn_once(key: String, message: String) -> void:
 		return
 	_warning_keys[key] = true
 	push_warning(message)
+
+
+func duration_ms(timing: Dictionary) -> float:
+	return _desired_duration_ms(timing)

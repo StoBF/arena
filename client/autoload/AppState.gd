@@ -7,19 +7,39 @@ var _user: Dictionary = {}
 var _active_hero_id: int = 0
 var _pending_replay_launch_payload: Dictionary = {}
 
+signal session_changed(user_id: int)
+signal tokens_changed()
+var _session_epoch: int = 0
 
-func store_tokens(access: String, refresh: String) -> void:
+
+func store_tokens(access: String, refresh: String, same_session: bool = false) -> void:
+	if not same_session:
+		_session_epoch += 1
+		var had_user := user_id() != 0
+		_user = {}
+		_active_hero_id = 0
+		_pending_replay_launch_payload = {}
+		if had_user:
+			session_changed.emit(0)
 	_access_token = access
 	_refresh_token = refresh
+	tokens_changed.emit()
 	print("[AppState] Tokens stored (access len=%d)" % access.length())
 
 
+func session_epoch() -> int:
+	return _session_epoch
+
+
 func clear_tokens() -> void:
+	_session_epoch += 1
 	_access_token = ""
 	_refresh_token = ""
 	_user = {}
 	_active_hero_id = 0
 	_pending_replay_launch_payload = {}
+	session_changed.emit(0)
+	tokens_changed.emit()
 	print("[AppState] Tokens cleared")
 
 
@@ -36,10 +56,13 @@ func is_logged_in() -> bool:
 
 
 func set_user(data: Dictionary) -> void:
+	var previous_id: int = user_id()
 	_user = data
-	print("[AppState] User set: id=%s user=%s" % [
+	if previous_id != user_id():
+		session_changed.emit(user_id())
+	print("[AppState] User set: id=%s nickname=%s" % [
 		str(data.get("id", "?")),
-		str(data.get("username", data.get("email", "?"))),
+		str(data.get("nickname", data.get("email", "?"))),
 	])
 
 
@@ -60,10 +83,13 @@ func user_data() -> Dictionary:
 
 
 func display_name() -> String:
-	var uname: String = str(_user.get("username", "")).strip_edges()
-	if uname != "":
-		return uname
-	return str(_user.get("email", "Pilot"))
+	# Legacy profiles may legitimately have a null nickname. Do not render
+	# Variant's '<null>' string, or expose a private email as a public identity.
+	for key: String in ["nickname", "username"]:
+		var value: Variant = _user.get(key)
+		if value is String and not value.strip_edges().is_empty():
+			return value.strip_edges()
+	return "Pilot"
 
 
 func user_id() -> int:
@@ -91,6 +117,10 @@ func set_replay_launch_payload(payload: Dictionary) -> void:
 		str(_pending_replay_launch_payload.get("room_id", "?")),
 		str(_pending_replay_launch_payload.get("data_source", "unknown")),
 	])
+
+
+func has_pending_arena_view() -> bool:
+	return _pending_replay_launch_payload.get("arena_return_result", false) == true
 
 
 func consume_replay_launch_payload() -> Dictionary:

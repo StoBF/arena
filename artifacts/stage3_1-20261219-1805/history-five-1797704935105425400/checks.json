@@ -1,0 +1,17 @@
+{
+  "checks": 41,
+  "failures": [],
+  "files": [
+    {
+      "actor_count": 10,
+      "battle_uuid": "074beac2-1eae-5bdb-96c4-e57d86889309",
+      "checkpoints": 2,
+      "event_order_sha256": "a04430fa3b3d463988d88332d9d2118a5f08fb3a69103e1199db6b2e03154b9f",
+      "events": 19313,
+      "file_sha256": "4dfb6d6d23f85ec544021b24f4bdda16ac9ba0e9f2962056f13a977b8e104920",
+      "final_sha256": "077dfd0e6913cb01e612353050d8b050a8f780cd4d051bbf4308255dc788e7ff",
+      "fixture": "replay-arena-five-89e83d3c.json",
+      "mode": "five_v_five"
+    }
+  ]
+}

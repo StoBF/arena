@@ -30,6 +30,11 @@ from app.schemas.combat_v2_replay import InitialBattleState, ReplayManifest
 from app.services.base_service import BaseService
 from app.services.combat_v2.result_projection import project_completed_battle_result
 from app.services.combat_v2.simulation_kernel import SimulationResult
+from app.services.combat_v2.replay_versioning import evaluate_manifest_compatibility
+from app.services.combat_v2.authority_mode import (
+    CombatV2AuthorityMode,
+    resolve_combat_v2_authority_decision,
+)
 from app.services.tactical_room_cleanup import cleanup_room_terminal_state
 
 
@@ -111,6 +116,25 @@ class CombatV2ReconciliationService(BaseService):
                 room_id=room_id,
                 status="not_recoverable",
                 reason=f"room_not_simulating:{room.status.value}",
+            )
+
+        authority_decision = resolve_combat_v2_authority_decision(room_id)
+        logger.info(
+            "combat_v2.reconciliation_authority room_id=%s effective_mode=%s reason=%s fallback_allowed=%s",
+            room_id,
+            authority_decision.effective_mode.value,
+            authority_decision.reason_code.value,
+            authority_decision.fallback_allowed,
+        )
+        if authority_decision.effective_mode not in (
+            CombatV2AuthorityMode.FULL_AUTHORITY,
+            CombatV2AuthorityMode.AUTHORITY_WITH_LEGACY_FALLBACK,
+        ):
+            await self._end_read_phase()
+            return CombatV2RoomReconciliationResult(
+                room_id=room_id,
+                status="not_recoverable",
+                reason="authority_mode_not_recoverable",
             )
 
         try:
@@ -367,6 +391,21 @@ class CombatV2ReconciliationService(BaseService):
                 f"Combat V2 replay manifest for room {room_id} is not completed."
             )
 
+        compatibility = evaluate_manifest_compatibility(
+            {
+                "replay_schema_version": getattr(manifest_row, "replay_schema_version", None),
+                "event_schema_version": getattr(manifest_row, "event_schema_version", None),
+                "checkpoint_schema_version": getattr(manifest_row, "checkpoint_schema_version", None),
+                "arena_schema_version": getattr(manifest_row, "arena_schema_version", None),
+                "engine_version": getattr(manifest_row, "engine_version", None),
+            },
+            allow_legacy=False,
+        )
+        if not compatibility.ok:
+            raise CombatV2ReconciliationError(
+                f"Replay compatibility {compatibility.code.value} for room {room_id}: {compatibility.message}"
+            )
+
         event_rows = list(
             (
                 await self.session.execute(
@@ -485,6 +524,7 @@ class CombatV2ReconciliationService(BaseService):
             ) from exc
 
         return BattleEvent(
+            schema_version=int(getattr(row, "event_schema_version", 1) or 1),
             battle_uuid=battle_uuid,
             seq=int(row.seq),
             tick=int(row.tick),

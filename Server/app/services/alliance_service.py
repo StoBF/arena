@@ -150,65 +150,70 @@ class AllianceService:
         clan_id:     int,
         user_id:     int,
         currency:    int,
-        resources:   Optional[Dict[str, int]] = None,
-    ) -> AllianceWarChest:
-        await self._assert_clan_leader(clan_id, user_id)
-        await self._assert_in_alliance(alliance_id, clan_id)
-
-        chest = await self._get_chest(alliance_id)
-
-        # Deduct from user balance
-        from app.database.models.user import User
-        user = await self.db.get(User, user_id)
-        if float(user.balance or 0) < currency:
-            raise ValueError("Insufficient balance")
-        user.balance = float(user.balance) - currency
-
-        chest.currency  += currency
-        chest.updated_at = datetime.utcnow()
-
+        resources: Optional[Dict[str, int]] = None,
+        intent: str | None = None,
+    ) -> dict:
+        from app.services.wallet import Wallet, cents, reject
         if resources:
-            for code, qty in resources.items():
-                chest.resources[code] = chest.resources.get(code, 0) + qty
-
-        # Track contribution
-        result = await self.db.execute(
-            select(AllianceMember).where(
-                and_(AllianceMember.alliance_id == alliance_id,
-                     AllianceMember.clan_id     == clan_id)
-            )
-        )
-        m = result.scalar_one_or_none()
-        if m:
-            m.contribution += currency
-
+            # There is no authenticated custody/quantity proof in this payload.
+            reject("UNPROVEN_RESOURCE_DEPOSIT", 410)
+        if type(currency) is not int or currency <= 0:
+            reject("INVALID_WALLET_AMOUNT", 422)
+        if intent is None:
+            reject("DEPOSIT_INTENT_REQUIRED", 422)
+        await self._assert_clan_leader(clan_id, user_id)
+        member = await self.db.scalar(select(AllianceMember).where(
+            AllianceMember.alliance_id == alliance_id, AllianceMember.clan_id == clan_id
+        ).with_for_update().execution_options(populate_existing=True))
+        if member is None:
+            raise ValueError("Clan is not in this alliance")
+        chest = await self.db.scalar(select(AllianceWarChest).where(
+            AllianceWarChest.alliance_id == alliance_id
+        ).with_for_update().execution_options(populate_existing=True))
+        if not chest:
+            raise ValueError("War chest not found")
+        wallet = Wallet(self.db)
+        payer = (await wallet.lock(user_id))[user_id]
+        prior, receipt = await wallet.receipt(user_id, "deposit", "alliance", intent,
+                                               alliance_id, clan_id, currency)
+        if prior is not None:
+            return prior
+        if max(chest.currency, member.contribution) + currency > 2147483647:
+            reject("TREASURY_OVERFLOW")
+        await wallet.post_locked(payer, -cents(currency), "alliance_deposit", [alliance_id, intent],
+                                 counterparty=f"alliance:{alliance_id}")
+        chest.currency += currency
+        chest.updated_at = datetime.utcnow()
+        member.contribution += currency
+        result = dict(alliance_id=alliance_id, chest_currency=chest.currency, chest_resources=chest.resources)
+        await wallet.save(receipt, result)
         await self.db.commit()
-        await self.db.refresh(chest)
-        return chest
+        return result
 
-    # ── Weekly upkeep tick ────────────────────────────────────────────────────
     async def process_upkeep_tick(self, alliance_id: int) -> Dict:
-        alliance = await self._get_alliance(alliance_id)
-        chest    = await self._get_chest(alliance_id)
-
+        from app.services.wallet import Wallet, cents, reject
+        from datetime import timedelta
+        alliance = await self.db.get(Alliance, alliance_id, with_for_update=True, populate_existing=True)
+        chest = await self.db.scalar(select(AllianceWarChest).where(
+            AllianceWarChest.alliance_id == alliance_id).with_for_update().execution_options(populate_existing=True))
+        if not alliance or not chest:
+            raise ValueError("Alliance or treasury not found")
+        now = datetime.utcnow()
+        if chest.last_upkeep_at and now < chest.last_upkeep_at + timedelta(days=7):
+            return {"status": "already_paid", "balance":chest.currency}
         upkeep = alliance.weekly_upkeep
-        if chest.currency >= upkeep:
-            chest.currency      -= upkeep
-            chest.last_upkeep_at = datetime.utcnow()
-            chest.updated_at     = datetime.utcnow()
-            await self.db.commit()
-            return {"status": "paid", "upkeep": upkeep, "balance": chest.currency}
-        else:
-            # Can't pay — no territory bonuses this week
-            await self.db.commit()
-            return {
-                "status":  "defaulted",
-                "upkeep":  upkeep,
-                "deficit": upkeep - chest.currency,
-                "note":    "Territory bonuses suspended until upkeep is paid",
-            }
+        if upkeep <= 0:
+            reject("INVALID_UPKEEP")
+        if chest.currency < upkeep:
+            return {"status": "defaulted", "upkeep":upkeep, "deficit":upkeep - chest.currency,
+                    "note":"Territory bonuses suspended until upkeep is paid"}
+        await Wallet(self.db).system_transfer("alliance_upkeep", [alliance_id, now.date().isoformat()],
+            f"alliance:{alliance_id}", "system:upkeep", cents(upkeep))
+        chest.currency -= upkeep
+        chest.last_upkeep_at = chest.updated_at = now
+        await self.db.commit()
+        return {"status":"paid","upkeep":upkeep,"balance":chest.currency}
 
-    # ── Add XP ────────────────────────────────────────────────────────────────
     async def add_xp(self, alliance_id: int, xp: int) -> Alliance:
         alliance    = await self._get_alliance(alliance_id)
         alliance.xp += xp
@@ -308,7 +313,7 @@ class AllianceService:
                         ClanMember.role == "co_leader",
                     ),
                 )
-            )
+            ).with_for_update().execution_options(populate_existing=True)
         )
         if not result.scalar_one_or_none():
             raise ValueError("Only clan leaders can perform this action")

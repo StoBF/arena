@@ -16,6 +16,7 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy import inspect as sa_inspect
 
 revision: str = "0001_users_nickname"
 down_revision: Union[str, None] = "0001"
@@ -24,10 +25,15 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "users",
-        sa.Column("nickname", sa.String(length=64), nullable=True),
-    )
+    # Fresh databases are created by revision 0001 from current metadata, which
+    # already includes nickname. Existing databases stamped at 0001 may not
+    # have it. Support both histories without duplicate-column failure.
+    columns = {column["name"] for column in sa_inspect(op.get_bind()).get_columns("users")}
+    if "nickname" not in columns:
+        op.add_column(
+            "users",
+            sa.Column("nickname", sa.String(length=64), nullable=True),
+        )
 
 
 def downgrade() -> None:

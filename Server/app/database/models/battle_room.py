@@ -72,6 +72,9 @@ class BattleRoom(Base):
     status          = Column(SAEnum(BattleRoomStatus, name="battle_room_status"),
                              nullable=False, default=BattleRoomStatus.waiting)
 
+    state_version = Column(Integer, nullable=False, default=1, server_default="1")
+    __mapper_args__ = {"version_id_col": state_version}
+
     # Team A = creator's side, Team B = opponent's side (player user ids)
     team_a_ids      = Column(JSON, nullable=False, default=list)   # [user_id, ...]
     team_b_ids      = Column(JSON, nullable=False, default=list)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.services.combat_v2.causal_trace import producer as causal_producer
+
 from dataclasses import dataclass
 from typing import Literal
 
@@ -55,6 +57,7 @@ class AllyTargetScore:
     distance_penalty: int = 0
 
 
+@causal_producer
 def select_best_enemy_target(
     *,
     context: SimulationContext,
@@ -65,6 +68,8 @@ def select_best_enemy_target(
     """Return the highest-scoring alive enemy target in deterministic order."""
 
     enemies = context.alive_combatants(context.enemy_team_id(actor.snapshot.team_id))
+    if context.arena_tactics is not None:
+        enemies = [enemy for enemy in enemies if enemy.snapshot.combatant_id in actor.visible_target_ids]
     perception = getattr(context, "perception_runtime", None)
     if perception is not None and perception.has_evaluated_team(actor.snapshot.team_id):
         enemies = [
@@ -91,6 +96,7 @@ def select_best_enemy_target(
     return ordered[0] if ordered else None
 
 
+@causal_producer
 def select_best_ally_target(
     *,
     context: SimulationContext,
@@ -122,6 +128,7 @@ def select_best_ally_target(
     return ordered[0] if ordered else None
 
 
+@causal_producer
 def score_enemy_target(
     *,
     context: SimulationContext,
@@ -194,6 +201,7 @@ def score_enemy_target(
     )
 
 
+@causal_producer
 def score_ally_target(
     *,
     context: SimulationContext,
@@ -264,7 +272,12 @@ def _enemy_vulnerability_score(
     role_family: RoleFamily,
 ) -> int:
     missing_hp = max(0, int(target.snapshot.max_hp) - int(target.hp))
-    missing_ratio = 0 if int(target.snapshot.max_hp) <= 0 else int((missing_hp * 100) / int(target.snapshot.max_hp))
+    from app.services.combat_v2.qualified_contract import active
+    if active(actor):
+        from app.services.combat_v2.qualified_ai import vulnerability
+        missing_ratio = vulnerability(target)
+    else:
+        missing_ratio = 0 if int(target.snapshot.max_hp) <= 0 else int((missing_hp * 100) / int(target.snapshot.max_hp))
     bonus = min(160, missing_ratio * 2)
     if role_family == "striker" and _role_family(target.snapshot.primary_role) in {"support", "controller"}:
         bonus += 80
@@ -461,6 +474,10 @@ def _distance_sq(source: CombatantRuntime, target: CombatantRuntime) -> int:
 
 
 def _distance_cm(source: CombatantRuntime, target: CombatantRuntime) -> int:
+    from app.services.combat_v2.qualified_contract import active
+    if active(source):
+        from app.services.combat_v2.qualified_geometry import distance
+        return distance(source.position_x_cm,source.position_z_cm,target.position_x_cm,target.position_z_cm)
     return int(round(_distance_sq(source, target) ** 0.5))
 
 

@@ -7,6 +7,7 @@ from typing import Any
 
 from app.schemas.combat_v2_events import BattleEvent, CombatV2EventType
 from app.schemas.combat_v2_replay import InitialBattleState
+from app.services.combat_v2.defense_config import ATTACK_STARTUP_TICKS
 from app.services.combat_v2.balance_telemetry import collect_phase6_movement_telemetry
 from app.services.combat_v2.movement_runtime import decide_movement
 from app.services.combat_v2.runtime_models import CombatantRuntime, CombatantSnapshot, CompiledEffect, CompiledSkill
@@ -220,8 +221,9 @@ def test_ranged_hero_maintains_distance_from_melee_target() -> None:
     )
     move = _events_of_type(result.events, CombatV2EventType.MOVE, actor_id="a0")[0]
 
-    assert move.payload["movement_intent"] in {"kite", "maintain_range"}
-    assert int(move.payload["to"]["x"]) < int(move.payload["from"]["x"])
+    assert move.payload["movement_intent"] == "approach"
+    assert move.payload["basic_attack_range_cm"] == 130
+    assert int(move.payload["to"]["x"]) > int(move.payload["from"]["x"])
 
 
 def test_ranged_hero_kites_when_melee_enemy_is_too_close() -> None:
@@ -235,9 +237,8 @@ def test_ranged_hero_kites_when_melee_enemy_is_too_close() -> None:
         ),
         max_ticks=1,
     )
-    move = _events_of_type(result.events, CombatV2EventType.MOVE, actor_id="a0")[0]
-
-    assert move.payload["movement_intent"] == "kite"
+    assert not _events_of_type(result.events, CombatV2EventType.MOVE, actor_id="a0")
+    assert _events_of_type(result.events, CombatV2EventType.ATTACK_START, actor_id="a0")
 
 
 def test_low_hp_hero_retreats_instead_of_continuing_direct_attack() -> None:
@@ -261,7 +262,7 @@ def test_rooted_and_stunned_heroes_do_not_move_but_silenced_hero_can_move() -> N
         battle_uuid="phase6-control-move",
         participants=[
             _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, role="CONTROLLER", spawn_x_cm=-50, spawn_z_cm=400, basic_attack_range_cm=700, preferred_range_cm=700),
-            _participant(combatant_id="b0", team_id="b", hero_id=2, user_id=2, role="VANGUARD", spawn_x_cm=80, spawn_z_cm=400, basic_attack_range_cm=160),
+            _participant(combatant_id="b0", team_id="b", hero_id=2, user_id=2, role="VANGUARD", spawn_x_cm=250, spawn_z_cm=400, basic_attack_range_cm=160),
         ],
     )
     context = SimulationContext.from_initial_state(state)
@@ -277,28 +278,29 @@ def test_rooted_and_stunned_heroes_do_not_move_but_silenced_hero_can_move() -> N
 
 
 def test_combatant_inside_hazard_chooses_avoid_hazard_intent() -> None:
-    result = run_battle(
-        _initial_state(
-            battle_uuid="phase6-avoid-hazard",
-            participants=[
-                _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, role="STRIKER", spawn_x_cm=520, spawn_z_cm=-420, basic_attack_range_cm=220),
-                _participant(combatant_id="b0", team_id="b", hero_id=2, user_id=2, role="VANGUARD", spawn_x_cm=700, spawn_z_cm=-420, basic_attack_range_cm=180),
-            ],
-        ),
-        max_ticks=1,
+    state = _initial_state(
+        battle_uuid="phase6-avoid-hazard",
+        participants=[
+            _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, role="STRIKER", spawn_x_cm=1200, spawn_z_cm=-800, basic_attack_range_cm=220),
+            _participant(combatant_id="b0", team_id="b", hero_id=2, user_id=2, role="VANGUARD", spawn_x_cm=1500, spawn_z_cm=-800, basic_attack_range_cm=180),
+        ],
     )
-    move = _events_of_type(result.events, CombatV2EventType.MOVE, actor_id="a0")[0]
+    context = SimulationContext.from_initial_state(state)
+    actor = context.combatants_by_id["a0"]
+    target = context.combatants_by_id["b0"]
+    move = TacticalMovementRuntime().select_intent(context=context, combatant=actor, target=target).intent
 
-    assert move.payload["movement_intent"] == "avoid_hazard"
-    assert move.payload["movement_reason"] == "avoid_hazard"
+    assert move is not None
+    assert move.intent_type == "avoid_hazard"
+    assert move.reason == "standing_in_hazard"
 
 
 def test_hazard_avoidance_safe_point_is_deterministic_and_passable() -> None:
     state = _initial_state(
         battle_uuid="phase6-safe-point",
         participants=[
-            _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, role="STRIKER", spawn_x_cm=520, spawn_z_cm=-420),
-            _participant(combatant_id="b0", team_id="b", hero_id=2, user_id=2, role="VANGUARD", spawn_x_cm=700, spawn_z_cm=-420),
+            _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, role="STRIKER", spawn_x_cm=1200, spawn_z_cm=-800),
+            _participant(combatant_id="b0", team_id="b", hero_id=2, user_id=2, role="VANGUARD", spawn_x_cm=1500, spawn_z_cm=-800),
         ],
     )
     context = SimulationContext.from_initial_state(state)
@@ -398,10 +400,10 @@ def test_representative_duel_phase6_telemetry_is_stable_and_explains_pacing() ->
     assert first_telemetry.time_to_first_contact_tick == 0
     assert first_telemetry.first_target_spotted_tick == 0
     assert first_telemetry.time_to_first_damage_tick is not None
-    assert first_telemetry.time_to_first_damage_tick <= 5
-    assert first_telemetry.total_move_events == 7
-    assert first_telemetry.movement_intent_counts == {"approach": 7}
-    assert first_telemetry.path_debug_move_events == 0
+    assert first_telemetry.time_to_first_damage_tick <= 5 + max(ATTACK_STARTUP_TICKS.values())
+    assert first_telemetry.total_move_events == 8
+    assert first_telemetry.movement_intent_counts == {"approach": 8}
+    assert first_telemetry.path_debug_move_events == 8
     assert first_telemetry.movement_intent_counts.get("kite", 0) == 0
     assert first_telemetry.movement_intent_counts.get("maintain_range", 0) == 0
     assert first_telemetry.movement_intent_counts.get("retreat", 0) == 0
@@ -420,12 +422,13 @@ def test_observed_short_duel_was_not_caused_by_kiting_or_pathing() -> None:
         simulation_result=result,
     )
 
-    assert telemetry.total_ticks < 300
+    assert result.end_reason == "elimination"
+    assert telemetry.total_ticks < 900  # Defense and startup extend the historical short duel.
     assert telemetry.time_to_first_contact_tick == 0
     assert telemetry.first_target_spotted_tick == 0
-    assert telemetry.time_to_first_damage_tick == 3
-    assert telemetry.movement_intent_counts == {"approach": 7}
-    assert telemetry.path_debug_move_events == 0
+    assert 4 <= telemetry.time_to_first_damage_tick <= 4 + max(ATTACK_STARTUP_TICKS.values())
+    assert telemetry.movement_intent_counts == {"approach": 8}
+    assert telemetry.path_debug_move_events == 8
 
 
 def test_tactical_profile_role_rules_are_stable() -> None:
@@ -440,8 +443,9 @@ def test_tactical_profile_role_rules_are_stable() -> None:
     profile = TacticalMovementRuntime().profile_for(support)
 
     assert profile.regroup_enabled is True
-    assert profile.kite_enabled is True
-    assert profile.retreat_hp_pct == 0.35
+    assert profile.kite_enabled is False
+    assert profile.preferred_range_cm == 130
+    assert profile.retreat_hp_pct == 0.28
 
 
 def test_basic_attack_is_blocked_by_central_obstacle() -> None:
@@ -449,8 +453,8 @@ def test_basic_attack_is_blocked_by_central_obstacle() -> None:
         _initial_state(
             battle_uuid="phase6-blocked-basic-attack",
             participants=[
-                _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, role="VANGUARD", spawn_x_cm=-150, spawn_z_cm=0, basic_attack_range_cm=400, preferred_range_cm=180, move_speed_cm_per_tick=80),
-                _participant(combatant_id="b0", team_id="b", hero_id=2, user_id=2, role="VANGUARD", spawn_x_cm=150, spawn_z_cm=0, basic_attack_range_cm=400, preferred_range_cm=180, move_speed_cm_per_tick=80),
+                _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, role="VANGUARD", spawn_x_cm=-300, spawn_z_cm=0, basic_attack_range_cm=700, preferred_range_cm=180, move_speed_cm_per_tick=80),
+                _participant(combatant_id="b0", team_id="b", hero_id=2, user_id=2, role="VANGUARD", spawn_x_cm=300, spawn_z_cm=0, basic_attack_range_cm=700, preferred_range_cm=180, move_speed_cm_per_tick=80),
             ],
         ),
         max_ticks=1,
@@ -465,11 +469,11 @@ def test_basic_attack_works_without_blocker() -> None:
         _initial_state(
             battle_uuid="phase6-clear-basic-attack",
             participants=[
-                _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, role="VANGUARD", spawn_x_cm=-150, spawn_z_cm=700, basic_attack_range_cm=400, preferred_range_cm=180),
-                _participant(combatant_id="b0", team_id="b", hero_id=2, user_id=2, role="VANGUARD", spawn_x_cm=150, spawn_z_cm=700, basic_attack_range_cm=400, preferred_range_cm=180),
+                _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, role="VANGUARD", spawn_x_cm=-60, spawn_z_cm=1200, basic_attack_range_cm=130, preferred_range_cm=130),
+                _participant(combatant_id="b0", team_id="b", hero_id=2, user_id=2, role="VANGUARD", spawn_x_cm=60, spawn_z_cm=1200, basic_attack_range_cm=130, preferred_range_cm=130),
             ],
         ),
-        max_ticks=1,
+        max_ticks=6,
     )
 
     assert _events_of_type(result.events, CombatV2EventType.ATTACK)
@@ -486,7 +490,7 @@ def test_targeted_skill_is_blocked_by_los_and_projectile_obstacle() -> None:
                     hero_id=1,
                     user_id=1,
                     role="CONTROLLER",
-                    spawn_x_cm=-150,
+                    spawn_x_cm=-300,
                     spawn_z_cm=0,
                     basic_attack_range_cm=0,
                     preferred_range_cm=400,
@@ -498,7 +502,7 @@ def test_targeted_skill_is_blocked_by_los_and_projectile_obstacle() -> None:
                     hero_id=2,
                     user_id=2,
                     role="VANGUARD",
-                    spawn_x_cm=150,
+                    spawn_x_cm=300,
                     spawn_z_cm=0,
                     basic_attack_range_cm=0,
                     preferred_range_cm=180,
@@ -527,25 +531,25 @@ def test_move_segment_does_not_cross_blocking_obstacle() -> None:
     for event in _events_of_type(result.events, CombatV2EventType.MOVE):
         start = event.payload["from"]
         end = event.payload["to"]
-        assert not (-120 <= int(end["x"]) <= 120 and -160 <= int(end["z"]) <= 160)
-        assert not (int(start["x"]) < -120 and int(end["x"]) > 120 and -160 <= int(end["z"]) <= 160)
+        assert not (-180 <= int(end["x"]) <= 180 and -260 <= int(end["z"]) <= 260)
+        assert not (int(start["x"]) < -180 and int(end["x"]) > 180 and -260 <= int(end["z"]) <= 260)
 
 
 def test_terrain_utility_scores_fire_water_cover_and_immunity() -> None:
-    normal = _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, role="STRIKER", spawn_x_cm=520, spawn_z_cm=-420)
+    normal = _participant(combatant_id="a0", team_id="a", hero_id=1, user_id=1, role="STRIKER", spawn_x_cm=1200, spawn_z_cm=-800)
     opponent = _participant(combatant_id="b0", team_id="b", hero_id=2, user_id=2, role="VANGUARD", spawn_x_cm=900, spawn_z_cm=0)
     context = SimulationContext.from_initial_state(_initial_state(participants=[normal, opponent], battle_uuid="phase6-terrain-utility"))
     arena = context.arena_runtime
     assert arena is not None
 
-    normal_runtime = CombatantRuntime(snapshot=normal, hp=normal.starting_hp, stamina=normal.starting_stamina, position_x_cm=520, position_z_cm=-420, facing_deg=0)
+    normal_runtime = CombatantRuntime(snapshot=normal, hp=normal.starting_hp, stamina=normal.starting_stamina, position_x_cm=1200, position_z_cm=-800, facing_deg=0)
     immune_snapshot = normal.model_copy(update={"tag_codes": ["fire_immune"]})
     healing_snapshot = normal.model_copy(update={"tag_codes": ["fire_healing"], "starting_hp": 100})
-    immune_runtime = CombatantRuntime(snapshot=immune_snapshot, hp=immune_snapshot.starting_hp, stamina=immune_snapshot.starting_stamina, position_x_cm=520, position_z_cm=-420, facing_deg=0)
-    healing_runtime = CombatantRuntime(snapshot=healing_snapshot, hp=100, stamina=healing_snapshot.starting_stamina, position_x_cm=520, position_z_cm=-420, facing_deg=0)
+    immune_runtime = CombatantRuntime(snapshot=immune_snapshot, hp=immune_snapshot.starting_hp, stamina=immune_snapshot.starting_stamina, position_x_cm=1200, position_z_cm=-800, facing_deg=0)
+    healing_runtime = CombatantRuntime(snapshot=healing_snapshot, hp=100, stamina=healing_snapshot.starting_stamina, position_x_cm=1200, position_z_cm=-800, facing_deg=0)
 
-    assert evaluate_position_terrain_utility(normal_runtime, {"x": 520, "z": -420}, arena).score < 0
-    assert evaluate_position_terrain_utility(immune_runtime, {"x": 520, "z": -420}, arena).score >= 0
-    assert evaluate_position_terrain_utility(healing_runtime, {"x": 520, "z": -420}, arena).score > 0
-    assert evaluate_position_terrain_utility(normal_runtime, {"x": -520, "z": 420}, arena).score < 0
-    assert evaluate_position_terrain_utility(normal_runtime, {"x": -660, "z": 0}, arena).score > 0
+    assert evaluate_position_terrain_utility(normal_runtime, {"x": 1200, "z": -800}, arena).score < 0
+    assert evaluate_position_terrain_utility(immune_runtime, {"x": 1200, "z": -800}, arena).score >= 0
+    assert evaluate_position_terrain_utility(healing_runtime, {"x": 1200, "z": -800}, arena).score > 0
+    assert evaluate_position_terrain_utility(normal_runtime, {"x": -1200, "z": 800}, arena).score < 0
+    assert evaluate_position_terrain_utility(normal_runtime, {"x": -1400, "z": -400}, arena).score > 0

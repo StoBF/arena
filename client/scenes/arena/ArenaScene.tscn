@@ -29,6 +29,10 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+offset_left = 14.0
+offset_top = 10.0
+offset_right = -14.0
+offset_bottom = -10.0
 theme_override_constants/separation = 4
 
 [node name="TopBar" type="PanelContainer" parent="MainLayout"]
@@ -262,8 +266,9 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Waiting for opponent..."
 horizontal_alignment = 1
+autowrap_mode = 3
 
-[node name="VSContainer" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox"]
+[node name="VSContainer" type="BoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox"]
 layout_mode = 2
 size_flags_vertical = 3
 alignment = 1
@@ -296,6 +301,7 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "You"
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="VSLabel" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer"]
 unique_name_in_owner = true
@@ -333,8 +339,9 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Waiting..."
 horizontal_alignment = 1
+autowrap_mode = 3
 
-[node name="RoomActionButtons" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox"]
+[node name="RoomActionButtons" type="BoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox"]
 layout_mode = 2
 alignment = 1
 
@@ -394,10 +401,10 @@ text = "Room: -"
 unique_name_in_owner = true
 layout_mode = 2
 text = "Status: Waiting"
+autowrap_mode = 3
 
 [node name="OpponentInfoPanel" type="PanelContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox"]
 layout_mode = 2
-size_flags_vertical = 3
 
 [node name="OpponentInfoMargin" type="MarginContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/OpponentInfoPanel"]
 layout_mode = 2
@@ -420,82 +427,14 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Not joined"
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="OpponentHeroLabel" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/OpponentInfoPanel/OpponentInfoMargin/OpponentInfoVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Hero: -"
 horizontal_alignment = 1
-
-[node name="ChatPanel" type="PanelContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="ChatMargin" type="MarginContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 6
-
-[node name="ChatContent" type="VBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="ChatTabs" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="RoomTabBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
-unique_name_in_owner = true
-layout_mode = 2
-toggle_mode = true
-button_pressed = true
-button_group = SubResource("chat_tabs_group")
-text = "Room"
-
-[node name="GeneralTabBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
-unique_name_in_owner = true
-layout_mode = 2
-toggle_mode = true
-button_group = SubResource("chat_tabs_group")
-text = "General"
-
-[node name="TradeTabBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
-unique_name_in_owner = true
-layout_mode = 2
-toggle_mode = true
-button_group = SubResource("chat_tabs_group")
-text = "Trade"
-
-[node name="PrivateTabBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
-unique_name_in_owner = true
-layout_mode = 2
-toggle_mode = true
-button_group = SubResource("chat_tabs_group")
-text = "Private"
-
-[node name="ChatMessages" type="RichTextLabel" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 3
-bbcode_enabled = true
-scroll_following = true
-
-[node name="ChatInputRow" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="ChatInput" type="LineEdit" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatInputRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-placeholder_text = "Type message..."
-
-[node name="SendBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatInputRow"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Send"
+autowrap_mode = 3
 
 [node name="MatchPanel" type="VBoxContainer" parent="MainLayout/ArenaStatePanel"]
 unique_name_in_owner = true
@@ -576,11 +515,5 @@ text = "Back to Arena"
 [connection signal="item_selected" from="MainLayout/ArenaStatePanel/RoomViewPanel/LeftPanel/LeftMargin/LeftVBox/HeroList" to="." method="_on_hero_selected_in_room"]
 [connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/RoomActionButtons/ReadyBtn" to="." method="_on_ready_pressed"]
 [connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/RoomActionButtons/LeaveRoomBtn" to="." method="_on_leave_room_pressed"]
-[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs/RoomTabBtn" to="." method="_on_room_tab"]
-[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs/GeneralTabBtn" to="." method="_on_general_tab"]
-[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs/TradeTabBtn" to="." method="_on_trade_tab"]
-[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs/PrivateTabBtn" to="." method="_on_private_tab"]
-[connection signal="text_submitted" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatInputRow/ChatInput" to="." method="_on_chat_submitted"]
-[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatInputRow/SendBtn" to="." method="_on_send_chat"]
 [connection signal="pressed" from="MainLayout/ArenaStatePanel/ResultPanel/ResultButtons/OpenReplayBtn" to="." method="_on_open_replay_pressed"]
 [connection signal="pressed" from="MainLayout/ArenaStatePanel/ResultPanel/ResultButtons/BackToArenaBtn" to="." method="_on_back_to_arena_pressed"]

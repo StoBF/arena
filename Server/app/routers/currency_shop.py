@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Header
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -55,6 +55,7 @@ async def list_packages() -> Dict[str, Any]:
 @router.post("/checkout")
 async def create_checkout(
     body:      CheckoutIn,
+    intent_id: str | None = Header(None, alias="Idempotency-Key"),
     user_info: dict = Depends(get_current_user_info),
     db:        AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
@@ -64,7 +65,7 @@ async def create_checkout(
     """
     try:
         return await currency_shop_service.create_payment_intent(
-            db, user_info["user_id"], body.package_id
+            db, user_info["user_id"], body.package_id, intent_id=intent_id
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -130,24 +131,7 @@ async def hero_gen_boost(
     Tier 1: +5% потужності, Tier 2: +15%, Tier 3: +30%.
     Вартість налаштовується в game_config.yaml → hero_generation.tier_boost.
     """
-    from app.database.models.user import User
-    tier = body.tier
-    cost = cfg.hero_generation.tier_cost(tier)
-    boost = cfg.hero_generation.tier_power_boost(tier)
-
-    user = await db.get(User, user_info["user_id"])
-    if not user:
-        raise HTTPException(404, "User not found")
-    if float(user.balance or 0) < cost:
-        raise HTTPException(400, f"Insufficient gold. Need {cost}, have {float(user.balance or 0)}")
-
-    user.balance = float(user.balance) - cost
-    await db.commit()
-
-    return {
-        "tier":          tier,
-        "cost_gold":     cost,
-        "power_boost_pct": boost,
-        "balance_after": float(user.balance),
-        "note":          f"Next hero generation will be {boost}% stronger.",
-    }
+    # The old command charged without issuing a durable entitlement. The
+    # supported generation command binds the boost to its actor/UUID receipt.
+    raise HTTPException(410, detail={"code": "UNBOUND_GENERATION_BOOST_RETIRED",
+        "message": "Use POST /heroes/generate with boost_amount and Idempotency-Key."})

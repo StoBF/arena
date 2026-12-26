@@ -1,0 +1,9 @@
+{
+  "profile": "local",
+  "profiles": {
+	"local": {"host": "10.163.134.163", "http_port": 8081, "ws_port": 8081, "use_https": false},
+	"lan": {"host": "10.163.134.163", "http_port": 8081, "ws_port": 8081, "use_https": false},
+	"custom": {"host": "10.163.134.163", "http_port": 8081, "ws_port": 8081, "use_https": false}
+  },
+  "status_endpoint": "/server/status"
+}

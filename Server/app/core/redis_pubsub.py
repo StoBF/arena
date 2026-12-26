@@ -45,6 +45,7 @@ else:
 
 # Канали: general, trade, private:{user_id}
 AUCTIONS_UPDATES_CHANNEL = "auctions:updates"
+CRAFT_UPDATES_CHANNEL = "craft:updates"
 
 
 def get_channel_name(channel: str, user_id: Optional[int] = None) -> str:
@@ -58,21 +59,30 @@ async def publish_message(channel: str, message: dict, user_id: Optional[int] = 
     chan = get_channel_name(channel, user_id)
     await redis_pubsub.publish(chan, json.dumps(message))
 
-async def subscribe_channel(channel: str, user_id: Optional[int] = None) -> AsyncGenerator[dict, None]:
+async def subscribe_channel(channel: str, user_id: Optional[int] = None, *, on_subscribed=None) -> AsyncGenerator[dict, None]:
     chan = get_channel_name(channel, user_id)
     pubsub = redis_pubsub.pubsub()
     await pubsub.subscribe(chan)
     try:
+        if on_subscribed is not None:
+            await on_subscribed()
         async for msg in pubsub.listen():
             if msg["type"] == "message":
                 yield json.loads(msg["data"])
     finally:
         await pubsub.unsubscribe(chan)
-        await pubsub.close() 
+        if hasattr(pubsub, "aclose"):
+            await pubsub.aclose()
+        else:
+            await pubsub.close()
 
 
 async def publish_auction_update(message: dict):
     await redis_pubsub.publish(AUCTIONS_UPDATES_CHANNEL, json.dumps(message))
+
+
+async def publish_craft_update(message: dict):
+    await redis_pubsub.publish(CRAFT_UPDATES_CHANNEL, json.dumps(message))
 
 
 async def subscribe_auction_updates() -> AsyncGenerator[dict, None]:

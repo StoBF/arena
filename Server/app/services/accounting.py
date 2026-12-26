@@ -1,52 +1,29 @@
 from decimal import Decimal
-from sqlalchemy.future import select
-from sqlalchemy import func
-from app.services.base_service import BaseService
-from app.database.models.user import User
-from app.database.models.currency_transaction import CurrencyTransaction
-from fastapi import HTTPException
 from typing import Optional
+from fastapi import HTTPException
+from app.services.base_service import BaseService
+from app.services.wallet import Wallet, cents, money, adjust_reserved
+from app.database.models.currency_transaction import CurrencyTransaction
+
 
 class AccountingService(BaseService):
-    async def adjust_balance(self, user_id: int, amount: Decimal, tx_type: str, reference_id: Optional[int] = None, field: str = "balance"):
-        """
-        Adjust user's `balance` or `reserved` and record a ledger entry.
-        This helper **never** begins its own transaction; the caller should manage
-        transactions.  It simply locks the user row, updates the field, and adds
-        a `CurrencyTransaction` record.  Removing its own transaction prevents
-        nested transaction errors in tests where a surrounding transaction is
-        already active.
-        """
-        amount = Decimal(amount)
-
-        # Lock user row
-        result = await self.session.execute(
-            select(User).where(User.id == user_id).with_for_update()
-        )
-        user = result.scalars().first()
-        if not user:
-            raise HTTPException(404, "User not found for balance adjustment")
-
-        if field == "balance":
-            new_val = (user.balance + amount).quantize(Decimal('0.01'))
-            if new_val < 0:
-                raise HTTPException(400, "Insufficient funds")
-            user.balance = new_val
-        elif field == "reserved":
-            new_val = (user.reserved + amount).quantize(Decimal('0.01'))
-            if new_val < 0:
-                raise HTTPException(400, "Reserved balance cannot be negative")
-            user.reserved = new_val
+    async def adjust_balance(self, user_id: int, amount: Decimal, tx_type: str,
+                             reference_id: Optional[int] = None, field: str = "balance", *,
+                             business_id=None, counterparty=None):
+        """Domain reservation/legacy journal adapter. Caller owns commit and resource locks."""
+        minor = cents(amount)
+        if not minor:
+            raise HTTPException(422, detail={"code": "INVALID_WALLET_AMOUNT"})
+        wallet = Wallet(self.session)
+        user = (await wallet.lock(user_id))[user_id]
+        if field == "reserved":
+            adjust_reserved(user, minor)
+        elif field == "balance":
+            identity = business_id if business_id is not None else reference_id
+            await wallet.post_locked(user, minor, tx_type, identity, counterparty=counterparty)
         else:
-            raise HTTPException(400, f"Unknown field '{field}'")
-
-        # Record transaction
-        tx = CurrencyTransaction(
-            user_id=user_id,
-            amount=amount.quantize(Decimal('0.01')),
-            type=tx_type,
-            reference_id=reference_id
-        )
+            raise HTTPException(400, detail={"code":"UNSUPPORTED_WALLET_FIELD"})
+        tx = CurrencyTransaction(user_id=user_id, amount=money(minor), type=tx_type, reference_id=reference_id)
         self.session.add(tx)
         await self.session.flush()
         return tx

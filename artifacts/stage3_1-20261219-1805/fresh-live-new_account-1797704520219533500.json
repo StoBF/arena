@@ -1,0 +1,296 @@
+{
+  "database": "arena_stage31_1219_fresh_test",
+  "step": "new_account",
+  "epoch": 1797704520.219527,
+  "http": [
+    {
+      "method": "GET",
+      "path": "/health/ready",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.491
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "actor": 1,
+      "status": 200,
+      "seconds": 1.552
+    },
+    {
+      "method": "POST",
+      "path": "/heroes/generate",
+      "actor": 1,
+      "status": 200,
+      "seconds": 3.099
+    },
+    {
+      "method": "GET",
+      "path": "/heroes/1/training",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.905
+    },
+    {
+      "method": "POST",
+      "path": "/heroes/1/training/accept",
+      "actor": 1,
+      "status": 409,
+      "seconds": 0.92
+    },
+    {
+      "method": "GET",
+      "path": "/heroes/1/training",
+      "actor": 1,
+      "status": 200,
+      "seconds": 1.626
+    },
+    {
+      "method": "GET",
+      "path": "/heroes/1/training",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.887
+    },
+    {
+      "method": "GET",
+      "path": "/heroes/1/training",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.761
+    },
+    {
+      "method": "GET",
+      "path": "/training/fd3a6faf-bee2-4a87-81ca-05da399368da",
+      "actor": 1,
+      "status": 200,
+      "seconds": 0.7
+    },
+    {
+      "method": "POST",
+      "path": "/heroes/1/training/accept",
+      "actor": 1,
+      "status": 200,
+      "seconds": 1.202
+    }
+  ],
+  "probes": [
+    {
+      "action": "accept",
+      "exit": 0,
+      "result": "lessons-live-accept-1366x768-1797704543733274000\\RESULT.json"
+    },
+    {
+      "action": "active",
+      "exit": 0,
+      "result": "lessons-live-active-1366x768-1797704568772863300\\RESULT.json"
+    },
+    {
+      "action": "report",
+      "exit": 0,
+      "result": "lessons-live-report-1366x768-1797704694176285000\\RESULT.json"
+    }
+  ],
+  "conditions": {
+    "new_registration": true,
+    "new_generation": true,
+    "skills": 0,
+    "gear": 0,
+    "balance": 0,
+    "reserved": 0
+  },
+  "ticks": [
+    [
+      8,
+      "RUNNING",
+      1.899
+    ],
+    [
+      10,
+      "RUNNING",
+      5.427
+    ],
+    [
+      12,
+      "RUNNING",
+      8.967
+    ],
+    [
+      13,
+      "RUNNING",
+      11.708
+    ],
+    [
+      14,
+      "RUNNING",
+      14.262
+    ],
+    [
+      15,
+      "RUNNING",
+      35.238
+    ],
+    [
+      17,
+      "LEASED",
+      37.371
+    ],
+    [
+      19,
+      "RUNNING",
+      42.442
+    ],
+    [
+      20,
+      "LEASED",
+      45.649
+    ],
+    [
+      21,
+      "RUNNING",
+      48.997
+    ],
+    [
+      22,
+      "RUNNING",
+      51.661
+    ],
+    [
+      23,
+      "RUNNING",
+      54.063
+    ],
+    [
+      24,
+      "RUNNING",
+      57.179
+    ],
+    [
+      25,
+      "RUNNING",
+      60.167
+    ],
+    [
+      26,
+      "RUNNING",
+      63.426
+    ],
+    [
+      27,
+      "RUNNING",
+      67.102
+    ],
+    [
+      28,
+      "RUNNING",
+      71.069
+    ],
+    [
+      29,
+      "RUNNING",
+      73.11
+    ],
+    [
+      30,
+      "RUNNING",
+      75.673
+    ],
+    [
+      32,
+      "QUEUED",
+      78.96
+    ],
+    [
+      33,
+      "RUNNING",
+      83.438
+    ],
+    [
+      34,
+      "RUNNING",
+      85.485
+    ],
+    [
+      36,
+      "RUNNING",
+      87.821
+    ],
+    [
+      37,
+      "RUNNING",
+      90.36
+    ],
+    [
+      38,
+      "RUNNING",
+      92.886
+    ],
+    [
+      39,
+      "RUNNING",
+      95.346
+    ],
+    [
+      40,
+      "COMPLETED",
+      97.31
+    ]
+  ],
+  "session": {
+    "schema": "lesson_v1",
+    "id": "fd3a6faf-bee2-4a87-81ca-05da399368da",
+    "hero_id": 1,
+    "owner_epoch": 1,
+    "state": "COMPLETED",
+    "wait_reason": null,
+    "estimated_start": null,
+    "started_at": "2026-12-19T18:22:42.030245Z",
+    "completed_at": "2026-12-19T18:24:46.069728Z",
+    "block": 40,
+    "blocks": 40,
+    "report": {
+      "opportunities": 32,
+      "successes": 0,
+      "attempts": 0,
+      "false_reactions": 0,
+      "late": 7,
+      "insufficient_stamina": 0,
+      "mastery": 3,
+      "promoted": false,
+      "reason": "regression",
+      "before": {
+        "opportunities": 32,
+        "successes": 0
+      },
+      "after": {
+        "opportunities": 32,
+        "successes": 0
+      }
+    }
+  },
+  "progress": {
+    "battle_xp": 0,
+    "mastery": 3,
+    "samples": 32,
+    "policy_revision": 0,
+    "approved_revisions": [
+      0
+    ]
+  },
+  "quota": "CONSUMED",
+  "delivery": [
+    [
+      "COMPLETED",
+      40,
+      40,
+      null,
+      "DELIVERED",
+      "CONSUMED",
+      1,
+      0
+    ]
+  ],
+  "other_tables": 190,
+  "changes": [],
+  "passed": true
+}

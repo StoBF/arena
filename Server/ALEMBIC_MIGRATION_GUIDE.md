@@ -2,10 +2,16 @@
 
 ## Overview
 
-A single migration (`0001`) creates **all tables** from the current
-SQLAlchemy models via `Base.metadata.create_all()`.  The migration is
-**idempotent** (`checkfirst=True`) and works on both PostgreSQL and
-SQLite.
+The repository contains an incremental migration chain. As of 2026-12-06
+its head is `0057_chat_contacts`, following `0056_sponsor_board_bindings`.
+Use `alembic heads` to determine the head of the checkout you actually deploy.
+The April runtime contract snapshot records an older installation at revision
+`0022`; it is not evidence that a retained database matches the current code.
+
+Ordinary Control Center startup does not migrate or stamp the database. For a
+retained database, first preserve a backup and rehearse its upgrade and restore
+on an isolated copy. Never stamp an existing database merely to bypass missing
+tables. See the current [operator guide](../../artifacts/server-release-20261206/OPERATOR_GUIDE_UK.txt).
 
 The `env.py` safety filter prevents autogenerate from ever emitting
 `DROP TABLE`, `DROP COLUMN`, `DROP INDEX`, or `DROP CONSTRAINT`
@@ -14,7 +20,7 @@ operations.
 ## Migration Chain
 
 ```
-0001 (head)  Initial schema — all tables from current models
+0001 ... 0056_sponsor_board_bindings -> 0057_chat_contacts (current head)
 ```
 
 ## Configuration
@@ -53,8 +59,9 @@ Creates all tables defined in the current SQLAlchemy models.
 alembic stamp head
 ```
 
-Marks the database as up-to-date **without** running any SQL. Use this
-once on databases that were bootstrapped with `Base.metadata.create_all()`.
+Stamping changes only Alembic bookkeeping and does not create missing columns,
+tables, or data. Use it only after independently proving the complete schema
+matches that exact revision. It is not a startup repair for retained databases.
 
 ### Full Reset (drop everything and recreate)
 

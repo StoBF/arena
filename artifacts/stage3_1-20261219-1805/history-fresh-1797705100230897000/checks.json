@@ -1,0 +1,50 @@
+{
+  "checks": 97,
+  "failures": [],
+  "files": [
+    {
+      "actor_count": 2,
+      "battle_uuid": "dbde5c1c-4f3d-5a1f-acad-16b6d81b1581",
+      "checkpoints": 2,
+      "event_order_sha256": "03598a227dda88b764ef1a1ff6c201095b7dc8d5dd073efb6bc67337d58450ba",
+      "events": 1107,
+      "file_sha256": "7af41713bfee5c2d4f6f1cfe4c7c90c3bdf53ba9022fa83bfe09326f1587af26",
+      "final_sha256": "8924f08c9aaab949a66c0b3a7c459a664a4f4aa462feb0090d057362d85599a7",
+      "fixture": "battle-4.json",
+      "mode": "one_v_one"
+    },
+    {
+      "actor_count": 2,
+      "battle_uuid": "cd9ae08d-73f7-5697-a566-09e11ebb3e75",
+      "checkpoints": 2,
+      "event_order_sha256": "ecd4e9c6f7bfd8d1c7159f027637e8c2fa758b7bfc0a9268d707f104bf209cde",
+      "events": 844,
+      "file_sha256": "36e56f75f08a0c8ce3f8946f870261ca0066de75b0c6e9793fe00998035c6ae1",
+      "final_sha256": "8d58ba810421a3b503f7fd665abca0cf1415abc477f6e083fdc9a17efb1af131",
+      "fixture": "battle-5.json",
+      "mode": "one_v_one"
+    },
+    {
+      "actor_count": 2,
+      "battle_uuid": "8cffa71b-d38b-5766-9c2f-84afaf61aff3",
+      "checkpoints": 2,
+      "event_order_sha256": "b041641958ea1ce0a86f67024add13054a25b72c6e8ce69123c137f8eaaac6de",
+      "events": 1037,
+      "file_sha256": "e8b71e0d4e1fc6e1ddb57733111d34b5b94146603dae074b15335cd135520462",
+      "final_sha256": "c9691013e326c76259c729642c776ec2cc9f222341f45a422aa07512a4004a6e",
+      "fixture": "battle-6.json",
+      "mode": "one_v_one"
+    },
+    {
+      "actor_count": 2,
+      "battle_uuid": "2e2ebd1b-0b8b-5dfd-890f-24b9fd0e2b34",
+      "checkpoints": 2,
+      "event_order_sha256": "314525cb2e8e7b185f5a6e432e603be1d5b580c4ca744caf40a2cb92230a8d28",
+      "events": 1118,
+      "file_sha256": "fd32d72ce4cb0fee89afcab5eebd08c4802e328fdbb09fba9b30cea56d0d5cf6",
+      "final_sha256": "47d50b93f0515c64158919bffd80c4c71326387b6a88fcdf26a66b7e9d3ef286",
+      "fixture": "battle-7.json",
+      "mode": "one_v_one"
+    }
+  ]
+}

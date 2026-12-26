@@ -1,0 +1,75 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat_replay/CanonicalArenaScene.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/arena/neutral_venue_panel.svg" id="NeutralVenue"]
+[sub_resource type="PlaneMesh" id="Plane"]
+size = Vector2(1, 1)
+[sub_resource type="BoxMesh" id="Boundary"]
+
+[sub_resource type="QuadMesh" id="BoardQuad"]
+size = Vector2(4, 1)
+[sub_resource type="StandardMaterial3D" id="BoardMaterial0"]
+resource_local_to_scene = true
+shading_mode = 0
+cull_mode = 2
+albedo_texture = ExtResource("NeutralVenue")
+[sub_resource type="StandardMaterial3D" id="BoardMaterial1"]
+resource_local_to_scene = true
+shading_mode = 0
+cull_mode = 2
+albedo_texture = ExtResource("NeutralVenue")
+
+[node name="CanonicalArena" type="Node3D"]
+script = ExtResource("1")
+arena_id = "signal_ring_v1"
+combatant_root_path = NodePath("RuntimeRoots/CombatantRoot")
+projectile_root_path = NodePath("RuntimeRoots/ProjectileRoot")
+aoe_root_path = NodePath("RuntimeRoots/AoeRoot")
+debug_root_path = NodePath("RuntimeRoots/DebugRoot")
+floor_path = NodePath("Visuals/Floor")
+boundaries_path = NodePath("Visuals/Boundaries")
+
+[node name="Visuals" type="Node3D" parent="."]
+[node name="Floor" type="MeshInstance3D" parent="Visuals"]
+mesh = SubResource("Plane")
+[node name="Boundaries" type="Node3D" parent="Visuals"]
+[node name="North" type="MeshInstance3D" parent="Visuals/Boundaries"]
+mesh = SubResource("Boundary")
+[node name="South" type="MeshInstance3D" parent="Visuals/Boundaries"]
+mesh = SubResource("Boundary")
+[node name="East" type="MeshInstance3D" parent="Visuals/Boundaries"]
+mesh = SubResource("Boundary")
+[node name="West" type="MeshInstance3D" parent="Visuals/Boundaries"]
+mesh = SubResource("Boundary")
+[node name="SpawnPoints" type="Node3D" parent="."]
+[node name="TeamA" type="Node3D" parent="SpawnPoints"]
+[node name="TeamB" type="Node3D" parent="SpawnPoints"]
+[node name="RuntimeRoots" type="Node3D" parent="."]
+[node name="CombatantRoot" type="Node3D" parent="RuntimeRoots"]
+[node name="ProjectileRoot" type="Node3D" parent="RuntimeRoots"]
+[node name="AoeRoot" type="Node3D" parent="RuntimeRoots"]
+[node name="DebugRoot" type="Node3D" parent="RuntimeRoots"]
+[node name="CameraRig" type="Node3D" parent="."]
+[node name="Pivot" type="Node3D" parent="CameraRig"]
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig/Pivot"]
+spring_length = 22.0
+[node name="Camera3D" type="Camera3D" parent="CameraRig/Pivot/SpringArm3D"]
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-55, -35, 0)
+light_energy = 2.0
+
+[node name="SponsorBoards" type="Node3D" parent="Visuals"]
+
+[node name="signal_north_west" type="MeshInstance3D" parent="Visuals/SponsorBoards"]
+position = Vector3(-4.5, 2.4, -7.25)
+mesh = SubResource("BoardQuad")
+material_override = SubResource("BoardMaterial0")
+cast_shadow = 0
+metadata/slot_id = "signal_north_west"
+
+[node name="signal_north_east" type="MeshInstance3D" parent="Visuals/SponsorBoards"]
+position = Vector3(4.5, 2.4, -7.25)
+mesh = SubResource("BoardQuad")
+material_override = SubResource("BoardMaterial1")
+cast_shadow = 0
+metadata/slot_id = "signal_north_east"

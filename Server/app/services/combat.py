@@ -7,7 +7,7 @@ Equipment bonuses read via item_stat_map (v1-column → v2-stat mapping).
 
 RNG is deterministic (seeded) for reproducibility, matching actions.py.
 """
-from datetime import datetime
+from fastapi import HTTPException
 from typing import List, Dict, Any, Optional
 
 import hashlib
@@ -18,6 +18,15 @@ from sqlalchemy.orm import joinedload
 
 from app.database.models.hero import Hero, HeroStats
 from app.core.item_stat_map import equipment_stat_totals
+from app.services.raid_gate import require_legacy_write_enabled
+
+
+def reject_unverified_battle() -> None:
+    """IDs or caller-supplied payloads cannot authorize life or financial effects."""
+    raise HTTPException(410, detail={
+        "code": "UNVERIFIED_BATTLE_MUTATION_RETIRED",
+        "message": "Старий бій без підтвердженого складу недоступний. Створіть кімнату Арени.",
+    })
 
 
 RECOVERY_TIME_MINUTES = 60
@@ -89,103 +98,12 @@ class CombatService:
         return await self.simulate_battle(team_a, team_b)
 
     async def simulate_raid(self, team: List[Hero], boss: Hero) -> BattleResult:
+        require_legacy_write_enabled()
         return await self.simulate_battle(team, [boss])
 
     async def simulate_battle(self, team_a: List[Hero], team_b: List[Hero]) -> BattleResult:
         # Eager-load heroes with stats + equipment
-        hero_ids = [h.id for h in team_a + team_b]
-        result = await self.db.execute(
-            select(Hero).options(
-                joinedload(Hero.stats),
-                joinedload(Hero.equipment_items),
-            ).where(Hero.id.in_(hero_ids))
-        )
-        loaded_heroes = {h.id: h for h in result.scalars().unique().all()}
-
-        fighters: List[Dict[str, Any]] = []
-        log: List[str] = []
-
-        for hero in team_a + team_b:
-            h = loaded_heroes.get(hero.id, hero)
-            stats = _hero_stats(h)
-            # Apply equipment bonuses (v2-keyed)
-            eq_bonuses = _equipment_bonus(h)
-            for stat_key in stats:
-                stats[stat_key] += eq_bonuses.get(stat_key, 0)
-            fighters.append({
-                "hero": h,
-                "stats": stats,
-                "current_hp": stats["health"],
-                "is_dead": False,
-            })
-
-        # Deterministic seed from participant IDs
-        seed = _make_seed("combat", *(f["hero"].id for f in fighters))
-        rng = random.Random(seed)
-
-        # Turn order by speed
-        fighters = sorted(fighters, key=lambda f: f["stats"]["speed"], reverse=True)
-
-        round_num = 1
-        while True:
-            alive_a = [f for f in fighters if f["hero"] in team_a and not f["is_dead"]]
-            alive_b = [f for f in fighters if f["hero"] in team_b and not f["is_dead"]]
-            if not alive_a or not alive_b:
-                break
-            log.append(f"--- Round {round_num} ---")
-            for fighter in fighters:
-                if fighter["is_dead"]:
-                    continue
-                if fighter["hero"] in team_a:
-                    targets = [f for f in fighters if f["hero"] in team_b and not f["is_dead"]]
-                else:
-                    targets = [f for f in fighters if f["hero"] in team_a and not f["is_dead"]]
-                if not targets:
-                    continue
-                target = min(targets, key=lambda t: t["current_hp"])
-                dmg, is_crit, is_miss = self._calculate_damage(fighter, target, rng)
-                if is_miss:
-                    log.append(f"{fighter['hero'].name} misses {target['hero'].name}!")
-                    continue
-                target["current_hp"] -= dmg
-                log.append(
-                    f"{fighter['hero'].name} hits {target['hero'].name} for {dmg}"
-                    f"{' (CRIT)' if is_crit else ''}."
-                )
-                if target["current_hp"] <= 0 and not target["is_dead"]:
-                    target["is_dead"] = True
-                    log.append(f"{target['hero'].name} is defeated!")
-            round_num += 1
-
-        alive_a = [f for f in fighters if f["hero"] in team_a and not f["is_dead"]]
-        alive_b = [f for f in fighters if f["hero"] in team_b and not f["is_dead"]]
-        if alive_a and not alive_b:
-            winner = "team_a"
-        elif alive_b and not alive_a:
-            winner = "team_b"
-        else:
-            winner = "draw"
-
-        # Update hero condition — single atomic commit
-        now = datetime.utcnow()
-        for f in fighters:
-            hero = f["hero"]
-            if f["is_dead"]:
-                hero.is_dead = True
-                hero.dead_at = now
-            else:
-                hero.is_dead = False
-                hero.dead_at = None
-        await self.db.commit()
-
-        rewards: Dict[str, Any] = {}
-        return BattleResult(
-            winner,
-            log,
-            rewards,
-            [f["hero"].id for f in alive_a],
-            [f["hero"].id for f in alive_b],
-        )
+        reject_unverified_battle()
 
     @staticmethod
     def _calculate_damage(

@@ -1,10 +1,17 @@
 extends PanelContainer
+const Presentation := preload("res://scripts/warehouse/EquipmentPresentation.gd")
+const Words := preload("res://scripts/ui/experience/ExperienceText.gd")
+const OperationalWords := preload("res://scripts/ui/experience/OperationalText.gd")
 
 signal selected(slot_index: int, item: Dictionary)
+signal drop_item(slot_index: int, drag_data: Dictionary)
+signal keyboard_activated(slot_index: int, item: Dictionary)
+signal keyboard_cancelled
 
 var slot_index: int = -1
 var item: Dictionary = {}
 var filtered_out: bool = false
+var _action_pending := false
 
 var _icon_texture: TextureRect
 var _placeholder: ColorRect
@@ -16,6 +23,9 @@ var _qty_label: Label
 func _ready() -> void:
 	_build_ui()
 	_refresh()
+	for child in find_children("*", "Control", true, false):
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_exited.connect(_clear_drop_highlight)
 
 
 func setup(index: int, item_data: Dictionary, icon_info: Dictionary, is_filtered_out: bool) -> void:
@@ -35,6 +45,16 @@ func _apply_setup(icon_info: Dictionary) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if filtered_out:
+		return
+	if event.is_action_pressed("ui_accept") and not event.is_echo():
+		keyboard_activated.emit(slot_index, item.duplicate(true))
+		accept_event()
+		return
+	if event.is_action_pressed("ui_cancel") and not event.is_echo():
+		keyboard_cancelled.emit()
+		accept_event()
+		return
 	var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 	if mouse_event == null:
 		return
@@ -43,7 +63,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _get_drag_data(_at_position: Vector2) -> Variant:
-	if item.is_empty() or filtered_out:
+	if item.is_empty() or filtered_out or _action_pending:
 		return null
 	var preview: Control = _drag_preview()
 	set_drag_preview(preview)
@@ -54,99 +74,138 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 	}
 
 
+func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+	if slot_index < 0 or filtered_out or not (data is Dictionary) or _action_pending:
+		return false
+	var drag_data: Dictionary = data as Dictionary
+	var kind := str(drag_data.get("kind", ""))
+	var compatible := (kind == "inventory_item" and (item.is_empty() or int(drag_data.get("slot_index", -1)) == slot_index)) or (kind == "equipped_item" and item.is_empty())
+	add_theme_stylebox_override("panel", _slot_style(Color("123b46") if compatible else Color("3d1b22"), Color("74edff") if compatible else Color("ee6a78")))
+	return compatible
+
+
+func _clear_drop_highlight() -> void:
+	add_theme_stylebox_override("panel", _slot_style(Color("10151e"), Color("304356")))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_END:
+		_clear_drop_highlight()
+
+
+func set_action_pending(value: bool) -> void:
+	_action_pending = value
+
+
+func _drop_data(_at_position: Vector2, data: Variant) -> void:
+	if not (data is Dictionary):
+		return
+	drop_item.emit(slot_index, (data as Dictionary).duplicate(true))
+
+
 func _build_ui() -> void:
 	if _name_label != null:
 		return
-	custom_minimum_size = Vector2(74, 82)
+	custom_minimum_size = Vector2(52, 52)
+	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	add_theme_stylebox_override("panel", _slot_style(Color(0.045, 0.055, 0.075, 0.96), Color(0.20, 0.28, 0.35, 1.0)))
-
-	var box: VBoxContainer = VBoxContainer.new()
-	box.name = "SlotBox"
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 2)
-	add_child(box)
-
-	var icon_root: Control = Control.new()
+	focus_mode = Control.FOCUS_ALL
+	add_theme_stylebox_override("panel", _slot_style(Color("10151e"), Color("304356")))
+	add_theme_stylebox_override("focus", _slot_style(Color(0, 0, 0, 0), Color("f2c15a")))
+	var icon_root := Control.new()
 	icon_root.name = "IconRoot"
 	icon_root.custom_minimum_size = Vector2(44, 44)
-	box.add_child(icon_root)
-
+	add_child(icon_root)
 	_placeholder = ColorRect.new()
 	_placeholder.name = "Placeholder"
 	_placeholder.set_anchors_preset(Control.PRESET_FULL_RECT)
 	icon_root.add_child(_placeholder)
-
 	_icon_texture = TextureRect.new()
 	_icon_texture.name = "IconTexture"
 	_icon_texture.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_icon_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_root.add_child(_icon_texture)
-
 	_initials_label = Label.new()
-	_initials_label.name = "Initials"
+	_initials_label.name = "TypeSilhouette"
 	_initials_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_initials_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_initials_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_initials_label.add_theme_font_size_override("font_size", 12)
+	_initials_label.add_theme_font_size_override("font_size", 25)
 	icon_root.add_child(_initials_label)
-
 	_name_label = Label.new()
 	_name_label.name = "NameLabel"
-	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_name_label.add_theme_font_size_override("font_size", 9)
-	box.add_child(_name_label)
-
+	_name_label.hide()
+	icon_root.add_child(_name_label)
 	_qty_label = Label.new()
 	_qty_label.name = "QtyLabel"
-	_qty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_qty_label.add_theme_font_size_override("font_size", 9)
-	box.add_child(_qty_label)
+	_qty_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_qty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_qty_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_qty_label.add_theme_font_size_override("font_size", 12)
+	_qty_label.add_theme_color_override("font_shadow_color", Color.BLACK)
+	_qty_label.add_theme_constant_override("shadow_offset_x", 1)
+	_qty_label.add_theme_constant_override("shadow_offset_y", 1)
+	icon_root.add_child(_qty_label)
 
 
 func _apply_icon(icon_info: Dictionary) -> void:
 	if _icon_texture == null:
 		return
-	var has_texture: bool = bool(icon_info.get("has_texture", false))
+	var has_texture := bool(icon_info.get("has_texture", false))
 	_icon_texture.visible = has_texture
-	_placeholder.visible = not has_texture
-	_initials_label.visible = not has_texture
+	_placeholder.visible = not has_texture and not item.is_empty()
+	_initials_label.visible = not has_texture and not item.is_empty()
 	if has_texture:
 		_icon_texture.texture = icon_info.get("texture", null) as Texture2D
 	else:
-		_placeholder.color = icon_info.get("color", Color(0.2, 0.24, 0.30, 1.0)) as Color
-		_initials_label.text = str(icon_info.get("initials", "?"))
+		_placeholder.color = icon_info.get("color", Color("263a4b")) as Color
+		# Type silhouettes are presentation, never template/debug abbreviations.
+		_initials_label.text = {"equipment": "◇", "artifact": "◈", "material": "◆", "resource": "◆", "consumable": "●"}.get(str(_template().get("type", "")), "▤")
 
 
 func _refresh() -> void:
 	if _name_label == null:
 		return
-	modulate = Color(1.0, 1.0, 1.0, 0.32) if filtered_out else Color.WHITE
+	modulate = Color(1.0, 1.0, 1.0, 0.35) if filtered_out else Color.WHITE
+	_name_label.text = ""
+	_qty_label.text = ""
 	if item.is_empty():
-		_name_label.text = "Empty"
-		_qty_label.text = "#%02d" % max(0, slot_index)
-		_icon_texture.visible = false
-		_placeholder.visible = true
-		_placeholder.color = Color(0.08, 0.09, 0.11, 1.0)
-		_initials_label.visible = false
-		tooltip_text = "Empty slot #%d" % slot_index
+		_icon_texture.hide()
+		_placeholder.hide()
+		_initials_label.hide()
+		tooltip_text = ""
 		return
-
-	var template: Dictionary = _template()
-	var item_name: String = str(template.get("name", "Item"))
-	var qty: int = max(1, int(item.get("stack_qty", 1)))
-	_name_label.text = _short_name(item_name)
-	_qty_label.text = "x%d" % qty if qty > 1 or bool(item.get("synthetic_resource", false)) else "#%d" % int(item.get("id", 0))
-	tooltip_text = "%s\n%s\n%s" % [
-		item_name,
-		str(template.get("description", "")),
-		_bonus_text(template),
-	]
+	var template := _template()
+	var item_name := str(template.get("name", ""))
+	var qty := maxi(1, int(item.get("stack_qty", 1)))
+	_qty_label.text = str(qty) if qty > 1 else ""
+	var lines: Array[String] = [item_name]
+	var description := str(template.get("description", "")).strip_edges()
+	if not description.is_empty():
+		lines.append(description)
+	var slot := str(template.get("slot_type", ""))
+	if str(template.get("type", "")) in ["equipment", "artifact"] and not slot.is_empty():
+		lines.append(Words.equipment_slot(slot))
+	var modifiers := _bonus_text(template)
+	if not modifiers.is_empty():
+		lines.append(modifiers)
+	var rarity := str(template.get("rarity", "")).strip_edges()
+	if not rarity.is_empty():
+		lines.append(preload("res://scripts/arena/ArenaText.gd").text("item_rarity", {"value": rarity}))
+	tooltip_text = "\n".join(lines)
 
 
 func _drag_preview() -> Control:
+	if _icon_texture != null and _icon_texture.visible and _icon_texture.texture != null:
+		var icon := TextureRect.new()
+		icon.texture = _icon_texture.texture
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size = Vector2(44, 44)
+		icon.modulate = Color(1.0, 1.0, 1.0, 0.8)
+		return icon
 	var label: Label = Label.new()
 	label.text = _short_name(str(_template().get("name", "Item")))
 	label.add_theme_font_size_override("font_size", 12)
@@ -162,13 +221,7 @@ func _template() -> Dictionary:
 
 
 func _bonus_text(template: Dictionary) -> String:
-	var parts: Array[String] = []
-	for key: String in ["bonus_health", "bonus_defense", "bonus_speed", "bonus_agility", "bonus_luck", "bonus_strength", "bonus_endurance", "bonus_intelligence"]:
-		var value: int = int(template.get(key, 0))
-		if value != 0:
-			parts.append("%s %+d" % [key.replace("bonus_", "").to_upper(), value])
-	return "Bonuses: %s" % ", ".join(parts) if not parts.is_empty() else "No stat bonuses"
-
+	return Presentation.modifier_tooltip(template)
 
 func _short_name(value: String) -> String:
 	var text: String = value.strip_edges()

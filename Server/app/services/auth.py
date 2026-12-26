@@ -1,11 +1,11 @@
 from decimal import Decimal
-from sqlalchemy.future import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database.models.user import User
 from passlib.context import CryptContext
 from app.utils.jwt import create_access_token, create_refresh_token, decode_refresh_token
 from app.services.base_service import BaseService
-from app.core.config import settings
+from app.schemas.user import normalize_email, normalize_nickname, nickname_key
 import logging
 
 # Gold granted to every newly registered account.
@@ -16,12 +16,32 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 class AuthService(BaseService):
     async def get_user_by_email_or_username(self, login: str):
-        query = select(User).where((User.email == login) | (User.username == login))
+        """Compatibility lookup for legacy callers.
+
+        Canonical login uses email or nickname.  ``username`` is considered
+        only for pre-cutover rows whose nickname is still null, so it cannot
+        become a second public identity for new accounts.
+        """
+        identifier = login.strip()
+        email_identifier = normalize_email(identifier)
+        nickname_identifier = identifier.casefold()
+        query = select(User).where(
+            (func.lower(User.email) == email_identifier)
+            | (func.lower(User.nickname) == nickname_identifier)
+            | ((User.nickname.is_(None)) & (User.username == identifier))
+        )
+        result = await self.session.execute(query)
+        return result.scalars().first()
+
+    async def get_user_by_email(self, email: str) -> User | None:
+        query = select(User).where(func.lower(User.email) == normalize_email(email))
         result = await self.session.execute(query)
         return result.scalars().first()
 
     async def get_user_by_nickname(self, nickname: str) -> User | None:
-        query = select(User).where(User.nickname == nickname)
+        query = select(User).where(
+            func.lower(func.btrim(User.nickname)) == nickname_key(nickname)
+        )
         result = await self.session.execute(query)
         return result.scalars().first()
 
@@ -33,11 +53,18 @@ class AuthService(BaseService):
         nickname: str | None = None,
         is_google: bool = False,
     ) -> User:
+        # ``username`` remains a required database column for historical
+        # rows.  New accounts use the canonical nickname as its compatibility
+        # alias.  Direct service callers from old tests may still pass only a
+        # username; that deterministic alias does not affect the HTTP schema,
+        # which requires nickname.
+        canonical_nickname = normalize_nickname(nickname or username or "")
+        canonical_username = username or canonical_nickname
         hashed_password = pwd_context.hash(password) if password else None
         new_user = User(
-            email=email,
-            username=username,
-            nickname=nickname,
+            email=normalize_email(email),
+            username=canonical_username,
+            nickname=canonical_nickname,
             hashed_password=hashed_password,
             is_google_account=is_google,
             # Grant starting balance to every new account created through this method.
@@ -45,7 +72,10 @@ class AuthService(BaseService):
             balance=STARTING_BALANCE,
         )
         self.session.add(new_user)
-        await self.commit_or_rollback()
+        # Keep the insert and account defaults in one transaction.  Integrity
+        # errors are deliberately allowed to reach the router so it can map a
+        # database race to a stable conflict code instead of returning 500.
+        await self.session.commit()
         await self.session.refresh(new_user)
         logger.info(
             "[AUTH_CREATE_USER] user_id=%s username=%r nickname=%r starting_balance=%s",
@@ -55,7 +85,7 @@ class AuthService(BaseService):
 
     async def authenticate_user(self, login: str, password: str):
         user = await self.get_user_by_email_or_username(login)
-        if user and user.hashed_password and pwd_context.verify(password, user.hashed_password):
+        if user and user.is_active and user.hashed_password and pwd_context.verify(password, user.hashed_password):
             return user
         return None
 

@@ -1,0 +1,868 @@
+{
+  "mode": "idle-warm",
+  "index": 3,
+  "native": true,
+  "database": "arena_stage31_1219_queue_test",
+  "utc": "2026-12-19T17:56:51.598848+00:00",
+  "policy": {
+    "version": "arena.battle_execution.v1",
+    "classifier": "bounded_shape_v1",
+    "enabled": true,
+    "max_queued": 32,
+    "max_running": 1,
+    "max_heavy": 1,
+    "max_worker_rss_bytes": 1073741824,
+    "max_runtime_seconds": 1800,
+    "max_job_age_seconds": 3600,
+    "max_queue_age_seconds": 1800,
+    "max_attempts": 3,
+    "lease_seconds": 120,
+    "heartbeat_seconds": 5,
+    "shutdown_grace_seconds": 10,
+    "prefix_interval_ticks": 100
+  },
+  "practice": {
+    "claims": 0,
+    "blocks": 1,
+    "failures": 0,
+    "recoveries": 0,
+    "heartbeats": 2,
+    "launches": 1,
+    "peak_rss": 96071680,
+    "cpu_s": 3.453125,
+    "max_block_s": 14.760244300006889,
+    "max_queue_s": 0.0,
+    "last_pid": 12092,
+    "yields": 0,
+    "spawn_s": 0.006018900079652667,
+    "imports_s": 12.69125160004478,
+    "compute_s": 1.0063777000177652,
+    "ipc_s": 0.01044809992890805,
+    "checkpoint_s": 0.024265000014565885,
+    "start_s": 0.12218820000998676,
+    "cold_wall_s": 13.58387049997691
+  },
+  "admission_s": 7.555471700034104,
+  "enqueued": {
+    "job_id": "25344424-3fb1-5a9c-aeaa-e349fe785053",
+    "queued_at": "2026-12-19 17:57:18.941307+00:00",
+    "eligible_at": "2026-12-19 17:57:38.934773+00:00",
+    "source_sha256": "822695178e8db72ca92ce8a8725d3cc0c3832677fb0d754ffec79f49a89fc23b"
+  },
+  "lead_s": 0,
+  "eligibility_observed_ns": 786406901436600,
+  "handoff_s": 1.9400031305849552e-05,
+  "host_before_battle": {
+    "rss": 0,
+    "peak_rss_observed": 0,
+    "cpu": 3.609375,
+    "active_processes": 0,
+    "total_processes": 1,
+    "pids": [],
+    "measurement": "owned_job_tree_accounting"
+  },
+  "launch_s": 2.200631899992004,
+  "native_exit": 0,
+  "worker_resources": {
+    "rss": 0,
+    "peak_rss_observed": 143749120,
+    "cpu": 14.765625,
+    "active_processes": 0,
+    "total_processes": 1,
+    "pids": [],
+    "measurement": "owned_job_tree_accounting"
+  },
+  "native_wall_s": 44.42674889997579,
+  "native_peak_bytes": 143749120,
+  "dispatch_timing": {
+    "job_id": "25344424-3fb1-5a9c-aeaa-e349fe785053",
+    "generation": 1,
+    "pid": 23084,
+    "timing": {
+      "version": "execution_timing_v1",
+      "pid": 26488,
+      "clock": "local perf_counter_ns; DB timestamps are a separate clock domain",
+      "clock_anchor": {
+        "perf_before_ns": 786409092881600,
+        "unix_time_ns": 1797703061162508300,
+        "perf_after_ns": 786409092885700
+      },
+      "cpu_scope": "process includes concurrent threads; thread is interval's executing thread; nested phases overlap",
+      "phases": {
+        "dispatch_process_creation": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 7470400,
+          "process_cpu_ns": 15625000,
+          "thread_cpu_ns": 15625000,
+          "first_start_ns": 786409092910000,
+          "last_end_ns": 786409100380400,
+          "max_wall_ns": 7470400
+        },
+        "dispatch_containment": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 545300,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "first_start_ns": 786409100545000,
+          "last_end_ns": 786409101090300,
+          "max_wall_ns": 545300
+        },
+        "dispatch_private_input_drain": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 16500,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "first_start_ns": 786409101922800,
+          "last_end_ns": 786409101939300,
+          "max_wall_ns": 16500
+        }
+      },
+      "records": [
+        {
+          "phase": "dispatch_process_creation",
+          "start_ns": 786409092910000,
+          "end_ns": 786409100380400,
+          "wall_ns": 7470400,
+          "process_cpu_ns": 15625000,
+          "thread_cpu_ns": 15625000,
+          "thread_id": 14612,
+          "outcome": "returned"
+        },
+        {
+          "phase": "dispatch_containment",
+          "start_ns": 786409100545000,
+          "end_ns": 786409101090300,
+          "wall_ns": 545300,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "thread_id": 14612,
+          "outcome": "returned"
+        },
+        {
+          "phase": "dispatch_private_input_drain",
+          "start_ns": 786409101922800,
+          "end_ns": 786409101939300,
+          "wall_ns": 16500,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "thread_id": 14612,
+          "outcome": "returned"
+        }
+      ],
+      "record_limit": 64,
+      "dropped_records": 0,
+      "observation_errors": 0
+    }
+  },
+  "claim_timing": {
+    "job_id": "25344424-3fb1-5a9c-aeaa-e349fe785053",
+    "generation": 1,
+    "begin_observed": [
+      786406947118400,
+      36843750000,
+      30828125000,
+      14612
+    ],
+    "commit_return_observed": [
+      786409091107200,
+      38234375000,
+      31828125000,
+      14612
+    ]
+  },
+  "worker_metrics": {
+    "phases": {
+      "combat": {
+        "cpu": 2.453125,
+        "wall": 7.567800499964505
+      },
+      "artifact_encoding": {
+        "cpu": 0.03125,
+        "wall": 0.06067440006881952
+      }
+    },
+    "events": 968,
+    "ticks": 408,
+    "graph_records": 0,
+    "ordered_query_uses": 0,
+    "prefix_verified": true,
+    "whole_combat_proven": false,
+    "stage_wall": 1.3782198000699282,
+    "timing": {
+      "version": "execution_timing_v1",
+      "pid": 23084,
+      "clock": "local perf_counter_ns; DB timestamps are a separate clock domain",
+      "clock_anchor": {
+        "perf_before_ns": 786413683550200,
+        "unix_time_ns": 1797703065753176100,
+        "perf_after_ns": 786413683552700
+      },
+      "cpu_scope": "process includes concurrent threads; thread is interval's executing thread; nested phases overlap",
+      "phases": {
+        "bootstrap_private_input": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 813100,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "first_start_ns": 786409923945400,
+          "last_end_ns": 786409924758500,
+          "max_wall_ns": 813100
+        },
+        "bootstrap_guard_module": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 248975900,
+          "process_cpu_ns": 15625000,
+          "thread_cpu_ns": 15625000,
+          "first_start_ns": 786409939866800,
+          "last_end_ns": 786410188842700,
+          "max_wall_ns": 248975900
+        },
+        "bootstrap_fence": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 659299900,
+          "process_cpu_ns": 234375000,
+          "thread_cpu_ns": 234375000,
+          "first_start_ns": 786410188940900,
+          "last_end_ns": 786410848240800,
+          "max_wall_ns": 659299900
+        },
+        "bootstrap_inventory": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 1283345300,
+          "process_cpu_ns": 390625000,
+          "thread_cpu_ns": 390625000,
+          "first_start_ns": 786410848255000,
+          "last_end_ns": 786412131600300,
+          "max_wall_ns": 1283345300
+        },
+        "bootstrap_worker_import": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 1324106900,
+          "process_cpu_ns": 203125000,
+          "thread_cpu_ns": 203125000,
+          "first_start_ns": 786412131621100,
+          "last_end_ns": 786413455728000,
+          "max_wall_ns": 1324106900
+        },
+        "worker_main_dependencies": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 3302700600,
+          "process_cpu_ns": 750000000,
+          "thread_cpu_ns": 734375000,
+          "first_start_ns": 786413683670200,
+          "last_end_ns": 786416986370800,
+          "max_wall_ns": 3302700600
+        },
+        "worker_lifetime_fence": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 424920900,
+          "process_cpu_ns": 218750000,
+          "thread_cpu_ns": 218750000,
+          "first_start_ns": 786416993039500,
+          "last_end_ns": 786417417960400,
+          "max_wall_ns": 424920900
+        },
+        "worker_attempt_dependencies": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 2630719200,
+          "process_cpu_ns": 1265625000,
+          "thread_cpu_ns": 1265625000,
+          "first_start_ns": 786417418038200,
+          "last_end_ns": 786420048757400,
+          "max_wall_ns": 2630719200
+        },
+        "worker_engine_setup": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 296560000,
+          "process_cpu_ns": 62500000,
+          "thread_cpu_ns": 62500000,
+          "first_start_ns": 786420048959700,
+          "last_end_ns": 786420345519700,
+          "max_wall_ns": 296560000
+        },
+        "worker_database_verify": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 394883800,
+          "process_cpu_ns": 140625000,
+          "thread_cpu_ns": 140625000,
+          "first_start_ns": 786420345649800,
+          "last_end_ns": 786420740533600,
+          "max_wall_ns": 394883800
+        },
+        "worker_start_transaction": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 12768004000,
+          "process_cpu_ns": 3156250000,
+          "thread_cpu_ns": 2703125000,
+          "first_start_ns": 786420740594900,
+          "last_end_ns": 786433508598900,
+          "max_wall_ns": 12768004000
+        },
+        "worker_payload_transaction": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 17228400,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "first_start_ns": 786433508763900,
+          "last_end_ns": 786433525992300,
+          "max_wall_ns": 17228400
+        },
+        "worker_prior_transaction": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 12585900,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "first_start_ns": 786433526047100,
+          "last_end_ns": 786433538633000,
+          "max_wall_ns": 12585900
+        },
+        "execution_dependencies": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 936319000,
+          "process_cpu_ns": 343750000,
+          "thread_cpu_ns": 343750000,
+          "first_start_ns": 786433538916800,
+          "last_end_ns": 786434475235800,
+          "max_wall_ns": 936319000
+        },
+        "execution_input_validation": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 1042740700,
+          "process_cpu_ns": 390625000,
+          "thread_cpu_ns": 390625000,
+          "first_start_ns": 786434475301700,
+          "last_end_ns": 786435518042400,
+          "max_wall_ns": 1042740700
+        },
+        "worker_prefix_transaction": {
+          "count": 5,
+          "raised": 0,
+          "wall_ns": 3488592100,
+          "process_cpu_ns": 890625000,
+          "thread_cpu_ns": 421875000,
+          "first_start_ns": 786435684637700,
+          "last_end_ns": 786443061482500,
+          "max_wall_ns": 1877363900
+        },
+        "worker_heartbeat_transaction": {
+          "count": 3,
+          "raised": 0,
+          "wall_ns": 516912300,
+          "process_cpu_ns": 250000000,
+          "thread_cpu_ns": 93750000,
+          "first_start_ns": 786438598910100,
+          "last_end_ns": 786445759053900,
+          "max_wall_ns": 309220200
+        },
+        "execution_kernel": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 7567718100,
+          "process_cpu_ns": 2453125000,
+          "thread_cpu_ns": 1562500000,
+          "first_start_ns": 786435541235300,
+          "last_end_ns": 786443108953400,
+          "max_wall_ns": 7567718100
+        },
+        "execution_result_serialization": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 232957700,
+          "process_cpu_ns": 93750000,
+          "thread_cpu_ns": 93750000,
+          "first_start_ns": 786443109034900,
+          "last_end_ns": 786443341992600,
+          "max_wall_ns": 232957700
+        },
+        "execution_source_verification": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 874630300,
+          "process_cpu_ns": 468750000,
+          "thread_cpu_ns": 421875000,
+          "first_start_ns": 786443342086900,
+          "last_end_ns": 786444216717200,
+          "max_wall_ns": 874630300
+        },
+        "execution_artifact_encoding": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 60579800,
+          "process_cpu_ns": 31250000,
+          "thread_cpu_ns": 31250000,
+          "first_start_ns": 786444216858100,
+          "last_end_ns": 786444277437900,
+          "max_wall_ns": 60579800
+        },
+        "worker_execute_await": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 10741298600,
+          "process_cpu_ns": 3781250000,
+          "thread_cpu_ns": 468750000,
+          "first_start_ns": 786433538698400,
+          "last_end_ns": 786444279997000,
+          "max_wall_ns": 10741298600
+        },
+        "artifact_validation": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 1037410800,
+          "process_cpu_ns": 578125000,
+          "thread_cpu_ns": 578125000,
+          "first_start_ns": 786444398846000,
+          "last_end_ns": 786445436256800,
+          "max_wall_ns": 1037410800
+        },
+        "worker_stage_transaction": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 1376156700,
+          "process_cpu_ns": 859375000,
+          "thread_cpu_ns": 265625000,
+          "first_start_ns": 786444280069500,
+          "last_end_ns": 786445656226200,
+          "max_wall_ns": 1376156700
+        },
+        "worker_finalize_body": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 4822155500,
+          "process_cpu_ns": 2437500000,
+          "thread_cpu_ns": 2046875000,
+          "first_start_ns": 786445759290300,
+          "last_end_ns": 786450581445800,
+          "max_wall_ns": 4822155500
+        },
+        "worker_confirm_finalization": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 63636000,
+          "process_cpu_ns": 46875000,
+          "thread_cpu_ns": 46875000,
+          "first_start_ns": 786450581529500,
+          "last_end_ns": 786450645165500,
+          "max_wall_ns": 63636000
+        },
+        "worker_finalization_transaction": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 5187357200,
+          "process_cpu_ns": 2593750000,
+          "thread_cpu_ns": 2203125000,
+          "first_start_ns": 786445759185600,
+          "last_end_ns": 786450946542800,
+          "max_wall_ns": 5187357200
+        },
+        "worker_engine_dispose": {
+          "count": 1,
+          "raised": 0,
+          "wall_ns": 97333900,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "first_start_ns": 786450946908800,
+          "last_end_ns": 786451044242700,
+          "max_wall_ns": 97333900
+        }
+      },
+      "records": [
+        {
+          "phase": "bootstrap_private_input",
+          "start_ns": 786409923945400,
+          "end_ns": 786409924758500,
+          "wall_ns": 813100,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "bootstrap_guard_module",
+          "start_ns": 786409939866800,
+          "end_ns": 786410188842700,
+          "wall_ns": 248975900,
+          "process_cpu_ns": 15625000,
+          "thread_cpu_ns": 15625000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "bootstrap_fence",
+          "start_ns": 786410188940900,
+          "end_ns": 786410848240800,
+          "wall_ns": 659299900,
+          "process_cpu_ns": 234375000,
+          "thread_cpu_ns": 234375000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "bootstrap_inventory",
+          "start_ns": 786410848255000,
+          "end_ns": 786412131600300,
+          "wall_ns": 1283345300,
+          "process_cpu_ns": 390625000,
+          "thread_cpu_ns": 390625000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "bootstrap_worker_import",
+          "start_ns": 786412131621100,
+          "end_ns": 786413455728000,
+          "wall_ns": 1324106900,
+          "process_cpu_ns": 203125000,
+          "thread_cpu_ns": 203125000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_main_dependencies",
+          "start_ns": 786413683670200,
+          "end_ns": 786416986370800,
+          "wall_ns": 3302700600,
+          "process_cpu_ns": 750000000,
+          "thread_cpu_ns": 734375000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_lifetime_fence",
+          "start_ns": 786416993039500,
+          "end_ns": 786417417960400,
+          "wall_ns": 424920900,
+          "process_cpu_ns": 218750000,
+          "thread_cpu_ns": 218750000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_attempt_dependencies",
+          "start_ns": 786417418038200,
+          "end_ns": 786420048757400,
+          "wall_ns": 2630719200,
+          "process_cpu_ns": 1265625000,
+          "thread_cpu_ns": 1265625000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_engine_setup",
+          "start_ns": 786420048959700,
+          "end_ns": 786420345519700,
+          "wall_ns": 296560000,
+          "process_cpu_ns": 62500000,
+          "thread_cpu_ns": 62500000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_database_verify",
+          "start_ns": 786420345649800,
+          "end_ns": 786420740533600,
+          "wall_ns": 394883800,
+          "process_cpu_ns": 140625000,
+          "thread_cpu_ns": 140625000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_start_transaction",
+          "start_ns": 786420740594900,
+          "end_ns": 786433508598900,
+          "wall_ns": 12768004000,
+          "process_cpu_ns": 3156250000,
+          "thread_cpu_ns": 2703125000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_payload_transaction",
+          "start_ns": 786433508763900,
+          "end_ns": 786433525992300,
+          "wall_ns": 17228400,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_prior_transaction",
+          "start_ns": 786433526047100,
+          "end_ns": 786433538633000,
+          "wall_ns": 12585900,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "execution_dependencies",
+          "start_ns": 786433538916800,
+          "end_ns": 786434475235800,
+          "wall_ns": 936319000,
+          "process_cpu_ns": 343750000,
+          "thread_cpu_ns": 343750000,
+          "thread_id": 24396,
+          "outcome": "returned"
+        },
+        {
+          "phase": "execution_input_validation",
+          "start_ns": 786434475301700,
+          "end_ns": 786435518042400,
+          "wall_ns": 1042740700,
+          "process_cpu_ns": 390625000,
+          "thread_cpu_ns": 390625000,
+          "thread_id": 24396,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_prefix_transaction",
+          "start_ns": 786435684637700,
+          "end_ns": 786435760201100,
+          "wall_ns": 75563400,
+          "process_cpu_ns": 31250000,
+          "thread_cpu_ns": 31250000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_prefix_transaction",
+          "start_ns": 786436629557100,
+          "end_ns": 786436789375400,
+          "wall_ns": 159818300,
+          "process_cpu_ns": 93750000,
+          "thread_cpu_ns": 31250000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_prefix_transaction",
+          "start_ns": 786437645301000,
+          "end_ns": 786438044916300,
+          "wall_ns": 399615300,
+          "process_cpu_ns": 125000000,
+          "thread_cpu_ns": 46875000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_heartbeat_transaction",
+          "start_ns": 786438598910100,
+          "end_ns": 786438908130300,
+          "wall_ns": 309220200,
+          "process_cpu_ns": 125000000,
+          "thread_cpu_ns": 15625000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_prefix_transaction",
+          "start_ns": 786438846676000,
+          "end_ns": 786440724039900,
+          "wall_ns": 1877363900,
+          "process_cpu_ns": 328125000,
+          "thread_cpu_ns": 187500000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_prefix_transaction",
+          "start_ns": 786442085251300,
+          "end_ns": 786443061482500,
+          "wall_ns": 976231200,
+          "process_cpu_ns": 312500000,
+          "thread_cpu_ns": 125000000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "execution_kernel",
+          "start_ns": 786435541235300,
+          "end_ns": 786443108953400,
+          "wall_ns": 7567718100,
+          "process_cpu_ns": 2453125000,
+          "thread_cpu_ns": 1562500000,
+          "thread_id": 24396,
+          "outcome": "returned"
+        },
+        {
+          "phase": "execution_result_serialization",
+          "start_ns": 786443109034900,
+          "end_ns": 786443341992600,
+          "wall_ns": 232957700,
+          "process_cpu_ns": 93750000,
+          "thread_cpu_ns": 93750000,
+          "thread_id": 24396,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_heartbeat_transaction",
+          "start_ns": 786443924267500,
+          "end_ns": 786444031335900,
+          "wall_ns": 107068400,
+          "process_cpu_ns": 93750000,
+          "thread_cpu_ns": 46875000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "execution_source_verification",
+          "start_ns": 786443342086900,
+          "end_ns": 786444216717200,
+          "wall_ns": 874630300,
+          "process_cpu_ns": 468750000,
+          "thread_cpu_ns": 421875000,
+          "thread_id": 24396,
+          "outcome": "returned"
+        },
+        {
+          "phase": "execution_artifact_encoding",
+          "start_ns": 786444216858100,
+          "end_ns": 786444277437900,
+          "wall_ns": 60579800,
+          "process_cpu_ns": 31250000,
+          "thread_cpu_ns": 31250000,
+          "thread_id": 24396,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_execute_await",
+          "start_ns": 786433538698400,
+          "end_ns": 786444279997000,
+          "wall_ns": 10741298600,
+          "process_cpu_ns": 3781250000,
+          "thread_cpu_ns": 468750000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "artifact_validation",
+          "start_ns": 786444398846000,
+          "end_ns": 786445436256800,
+          "wall_ns": 1037410800,
+          "process_cpu_ns": 578125000,
+          "thread_cpu_ns": 578125000,
+          "thread_id": 14716,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_stage_transaction",
+          "start_ns": 786444280069500,
+          "end_ns": 786445656226200,
+          "wall_ns": 1376156700,
+          "process_cpu_ns": 859375000,
+          "thread_cpu_ns": 265625000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_heartbeat_transaction",
+          "start_ns": 786445658430200,
+          "end_ns": 786445759053900,
+          "wall_ns": 100623700,
+          "process_cpu_ns": 31250000,
+          "thread_cpu_ns": 31250000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_finalize_body",
+          "start_ns": 786445759290300,
+          "end_ns": 786450581445800,
+          "wall_ns": 4822155500,
+          "process_cpu_ns": 2437500000,
+          "thread_cpu_ns": 2046875000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_confirm_finalization",
+          "start_ns": 786450581529500,
+          "end_ns": 786450645165500,
+          "wall_ns": 63636000,
+          "process_cpu_ns": 46875000,
+          "thread_cpu_ns": 46875000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_finalization_transaction",
+          "start_ns": 786445759185600,
+          "end_ns": 786450946542800,
+          "wall_ns": 5187357200,
+          "process_cpu_ns": 2593750000,
+          "thread_cpu_ns": 2203125000,
+          "thread_id": 12656,
+          "outcome": "returned"
+        },
+        {
+          "phase": "worker_engine_dispose",
+          "start_ns": 786450946908800,
+          "end_ns": 786451044242700,
+          "wall_ns": 97333900,
+          "process_cpu_ns": 0,
+          "thread_cpu_ns": 0,
+          "thread_id": 12656,
+          "outcome": "returned"
+        }
+      ],
+      "record_limit": 64,
+      "dropped_records": 0,
+      "observation_errors": 0
+    }
+  },
+  "api_s": [
+    1.3278283999534324,
+    1.2773614999605343,
+    1.2315125999739394,
+    1.3906311000464484
+  ],
+  "sql": {
+    "job_id": "25344424-3fb1-5a9c-aeaa-e349fe785053",
+    "generation": 1,
+    "attempt_count": 1,
+    "state": "COMPLETED",
+    "last_error": null,
+    "queued_at": "2026-12-19 17:57:18.941307+00:00",
+    "eligible_at": "2026-12-19 17:57:38.934773+00:00",
+    "lease": "2026-12-19 17:57:40.792217+00:00",
+    "started_at": "2026-12-19 17:58:05.355949+00:00",
+    "finished_at": "2026-12-19 17:58:21.332361+00:00",
+    "match_window_s": 19.993466,
+    "lease_wait_s": 1.857444,
+    "lease_to_start_s": 24.563732,
+    "eligible_to_start_s": 26.421176,
+    "queue_age_s": 46.414642,
+    "completion_s": 62.391054,
+    "results": 1,
+    "awards": 2
+  },
+  "checks": {
+    "training_reconciliation": 0,
+    "hero_progress_reconciliation": 0,
+    "wallet_reconciliation": 0,
+    "hero_activity_reconciliation": 0,
+    "service_delivery_reconciliation": 0,
+    "fatal_case_reconciliation": 0
+  },
+  "passed": true
+}

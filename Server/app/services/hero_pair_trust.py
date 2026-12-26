@@ -117,3 +117,20 @@ async def apply_trust_after_pvp_battle(
                 new_val,
             )
         await db.commit()
+
+
+async def apply_trust_in_transaction(db, team_a_hero_ids, team_b_hero_ids, rounds_fought):
+    """Same gain rule, fenced together with the first durable room result."""
+    if rounds_fought < MIN_ROUNDS_FOR_TRUST_GAIN:
+        return
+    for low,high in sorted(set(_pairs_on_team(team_a_hero_ids)+_pairs_on_team(team_b_hero_ids))):
+        row=await db.scalar(select(HeroPairTrust).where(HeroPairTrust.hero_a_id==low,
+            HeroPairTrust.hero_b_id==high).with_for_update().execution_options(populate_existing=True))
+        current=int(row.trust_points or 0) if row else 0
+        gain=trust_gain_increment(current)
+        if gain<=0:
+            continue
+        if row is None:
+            db.add(HeroPairTrust(hero_a_id=low,hero_b_id=high,trust_points=current+gain))
+        else:
+            row.trust_points=current+gain

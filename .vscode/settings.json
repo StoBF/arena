@@ -1,4 +1,8 @@
 {
     "python-envs.defaultEnvManager": "ms-python.python:system",
-    "python-envs.pythonProjects": []
+    "python-envs.pythonProjects": [],
+    "githubPullRequests.ignoredPullRequestBranches": [
+        "main"
+    ],
+    "python.terminal.useEnvFile": true
 }

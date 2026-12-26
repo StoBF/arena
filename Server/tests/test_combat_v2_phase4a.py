@@ -218,7 +218,7 @@ def _rich_initial_state(
         effects=[_effect(effect_row_id=1, effect_type="stun", duration_ticks=4)],
         cooldown_ticks=2,
         stamina_cost=3,
-        range_cm=100,
+        range_cm=300,
         slot_index=0,
     )
     charged_bolt = _skill(
@@ -265,7 +265,7 @@ def _rich_initial_state(
             basic_attack_range_cm=0,
             max_hp=40,
             stamina_base=6,
-        ),
+        ).model_copy(update={"accuracy": 1000}),
         _participant(
             combatant_id="a1",
             team_id="a",
@@ -310,7 +310,7 @@ def _rich_initial_state(
             basic_attack_range_cm=0,
             max_hp=30,
             stamina_base=50,
-        ),
+        ).model_copy(update={"initiative": 100, "accuracy": 1000}),
         _participant(
             combatant_id="b2",
             team_id="b",
@@ -527,7 +527,7 @@ def _normalize_combatant_states(states: list[dict]) -> list[dict]:
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_persists_rich_event_stream_and_completed_manifest(async_session):
-    initial = _rich_initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _rich_initial_state(battle_uuid=str(uuid4()))
     await _prepare_battle_package(async_session, initial)
 
     result = await CombatV2SimulationPersistenceService(async_session).run_and_persist(
@@ -630,7 +630,7 @@ async def test_simulation_persistence_persists_rich_event_stream_and_completed_m
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_checkpoints_capture_rich_runtime_state(async_session):
-    initial = _rich_initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _rich_initial_state(battle_uuid=str(uuid4()))
     await _prepare_battle_package(async_session, initial)
 
     result = await CombatV2SimulationPersistenceService(async_session).run_and_persist(
@@ -680,7 +680,7 @@ async def test_simulation_persistence_checkpoints_capture_rich_runtime_state(asy
     assert b0_state["cast_end_tick"] is None
     assert b0_state["cast_target_ids"] == []
     assert b0_state["control_state"] == "stun"
-    assert b0_state["control_ends_at_tick"] == 7
+    assert b0_state["control_ends_at_tick"] == 6
     assert b0_state["effective_attack_power"] == 1
     assert b0_state["effective_move_speed_cm_per_tick"] == 0
     assert b0_state["effective_basic_attack_range_cm"] == 0
@@ -691,7 +691,7 @@ async def test_simulation_persistence_checkpoints_capture_rich_runtime_state(asy
 @pytest.mark.asyncio
 async def test_simulation_persistence_rich_outputs_are_deterministic_across_isolated_runs(async_session):
     initial = _rich_initial_state(
-        battle_uuid=f"battle-{uuid4().hex}",
+        battle_uuid=str(uuid4()),
         snapshot_checksum=f"checksum-{uuid4().hex}",
         seed_fingerprint=f"seed-{uuid4().hex}",
     )
@@ -734,7 +734,7 @@ async def test_simulation_persistence_rich_outputs_are_deterministic_across_isol
 
 @pytest.mark.asyncio
 async def test_simulation_persistence_rich_repeat_run_guard_preserves_completed_rows(async_session):
-    initial = _rich_initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial = _rich_initial_state(battle_uuid=str(uuid4()))
     await _prepare_battle_package(async_session, initial)
     service = CombatV2SimulationPersistenceService(async_session)
 

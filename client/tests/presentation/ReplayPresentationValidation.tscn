@@ -1,0 +1,35 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://tests/presentation/ReplayPresentationValidation.gd" id="1_script"]
+
+[sub_resource type="PlaneMesh" id="Plane_ground"]
+size = Vector2(12, 12)
+
+[sub_resource type="StandardMaterial3D" id="Material_ground"]
+albedo_color = Color(0.09, 0.12, 0.16, 1)
+roughness = 0.82
+
+[node name="ReplayPresentationValidation" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("Plane_ground")
+material_override = SubResource("Material_ground")
+
+[node name="Light" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-52, -28, 0)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 1.2, 5)
+current = true
+fov = 42.0
+
+[node name="Diagnostic" type="Label" parent="."]
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 680.0
+offset_bottom = 360.0
+theme_override_colors/font_color = Color(0.86, 0.93, 1, 1)
+theme_override_font_sizes/font_size = 18

@@ -28,6 +28,26 @@ def load_default_arena_definition() -> ArenaDefinition:
     return load_arena_definition(DEFAULT_ARENA_ID)
 
 
+def validate_arena_identity(
+    *,
+    arena_id: str,
+    arena_version: int,
+    arena_checksum: str,
+    definition: ArenaDefinition | None = None,
+) -> ArenaDefinition:
+    """Resolve and verify the exact gameplay arena requested by a battle/replay."""
+
+    definition = definition or load_arena_definition(arena_id)
+    if int(arena_version) != int(definition.arena_version) or str(arena_checksum) != str(definition.checksum):
+        raise ArenaDefinitionLoadError(
+            "Arena V2 identity mismatch: "
+            f"expected arena_id={arena_id!r} version={arena_version} checksum={arena_checksum!r}; "
+            f"local arena_id={definition.arena_id!r} version={definition.arena_version} "
+            f"checksum={definition.checksum!r}; supported arena_version=1."
+        )
+    return definition
+
+
 @lru_cache(maxsize=32)
 def load_arena_definition(arena_id: str) -> ArenaDefinition:
     normalized_id = str(arena_id).strip()
@@ -76,4 +96,5 @@ __all__ = [
     "get_default_arena_id",
     "load_arena_definition",
     "load_default_arena_definition",
+    "validate_arena_identity",
 ]

@@ -14,6 +14,7 @@ from app.database.models.raid_v2 import (
     RaidBossSpawn, RaidBossTemplate,
     RoomStatus, SpawnStatus, CoalitionStatus,
 )
+from app.services.raid_gate import require_compat_encounter_enabled, require_compat_v2_write_enabled as require_v2_write_enabled
 
 
 class RoomService:
@@ -28,6 +29,7 @@ class RoomService:
         creator_clan_id: Optional[int] = None,
         loot_rule:       str = "contribution",
     ) -> RaidRoom:
+        require_compat_encounter_enabled()
         spawn = await self.db.get(RaidBossSpawn, spawn_id)
         if not spawn:
             raise ValueError("Spawn not found")
@@ -54,6 +56,7 @@ class RoomService:
         hero_id:  int,
         clan_id:  Optional[int] = None,
     ) -> RaidParticipant:
+        require_compat_encounter_enabled()
         room = await self._get_room(room_id)
         if room.status != RoomStatus.preparing:
             raise ValueError("Room is not accepting participants")
@@ -85,6 +88,7 @@ class RoomService:
 
     # ── Mark ready ────────────────────────────────────────────────────────────
     async def set_ready(self, room_id: int, hero_id: int, ready: bool = True) -> None:
+        require_compat_encounter_enabled()
         result = await self.db.execute(
             select(RaidParticipant).where(
                 and_(RaidParticipant.room_id == room_id,
@@ -98,6 +102,7 @@ class RoomService:
 
     # ── Lock roster ───────────────────────────────────────────────────────────
     async def lock_roster(self, room_id: int) -> RaidRoom:
+        require_compat_encounter_enabled()
         room = await self._get_room(room_id)
         if room.status != RoomStatus.preparing:
             raise ValueError("Room is not in preparing state")
@@ -115,6 +120,7 @@ class RoomService:
         loot_rule:     str = "contribution",
         name:          Optional[str] = None,
     ) -> RaidCoalition:
+        require_v2_write_enabled()
         spawn    = await self.db.get(RaidBossSpawn, spawn_id)
         template = await self.db.get(RaidBossTemplate, spawn.template_id) if spawn else None
 
@@ -150,6 +156,7 @@ class RoomService:
         clan_id:      int,
         hero_slots:   Optional[int] = None,
     ) -> RaidCoalitionClan:
+        require_v2_write_enabled()
         coalition = await self.db.get(RaidCoalition, coalition_id)
         if not coalition or coalition.status != CoalitionStatus.forming:
             raise ValueError("Coalition not found or not forming")
@@ -181,6 +188,7 @@ class RoomService:
 
     # ── Accept coalition invite ───────────────────────────────────────────────
     async def accept_invite(self, coalition_id: int, clan_id: int) -> RaidCoalitionClan:
+        require_v2_write_enabled()
         result = await self.db.execute(
             select(RaidCoalitionClan).where(
                 and_(RaidCoalitionClan.coalition_id == coalition_id,

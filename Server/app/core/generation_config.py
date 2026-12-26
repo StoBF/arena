@@ -8,44 +8,68 @@ No generation logic lives here — this is pure data.
 from __future__ import annotations
 
 # ═══════════════════════════════════════════════════════════════════
-# 1. Layer success rates  (probability of passing each generation layer)
+# 1. Final generation level chances
 # ═══════════════════════════════════════════════════════════════════
 #
-# Layer 1 always succeeds.  Higher layers get progressively harder.
-# A hero's "hero_generation_level" is the highest layer they passed.
-# All 10 layers are always attempted; failures just mean that layer
-# doesn't contribute upgrades.
+# A hero's "hero_generation_level" is selected by one weighted roll.
+# Higher levels are final outcomes, not independent layers attempted directly.
+# The generation engine still applies layer upgrades sequentially up to the
+# selected final level so persistence and client response shape stay stable.
 
-LAYER_SUCCESS_RATES: dict[int, float] = {
-    1:  1.0,       # 100 %
-    2:  0.50,      #  50 %
-    3:  0.25,      #  25 %
-    4:  0.125,     #  12.5 %
-    5:  0.0625,    #   6.25 %
-    6:  0.03125,   #   3.125 %
-    7:  0.02,      #   2 %
-    8:  0.015,     #   1.5 %
-    9:  0.0125,    #   1.25 %
-    10: 0.01,      #   1 %
+GENERATION_LEVEL_BASE_CHANCES: dict[int, float] = {
+    1:  0.700000,
+    2:  0.200000,
+    3:  0.070000,
+    4:  0.020000,
+    5:  0.007000,
+    6:  0.002000,
+    7:  0.000700,
+    8:  0.000250,
+    9:  0.000045,
+    10: 0.000005,
 }
+
+# Backward-compatible name for existing imports/tests. These are no longer
+# per-layer pass rates; they are base final-level weights.
+LAYER_SUCCESS_RATES: dict[int, float] = GENERATION_LEVEL_BASE_CHANCES
 
 # ═══════════════════════════════════════════════════════════════════
 # 1b. Generation boost (currency-to-quality mapping)
 # ═══════════════════════════════════════════════════════════════════
 #
-# Players may spend currency to improve generation quality.
-# Each BOOST_COST_PER_STEP coins spent adds BOOST_RATE_PER_STEP to
-# every layer's success probability.  Rates are capped at BOOST_MAX_RATE.
-# The maximum total boost a player may apply per generation is BOOST_MAX_SPEND.
+# Players may spend currency to improve generation quality, but the boost uses
+# diminishing returns and a hard effective cap. It multiplies final-level
+# weights before normalization; it never adds flat percentage points to every
+# high tier.
 
-BOOST_COST_PER_STEP: int = 100          # coins per boost step
-BOOST_RATE_PER_STEP: float = 0.05       # +5 % per step to every layer
-BOOST_MAX_RATE: float = 0.90            # rate never exceeds 90 %
-BOOST_MAX_SPEND: int = 10_000           # hard cap on boost_amount per call
+CURRENCY_BOOST: dict[str, object] = {
+    "max_effective_currency": 2_000,
+    "curve": "diminishing_returns",
+    "softness": 650.0,
+    "max_bonus_multiplier_by_level": {
+        1: 0.80,
+        2: 1.05,
+        3: 1.20,
+        4: 1.45,
+        5: 1.75,
+        6: 2.10,
+        7: 2.50,
+        8: 3.00,
+        9: 3.50,
+        10: 5.00,
+    },
+}
+
+# Legacy names retained for import compatibility. The v3 resolver does not use
+# the old flat "+5 percentage points per 100 currency" model.
+BOOST_COST_PER_STEP: int = 100
+BOOST_RATE_PER_STEP: float = 0.05
+BOOST_MAX_RATE: float = 0.90
+BOOST_MAX_SPEND: int = int(CURRENCY_BOOST["max_effective_currency"])
 
 # Algorithm version — bump whenever generation logic changes
 # so old heroes can be distinguished from new ones.
-GENERATION_VERSION: int = 2
+GENERATION_VERSION: int = 3
 
 
 # ═══════════════════════════════════════════════════════════════════

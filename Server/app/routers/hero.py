@@ -1,16 +1,21 @@
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Header, Response, Request
+from uuid import UUID, uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List
+from typing import List, Literal
 from app.schemas.hero import (
-    HeroRead, HeroGenerateRequest,
+    HeroRead, HeroGenerateRequest, HeroGenerationOperationRead,
     HeroBodyResponse, BodyPartOut,
     ResurrectRequest, ResurrectionEventOut, HeroStatusResponse, DeletedHeroOut,
 )
 from app.schemas.pagination import HeroesPaginatedResponse, DeletedHeroesPaginatedResponse
 from app.services.hero import HeroService
+from app.services.item_commands import ItemCommand
+from app.services.transactional_command import run_command
+from app.core.events import emit
 from app.services.resurrection import ResurrectionService
 from app.database.session import get_session
+from app.database.models.hero import BodyPartStatus
 from app.auth import get_current_user, get_current_user_info
 from app.core.redis_cache import redis_cache
 from datetime import datetime, timedelta
@@ -28,13 +33,13 @@ async def _serialize_hero(
     service: HeroService,
     hero_or_model,
     *,
-    include_soft_deleted: bool = False,
+    owner_id: int,
 ) -> HeroRead:
     if isinstance(hero_or_model, HeroRead):
         return hero_or_model
     return await service.get_hero_full(
         int(hero_or_model.id),
-        only_active=not include_soft_deleted,
+        owner_id=owner_id,
     )
 
 
@@ -52,24 +57,8 @@ async def read_heroes(
 ):
     uid = int(user["user_id"])
     cache_key = f"heroes:{uid}:{limit}:{offset}"
-    cached = await redis_cache.get(cache_key)
-    if cached is not None:
-        raw_items = (cached or {}).get("items") or []
-        cached_ids = []
-        for it in raw_items:
-            if isinstance(it, dict):
-                cached_ids.append(it.get("id"))
-            else:
-                cached_ids.append(getattr(it, "id", None))
-        logger.info(
-            "read_heroes cache_hit=true user_id=%s key=%s returned_hero_count=%s returned_hero_ids=%s",
-            uid,
-            cache_key,
-            len(raw_items),
-            cached_ids,
-        )
-        return cached
-
+    # Health deadlines and current ownership must be evaluated on every read.
+    # The old list cache could otherwise retain expired treatment or a transferred hero.
     hero_service = HeroService(db)
     result = await hero_service.list_heroes_read_models(uid, limit=limit, offset=offset)
     row_ids = [getattr(h, "id", None) for h in result["items"]]
@@ -88,7 +77,6 @@ async def read_heroes(
         "limit": result["limit"],
         "offset": result["offset"],
     }
-    await redis_cache.set(cache_key, response, expire=60)
     return response
 
 
@@ -117,22 +105,31 @@ async def read_deleted_heroes(
         role_s = role.value if role is not None and hasattr(role, "value") else None
         cond = getattr(hero, "condition", None)
         cond_s = cond.value if cond is not None and hasattr(cond, "value") else None
-        items.append(DeletedHeroOut(
-            id=hero.id,
-            name=hero.name,
-            hero_generation_level=hero.hero_generation_level,
-            primary_role=role_s,
-            condition=cond_s,
-            deleted_at=deleted_at,
-            expires_at=expires_at,
-            remaining_seconds=remaining,
-        ))
+        details = await hero_service.get_hero_full(int(hero.id), only_active=False, owner_id=user["user_id"])
+        payload = details.model_dump()
+        payload.update(deleted_at=deleted_at, expires_at=expires_at, remaining_seconds=remaining)
+        items.append(DeletedHeroOut(**payload))
     return {
         "items": items,
         "total": result["total"],
         "limit": result["limit"],
         "offset": result["offset"],
     }
+
+
+@router.get("/{hero_id}/combat-profile", summary="Owner's versioned combat card or frozen personal replay inputs")
+async def combat_profile(hero_id: int, response: Response,
+                         mode: Literal["one_v_one", "five_v_five", "raid"] | None = None,
+                         battle_uuid: UUID | None = None,
+                         db: AsyncSession = Depends(get_session), user=Depends(get_current_user_info)):
+    from app.services.combat_v2.profile_binding import preview, historical
+    response.headers["Cache-Control"] = "private, no-store"
+    if (mode is None) == (battle_uuid is None):
+        raise HTTPException(422, detail={"code":"CHOOSE_MODE_OR_HISTORICAL_BATTLE"})
+    actor = int(user["user_id"])
+    if battle_uuid is not None:
+        return await historical(db, actor, hero_id, str(battle_uuid))
+    return await preview(db, actor, hero_id, mode)
 
 
 @router.get(
@@ -147,29 +144,96 @@ async def read_hero(
     user=Depends(get_current_user_info),
 ):
     hero_service = HeroService(db)
-    # Check existence & ownership first
-    hero_obj = await hero_service.get_hero(hero_id)
-    if not hero_obj or hero_obj.owner_id != user["user_id"]:
-        raise HTTPException(404, "Hero not found")
-    return await hero_service.get_hero_full(hero_id)
+    return await hero_service.get_hero_full(hero_id, owner_id=user["user_id"])
+
+
+async def _generation_json_numbers(request: Request) -> None:
+    # Python's JSON decoder accepts NaN/Infinity, but validation error responses
+    # cannot encode them. Reject those non-JSON constants on this write path.
+    import json
+    import math
+    def invalid_number(_value):
+        raise HTTPException(422, "Invalid generation JSON number")
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            invalid_number(value)
+        return number
+    try:
+        json.loads(await request.body(), parse_constant=invalid_number, parse_float=finite_float)
+    except (json.JSONDecodeError, UnicodeError):
+        pass  # Ordinary malformed JSON is handled by FastAPI's body parser.
 
 
 @router.post(
     "/generate",
     response_model=HeroRead,
+    dependencies=[Depends(_generation_json_numbers)],
     summary="Generate a new hero",
     description="Generates a new hero for the authenticated user using the v2 generation engine.",
 )
 async def generate_hero(
     req: HeroGenerateRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_session),
+    user=Depends(get_current_user_info),
+    idempotency_key: UUID | None = Header(None, alias="Idempotency-Key"),
+):
+    uid = int(user["user_id"])
+    operation_id = idempotency_key or uuid4()
+
+    async def create(session):
+        return await HeroService(session).generate_and_store(uid, req, operation_id=operation_id)
+
+    async def lookup(session):
+        try:
+            receipt = await HeroService(session).generation_operation(uid, operation_id)
+        except HTTPException as error:
+            if error.status_code == 404:
+                return None
+            raise
+        if receipt.request != req:
+            raise HTTPException(409, "Generation operation was used with a different payload")
+        return receipt.hero
+
+    hero = await run_command(db, create, lookup, intent=str(operation_id))
+    response.headers["Idempotency-Key"] = str(operation_id)
+    await _invalidate_heroes_list_cache(uid)
+    return hero
+
+
+@router.get("/generation/operations/{operation_id}", response_model=HeroGenerationOperationRead)
+async def generation_operation(
+    operation_id: UUID,
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
 ):
-    hero_service = HeroService(db)
-    uid = int(user["user_id"])
-    hero = await hero_service.generate_and_store(uid, req)
+    return await HeroService(db).generation_operation(int(user["user_id"]), operation_id)
+
+
+async def _change_retention(db, uid, hero_id, epoch, intent, *, delete):
+    """Keep the original owner's response, not a pointer into a later roster."""
+    action = "hero_delete" if delete else "hero_restore"
+    def command(session):
+        return ItemCommand(session, uid, action, intent, [hero_id, epoch])
+
+    async def change(session):
+        receipt = command(session)
+        prior = await receipt.prior()
+        if prior is not None:
+            return prior
+        service = HeroService(session)
+        apply = service.delete_hero if delete else service.restore_hero
+        await apply(hero_id, uid, expected_owner_epoch=epoch)
+        result = await service.get_hero_full(hero_id, only_active=not delete, owner_id=uid)
+        return await receipt.save(result.model_dump(mode="json"), [hero_id, result.state_version])
+
+    result = await run_command(db, change, lambda session: command(session).prior(), intent=intent)
     await _invalidate_heroes_list_cache(uid)
-    return await _serialize_hero(hero_service, hero)
+    if delete:
+        await emit("cache_invalidate", "auctions:active_lots*")
+        await emit("cache_invalidate", "auctions:active*")
+    return result
 
 
 @router.delete(
@@ -180,15 +244,14 @@ async def generate_hero(
 )
 async def delete_hero(
     hero_id: int,
+    expected_owner_epoch: int | None = None,
+    intent: str | None = Header(None, alias="Idempotency-Key"),
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
 ):
-    hero_service = HeroService(db)
     uid = int(user["user_id"])
     logger.info("hero.delete request path_hero_id=%s auth_user_id=%s", hero_id, uid)
-    hero = await hero_service.delete_hero(hero_id, uid)
-    await _invalidate_heroes_list_cache(uid)
-    return await _serialize_hero(hero_service, hero, include_soft_deleted=True)
+    return await _change_retention(db, uid, hero_id, expected_owner_epoch, intent, delete=True)
 
 
 @router.post(
@@ -199,15 +262,14 @@ async def delete_hero(
 )
 async def restore_hero(
     hero_id: int,
+    expected_owner_epoch: int | None = None,
+    intent: str | None = Header(None, alias="Idempotency-Key"),
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
 ):
-    hero_service = HeroService(db)
     uid = int(user["user_id"])
     logger.info("hero.restore request path_hero_id=%s auth_user_id=%s", hero_id, uid)
-    hero = await hero_service.restore_hero(hero_id, uid)
-    await _invalidate_heroes_list_cache(uid)
-    return await _serialize_hero(hero_service, hero)
+    return await _change_retention(db, uid, hero_id, expected_owner_epoch, intent, delete=False)
 
 
 @router.get(
@@ -222,21 +284,27 @@ async def get_hero_body(
     user=Depends(get_current_user_info),
 ):
     hero_service = HeroService(db)
-    hero = await hero_service.get_hero(hero_id, load_body_parts=True)
+    hero = await hero_service.get_hero(hero_id, load_body_parts=True, owner_id=user["user_id"])
     if not hero or hero.owner_id != user["user_id"]:
         raise HTTPException(404, "Hero not found")
     parts = [
         BodyPartOut.model_validate(bp, from_attributes=True)
         for bp in (hero.body_parts or [])
     ]
+    from app.services.hero_healing_service import HeroHealingService
+    health = await HeroHealingService(db).project(hero)
+    effective = {part["part"]: part["status"] for part in health["body_parts"]}
+    for part in parts:
+        part.status = BodyPartStatus(effective.get(part.part_name, part.status))
     return HeroBodyResponse(hero_id=hero.id, parts=parts)
 
 
 @router.post(
     "/{hero_id}/resurrect",
     response_model=ResurrectionEventOut,
-    summary="Resurrect a dead hero",
-    description="Use a rare artifact to revive a dead hero.",
+    summary="Retired: an artifact code is not proof of physical ownership",
+    deprecated=True,
+    responses={410: {"description": "LEGACY_LIFE_WRITE_RETIRED"}},
 )
 async def resurrect_hero(
     hero_id: int,
@@ -253,16 +321,17 @@ async def resurrect_hero(
     "/{hero_id}/heal",
     response_model=HeroRead,
     summary="Heal an injured hero",
-    description="Restores hero to full HP and healthy condition.",
+    description="Restores hero HP while preserving body injuries and treatment orders.",
 )
 async def heal_hero(
     hero_id: int,
+    expected_owner_epoch: int | None = None,
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
 ):
     hero_service = HeroService(db)
-    hero = await hero_service.heal_hero(hero_id, user["user_id"])
-    return await _serialize_hero(hero_service, hero)
+    hero = await hero_service.heal_hero(hero_id, user["user_id"], expected_owner_epoch=expected_owner_epoch)
+    return await _serialize_hero(hero_service, hero, owner_id=user["user_id"])
 
 
 
@@ -277,4 +346,8 @@ async def hero_status(
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
 ):
-    return await ResurrectionService(db).get_status(hero_id, user["user_id"])
+    result = await ResurrectionService(db).get_status(hero_id, user["user_id"])
+    from app.services.hero_healing_service import HeroHealingService
+    health = await HeroHealingService(db).get_hero_heal_status(hero_id, user["user_id"])
+    result.condition = health["condition"]
+    return result

@@ -1,0 +1,28 @@
+{
+  "checks": 54,
+  "failures": [],
+  "files": [
+    {
+      "actor_count": 3,
+      "battle_uuid": "c4263b71-7add-559a-bc36-49d682275140",
+      "checkpoints": 2,
+      "event_order_sha256": "6b3a4fd6eac2982ea2f82844855ca30481041f75a1c54e1c9972a0d460e12763",
+      "events": 1332,
+      "file_sha256": "ed589935bae5bee08b28e0f2f45495280128477b630cbc43658edef1d79ce189",
+      "final_sha256": "9c427f1c1d18687ddf22eab3cdaebbbc49e04493757aaf7594b6a1997b032b76",
+      "fixture": "replay-full-raid-a35bfe32.json",
+      "mode": "raid"
+    },
+    {
+      "actor_count": 2,
+      "battle_uuid": "3ea03ce9-362d-52ec-958e-c0bb647908a1",
+      "checkpoints": 2,
+      "event_order_sha256": "2cadbd4655474ff8b7a045c36bd26e8ae2565d3edc3314d72bd6dc365305f935",
+      "events": 3260,
+      "file_sha256": "cf6608c1de5d7c7cba03ba1b1521f9eb4475164b7580342b7ef99d82aa83c63f",
+      "final_sha256": "c3fee695bb7e85bec2ac8ec2730e1ad53daac3b7b5967be6a11f2a977c214f7d",
+      "fixture": "replay-legacy-raid-b1c6c935.json",
+      "mode": "one_v_one"
+    }
+  ]
+}

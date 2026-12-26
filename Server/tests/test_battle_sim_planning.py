@@ -18,6 +18,7 @@ def _hero(
     *,
     discipline: int = 12,
     willpower: int = 8,
+    agility: int = 10,
     primary_target: str | None = "2",
     reactive_trigger: str | None = None,
 ) -> CombatHero:
@@ -31,7 +32,7 @@ def _hero(
         stamina=80,
         willpower=willpower,
         strength=12,
-        agility=10,
+        agility=agility,
         defense=8,
         discipline=discipline,
         primary_target=primary_target,

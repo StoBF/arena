@@ -58,20 +58,20 @@ def _hazard_events(context: SimulationContext) -> list:
 
 
 def test_entering_hazard_schedules_first_tick() -> None:
-    context = _context_at(battle_uuid="phase7b-schedule-enter", x=300, z=-420)
+    context = _context_at(battle_uuid="phase7b-schedule-enter", x=900, z=-800)
     initialize_zone_memberships(context)
     initialize_hazard_schedules(context)
     actor = context.combatants_by_id["a0"]
 
-    actor.position_x_cm = 520
-    actor.position_z_cm = -420
+    actor.position_x_cm = 1200
+    actor.position_z_cm = -800
     update_zone_memberships(context=context, combatant=actor, current_tick=2)
 
     assert actor.hazard_next_tick_by_zone_id == {"small_fire_east_breach": 7}
 
 
 def test_no_damage_before_first_tick_delay() -> None:
-    context = _context_at(battle_uuid="phase7b-no-early-damage", x=520, z=-420)
+    context = _context_at(battle_uuid="phase7b-no-early-damage", x=1200, z=-800)
     initialize_zone_memberships(context)
     initialize_hazard_schedules(context)
 
@@ -82,7 +82,7 @@ def test_no_damage_before_first_tick_delay() -> None:
 
 
 def test_hazard_damage_applies_at_deterministic_interval() -> None:
-    context = _context_at(battle_uuid="phase7b-interval", x=520, z=-420)
+    context = _context_at(battle_uuid="phase7b-interval", x=1200, z=-800)
     initialize_zone_memberships(context)
     initialize_hazard_schedules(context)
     actor = context.combatants_by_id["a0"]
@@ -99,13 +99,13 @@ def test_hazard_damage_applies_at_deterministic_interval() -> None:
 
 
 def test_exiting_hazard_cancels_future_ticks() -> None:
-    context = _context_at(battle_uuid="phase7b-exit-cancel", x=520, z=-420)
+    context = _context_at(battle_uuid="phase7b-exit-cancel", x=1200, z=-800)
     initialize_zone_memberships(context)
     initialize_hazard_schedules(context)
     actor = context.combatants_by_id["a0"]
 
-    actor.position_x_cm = 300
-    actor.position_z_cm = -420
+    actor.position_x_cm = 900
+    actor.position_z_cm = -800
     update_zone_memberships(context=context, combatant=actor, current_tick=3)
     resolve_hazard_ticks(context=context, current_tick=10)
 
@@ -115,7 +115,7 @@ def test_exiting_hazard_cancels_future_ticks() -> None:
 
 
 def test_dead_combatants_do_not_receive_hazard_ticks() -> None:
-    context = _context_at(battle_uuid="phase7b-dead-skip", x=520, z=-420)
+    context = _context_at(battle_uuid="phase7b-dead-skip", x=1200, z=-800)
     initialize_zone_memberships(context)
     initialize_hazard_schedules(context)
     actor = context.combatants_by_id["a0"]
@@ -128,7 +128,7 @@ def test_dead_combatants_do_not_receive_hazard_ticks() -> None:
 
 
 def test_hazard_damage_can_kill_and_emit_death_without_enemy_kill() -> None:
-    context = _context_at(battle_uuid="phase7b-kill", x=520, z=-420, hp=8)
+    context = _context_at(battle_uuid="phase7b-kill", x=1200, z=-800, hp=8)
     initialize_zone_memberships(context)
     initialize_hazard_schedules(context)
     result = resolve_hazard_ticks(context=context, current_tick=5)[0]
@@ -151,7 +151,7 @@ def test_hazard_damage_can_kill_and_emit_death_without_enemy_kill() -> None:
 
 def test_repeated_hazard_resolution_is_identical() -> None:
     def run_sequence() -> list[tuple[int, str, int, int]]:
-        context = _context_at(battle_uuid="phase7b-repeatable", x=520, z=-420)
+        context = _context_at(battle_uuid="phase7b-repeatable", x=1200, z=-800)
         initialize_zone_memberships(context)
         initialize_hazard_schedules(context)
         for tick in range(0, 16):
@@ -170,7 +170,7 @@ def test_repeated_hazard_resolution_is_identical() -> None:
 
 
 def test_hazard_payload_includes_required_fields() -> None:
-    context = _context_at(battle_uuid="phase7b-payload", x=520, z=-420)
+    context = _context_at(battle_uuid="phase7b-payload", x=1200, z=-800)
     initialize_zone_memberships(context)
     initialize_hazard_schedules(context)
 
@@ -182,12 +182,12 @@ def test_hazard_payload_includes_required_fields() -> None:
     assert payload["damage_type"] == "fire"
     assert payload["amount"] == 8
     assert payload["remaining_hp"] == 32
-    assert payload["position"] == {"x": 520, "z": -420}
+    assert payload["position"] == {"x": 1200, "z": -800}
     assert payload["resisted"] is False
 
 
 def test_water_zone_does_not_create_hazard_tick() -> None:
-    context = _context_at(battle_uuid="phase7b-water-no-hazard", x=-520, z=420)
+    context = _context_at(battle_uuid="phase7b-water-no-hazard", x=-1200, z=800)
     initialize_zone_memberships(context)
     initialize_hazard_schedules(context)
     actor = context.combatants_by_id["a0"]
@@ -202,8 +202,8 @@ def test_water_zone_does_not_create_hazard_tick() -> None:
 def test_fire_immune_combatant_emits_resisted_zero_damage() -> None:
     context = _context_at(
         battle_uuid="phase7b-fire-immune",
-        x=520,
-        z=-420,
+        x=1200,
+        z=-800,
         tags=["fire_immune"],
     )
     initialize_zone_memberships(context)

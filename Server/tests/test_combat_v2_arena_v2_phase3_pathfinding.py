@@ -144,7 +144,7 @@ def test_world_to_cell_and_cell_to_world_are_stable() -> None:
 
     cell = pathfinder.world_to_cell({"x": -500, "z": 0})
 
-    assert cell == GridCoord(x=7, z=9)
+    assert cell == GridCoord(x=19, z=18)
     assert pathfinder.cell_to_world(cell) == {"x": -500, "z": 0}
 
 
@@ -154,8 +154,8 @@ def test_path_around_central_blocking_obstacle_is_found() -> None:
     assert result.found
     assert result.waypoints
     assert result.total_cost > 0
-    assert result.start_cell == GridCoord(7, 9)
-    assert result.goal_cell == GridCoord(17, 9)
+    assert result.start_cell == GridCoord(19, 18)
+    assert result.goal_cell == GridCoord(29, 18)
 
 
 def test_returned_path_does_not_include_blocked_cells() -> None:
@@ -183,7 +183,7 @@ def test_blocked_goal_snaps_to_nearest_passable_cell() -> None:
 
     assert result.found
     assert result.fallback_used
-    assert result.goal_cell != GridCoord(12, 9)
+    assert result.goal_cell != GridCoord(24, 18)
 
 
 def test_blocked_start_snaps_to_nearest_passable_cell() -> None:
@@ -191,13 +191,13 @@ def test_blocked_start_snaps_to_nearest_passable_cell() -> None:
 
     assert result.found
     assert result.fallback_used
-    assert result.start_cell != GridCoord(12, 9)
+    assert result.start_cell != GridCoord(24, 18)
 
 
 def test_hazard_cost_changes_route_preference_if_safe_route_exists() -> None:
     runtime = _runtime()
-    start = {"x": 300, "z": -700}
-    goal = {"x": 700, "z": -100}
+    start = {"x": 900, "z": -1200}
+    goal = {"x": 1500, "z": -400}
 
     avoid = runtime.find_path(
         start,

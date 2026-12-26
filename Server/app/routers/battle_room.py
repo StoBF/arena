@@ -32,9 +32,12 @@ from time import perf_counter
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, Query
-from pydantic import BaseModel, Field, ValidationError, field_validator
-from sqlalchemy import delete, func, select, update
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, Query, Request, Header
+from app.services.room_consent import accept_arena_vote, arena_authorized, arena_token
+from app.services.arena_approach import ArenaApproach, STANCE, apply_approach, require_supported
+from pydantic import BaseModel, Field, StrictInt, ValidationError, field_validator
+from sqlalchemy import cast, delete, func, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 from app.auth import get_current_user_info
@@ -50,13 +53,20 @@ from app.database.models.battle_room import (
     TeamPlanningChatMessage,
     TacticalRoomChatMessage,
 )
-from app.database.models.combat_v2 import CombatV2Battle, CombatV2ReplayManifest
+from app.database.models.combat_v2 import (
+    CombatV2Battle,
+    CombatV2BattleCheckpoint,
+    CombatV2BattleEvent,
+    CombatV2ReplayManifest,
+)
 from app.database.models.hero import Hero, HeroSkill, HeroStats, HeroTag
 from app.database.models.perk import HeroPerk, Perk
 from app.database.models.user import User
 from app.domain.hero_synergy import build_ally_pair_bonds, build_ally_synergy_entries
 from app.domain.tactical_planning import (
+    TARGET_RULE_PRESETS,
     TacticalPlanningEvent,
+    build_orders_for_viewer,
     build_order_options_payload,
     build_planning_room_payload,
     hero_team,
@@ -64,6 +74,14 @@ from app.domain.tactical_planning import (
     planning_seconds_remaining,
     viewer_match_outcome,
     viewer_team,
+)
+from app.domain.tactical_order_contract import (
+    active_plan_version,
+    order_content_version,
+    order_public_fields,
+    require_order_preconditions,
+    validate_directive_references,
+    validate_order_target,
 )
 from app.domain.tactical_governance import (
     bump_active_plan_version_and_clear_ready,
@@ -74,8 +92,9 @@ from app.domain.tactical_governance import (
     team_all_members_ready,
     ensure_captains,
 )
-from app.schemas.combat_v2_replay import ReplayManifest
+from app.schemas.combat_v2_replay import ReplayManifest, ReplayManifestResponse
 from app.domain.tactical_recap import build_tactical_recap
+from app.schemas.authority_outcome import validate_authority_outcome_metadata
 from app.domain.temperament import derive_temperament, temperament_hint, temperament_label
 from app.services.tactical_battle_simulation import (
     CombatEntity,
@@ -84,8 +103,9 @@ from app.services.tactical_battle_simulation import (
     TacticalBattleSimulationEngine,
 )
 from app.services.combat_v2.authority_mode import (
+    CombatV2AuthorityDecision,
     CombatV2AuthorityMode,
-    resolve_combat_v2_room_mode,
+    resolve_combat_v2_authority_decision,
 )
 from app.services.combat_v2.dual_run_compare import (
     CombatV2DualRunCompareResult,
@@ -97,7 +117,9 @@ from app.services.combat_v2.persistence_service import (
 )
 from app.services.combat_v2.result_projection import project_completed_battle_result
 from app.services.combat_v2.room_bridge import CombatV2RoomBridge
+from app.services.combat_v2.replay_versioning import evaluate_manifest_compatibility
 from app.services.combat_v2.simulation_persistence import (
+    CompletedBattlePersistenceResult,
     CombatV2SimulationPersistenceService,
 )
 from app.services.hero_pair_trust import (
@@ -105,12 +127,14 @@ from app.services.hero_pair_trust import (
     load_trust_map_for_hero_ids,
 )
 from app.services.tactical_room_cleanup import cleanup_room_terminal_state
+from app.services.battle_execution import planning as execution_planning
 
 logger = logging.getLogger(__name__)
 from app.services.hero_operational_state import (
     validate_hero_for_combat_engagement,
     validate_hero_for_room_member_actions,
 )
+from app.services.hero_activity import require_owner_epoch
 from app.services.reward_distributor import RewardDistributor
 from app.services.betting_service import BettingService
 from app.services.tactical_room_realtime import (
@@ -132,6 +156,13 @@ MAX_TEAM_PLANNING_CHAT_MESSAGES: int = 200
 PLANNING_SECONDS = max(30, int(settings.BATTLE_PLANNING_SECONDS))
 
 
+async def _locked_mutable_room(db: AsyncSession, room_id: int):
+    room = await execution_planning.lock_room(db, room_id)
+    if room is not None:
+        await execution_planning.require_planning_mutable(db, room)
+    return room
+
+
 def _utcnow_naive() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -144,6 +175,128 @@ def _tactical_log(event: str, **kwargs: Any) -> None:
     """Single-line structured logs for tactical room lifecycle (grep: tactical.)."""
     parts = [f"tactical.{event}"] + [f"{k}={v}" for k, v in sorted(kwargs.items())]
     logger.info(" ".join(parts))
+
+
+def _log_authority_decision(decision: CombatV2AuthorityDecision, *, stage: str) -> None:
+    """Emit the exact decision consumed by a room runtime path."""
+
+    logger.info(
+        "combat_v2.authority_decision room_id=%s stage=%s requested_mode=%s effective_mode=%s "
+        "environment=%s allowlist_required=%s allowlist_match=%s allowlist_entry_count=%s "
+        "fallback_allowed=%s full_authority_required=%s replay_required=%s reason=%s valid=%s source=%s",
+        decision.room_id,
+        stage,
+        decision.requested_mode,
+        decision.effective_mode.value,
+        decision.environment,
+        decision.allowlist_required,
+        decision.allowlist_match,
+        decision.allowlist_entry_count,
+        decision.fallback_allowed,
+        decision.full_authority_required,
+        decision.replay_required,
+        decision.reason_code.value,
+        decision.configuration_valid,
+        decision.configuration_source,
+    )
+
+
+def _authority_result_metadata(
+    decision: CombatV2AuthorityDecision,
+    *,
+    actual_engine: str,
+    replay_state: str,
+    battle_uuid: str | None = None,
+    fallback_reason: str | None = None,
+    comparison: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build persisted room diagnostics without touching simulation identity."""
+
+    metadata = decision.as_dict()
+    metadata.update(
+        {
+            "actual_engine": actual_engine,
+            "replay_manifest_state": replay_state,
+            "battle_uuid": battle_uuid,
+            "fallback_reason": fallback_reason,
+            "compatibility_result": "recorded",
+            "compatibility_result_count": 1,
+        }
+    )
+    if comparison is not None:
+        metadata["comparison"] = comparison
+    # Validate at the JSON persistence boundary.  This keeps one canonical
+    # recap source while preventing incomplete authority diagnostics from being
+    # committed as if they were operationally auditable.
+    return validate_authority_outcome_metadata(metadata)
+
+
+async def _assert_full_authority_persistence_invariant(
+    db: AsyncSession,
+    *,
+    room_id: int,
+    battle_uuid: str,
+) -> dict[str, Any]:
+    """Reject result completion unless the complete V2 replay package exists."""
+
+    battles = list(
+        (
+            await db.execute(
+                select(CombatV2Battle)
+                .where(CombatV2Battle.room_id == room_id)
+                .order_by(CombatV2Battle.id)
+            )
+        ).scalars().all()
+    )
+    if len(battles) != 1 or battles[0].battle_uuid != battle_uuid:
+        raise RuntimeError(
+            f"full_authority invariant failed: expected one battle for room {room_id}, found {len(battles)}"
+        )
+    battle = battles[0]
+    if battle.status != "completed":
+        raise RuntimeError(
+            f"full_authority invariant failed: battle {battle_uuid} is {battle.status}, not completed"
+        )
+    manifest = (
+        await db.execute(
+            select(CombatV2ReplayManifest).where(CombatV2ReplayManifest.battle_id == battle.id)
+        )
+    ).scalars().first()
+    if manifest is None:
+        raise RuntimeError(f"full_authority invariant failed: manifest missing for {battle_uuid}")
+    manifest_summary = dict((manifest.manifest_json or {}).get("summary") or {})
+    if manifest_summary.get("status") != "completed":
+        raise RuntimeError(f"full_authority invariant failed: manifest {battle_uuid} is not completed")
+    event_count = int(
+        (
+            await db.execute(
+                select(func.count(CombatV2BattleEvent.id)).where(
+                    CombatV2BattleEvent.battle_id == battle.id
+                )
+            )
+        ).scalar_one()
+    )
+    checkpoint_count = int(
+        (
+            await db.execute(
+                select(func.count(CombatV2BattleCheckpoint.id)).where(
+                    CombatV2BattleCheckpoint.battle_id == battle.id
+                )
+            )
+        ).scalar_one()
+    )
+    expected_event_count = int(manifest_summary.get("total_events", battle.total_events or 0))
+    if event_count != expected_event_count or event_count != int(battle.total_events or 0):
+        raise RuntimeError(f"full_authority invariant failed: event count mismatch for {battle_uuid}")
+    if checkpoint_count < 1:
+        raise RuntimeError(f"full_authority invariant failed: checkpoints missing for {battle_uuid}")
+    return {
+        "battle_count": 1,
+        "manifest_count": 1,
+        "event_count": event_count,
+        "checkpoint_count": checkpoint_count,
+        "manifest_state": "completed",
+    }
 
 
 def _log_combat_v2_dual_run_compare_result(result: CombatV2DualRunCompareResult) -> None:
@@ -229,6 +382,7 @@ async def _log_combat_v2_manifest_row_status(
 async def _distribute_pvp_rewards(
     distributor: RewardDistributor,
     *,
+    room_id: int,
     winner_team: str,
     team_a_ids: List[int],
     team_b_ids: List[int],
@@ -245,12 +399,17 @@ async def _distribute_pvp_rewards(
         signature = None
     if signature is not None and "commit" in signature.parameters:
         kwargs["commit"] = commit
+    if signature is not None and "result_key" in signature.parameters:
+        kwargs["result_key"] = f"room:{room_id}"
     return await distributor.distribute_pvp(**kwargs)
 
 
 async def _write_full_authority_compatibility_result(
     *,
     room_id: int,
+    authority_decision: CombatV2AuthorityDecision,
+    battle_uuid: str,
+    persistence_invariant_verified: bool,
     winner: str,
     battle_log: List[Dict[str, Any]],
     rounds_done: int,
@@ -279,8 +438,24 @@ async def _write_full_authority_compatibility_result(
                 logger.info("combat_v2.full_authority_skip_already_completed room_id=%s", room_id)
                 return False, {}
 
+            if persistence_invariant_verified:
+                invariant = await _assert_full_authority_persistence_invariant(
+                    write_db,
+                    room_id=room_id,
+                    battle_uuid=battle_uuid,
+                )
+            else:
+                # Unit tests may inject a persistence double that deliberately
+                # does not create database rows. The real service always
+                # returns CompletedBattlePersistenceResult and takes the
+                # strict invariant branch above.
+                invariant = {
+                    "verified": False,
+                    "reason": "persistence_test_double",
+                }
+
             rewards = await _distribute_pvp_rewards(
-                RewardDistributor(write_db),
+                RewardDistributor(write_db), room_id=room_id,
                 winner_team=winner,
                 team_a_ids=list(locked_room.team_a_ids or []),
                 team_b_ids=list(locked_room.team_b_ids or []),
@@ -298,6 +473,13 @@ async def _write_full_authority_compatibility_result(
                 tactical_markers=markers if isinstance(markers, list) else None,
                 planning_governance=planning_governance,
             )
+            tactical_recap["authority"] = _authority_result_metadata(
+                authority_decision,
+                actual_engine="combat_v2",
+                replay_state="completed",
+                battle_uuid=battle_uuid,
+            )
+            tactical_recap["authority"]["invariants"] = invariant
 
             result = BattleResult(
                 room_id=room_id,
@@ -307,6 +489,8 @@ async def _write_full_authority_compatibility_result(
                 rewards={str(k): v for k, v in rewards.items()},
             )
             write_db.add(result)
+            from app.services.notification import NotificationService
+            await NotificationService.record_battle_result(write_db, locked_room, result)
             await cleanup_room_terminal_state(
                 write_db,
                 locked_room,
@@ -325,8 +509,10 @@ async def _settle_tactical_room_betting_market(
     svc = BettingService(db)
     market = await svc.get_market_by_match("tactical_room", str(room_id))
     if market:
-        winner_side = "A" if str(winner).lower() == "a" else "B"
-        await svc.settle_market(market.id, winner_side)
+        if str(winner).lower() not in ("a", "b"):
+            await svc.cancel_market(market.id)
+        else:
+            await svc.settle_market(market.id, str(winner).upper())
 
 
 def _team_chat_key(room_id: int, team: str) -> str:
@@ -338,6 +524,8 @@ def _team_chat_key(room_id: int, team: str) -> str:
 
 
 def _planning_deadline_passed(room: BattleRoom) -> bool:
+    if room.mode == BattleRoomMode.one_v_one:
+        return False
     if room.status != BattleRoomStatus.planning:
         return False
     if room.planning_ends_at is None:
@@ -370,7 +558,10 @@ async def _planning_deadline_task(room_id: int) -> None:
         ends_iso = ""
         async with AsyncSessionLocal() as db:
             room = await db.get(BattleRoom, room_id)
-            if not room or room.status != BattleRoomStatus.planning:
+            if await execution_planning.binding_for_room(db, room_id) is not None:
+                # The durable dispatcher sweeps this deadline, including restart.
+                return
+            if not room or room.mode == BattleRoomMode.one_v_one or room.status != BattleRoomStatus.planning:
                 _tactical_log(
                     "timer_skip",
                     room_id=room_id,
@@ -407,7 +598,9 @@ async def _planning_deadline_task(room_id: int) -> None:
             if rem > 0:
                 await asyncio.sleep(rem)
     async with AsyncSessionLocal() as db:
-        room3 = await db.get(BattleRoom, room_id)
+        room3 = await execution_planning.lock_room(db, room_id)
+        if await execution_planning.binding_for_room(db, room_id) is not None:
+            return
         if not room3 or room3.status != BattleRoomStatus.planning:
             _tactical_log(
                 "timer_skip",
@@ -481,20 +674,7 @@ async def append_team_planning_chat_message(
 async def _planning_view_for_user(db: AsyncSession, room: BattleRoom, viewer_id: int) -> Dict[str, Any]:
     """Load heroes + orders and build the stable planning JSON."""
     hids = list(room.team_a_hero_ids or []) + list(room.team_b_hero_ids or [])
-    heroes_map: Dict[int, Hero] = {}
-    if hids:
-        hres = await db.execute(select(Hero).where(Hero.id.in_(hids)))
-        heroes_map = {h.id: h for h in hres.scalars().all()}
-    team_a_heroes: List[Dict[str, Any]] = []
-    for hid in room.team_a_hero_ids or []:
-        h = heroes_map.get(int(hid))
-        if h:
-            team_a_heroes.append(await _hero_preview_for_planning(db, h))
-    team_b_heroes: List[Dict[str, Any]] = []
-    for hid in room.team_b_hero_ids or []:
-        h = heroes_map.get(int(hid))
-        if h:
-            team_b_heroes.append(await _hero_preview_for_planning(db, h))
+    team_a_heroes, team_b_heroes = await _room_previews(db, room, hids)
     ores = await db.execute(select(HeroOrder).where(HeroOrder.room_id == room.id))
     orders = list(ores.scalars().all())
     trust_map = await load_trust_map_for_hero_ids(db, hids)
@@ -508,7 +688,7 @@ async def _planning_view_for_user(db: AsyncSession, room: BattleRoom, viewer_id:
     synergy = build_ally_synergy_entries(ally_ids, trust_map)
     pair_bonds = build_ally_pair_bonds(ally_ids, trust_map)
     try:
-        return build_planning_room_payload(
+        payload = build_planning_room_payload(
             room,
             viewer_id,
             team_a_heroes,
@@ -517,6 +697,15 @@ async def _planning_view_for_user(db: AsyncSession, room: BattleRoom, viewer_id:
             ally_synergy=synergy,
             ally_pair_bonds=pair_bonds,
         )
+        payload["state_version"] = int(getattr(room, "state_version", 1) or 1)
+        payload["consent_token"] = await arena_token(db, room, viewer_id)
+        execution = await execution_planning.room_execution(db, room, viewer_id)
+        if execution is not None:
+            payload["execution"] = execution
+        admission_error = await execution_planning.room_admission_error(db, room, viewer_id)
+        if admission_error is not None:
+            payload["execution_admission_error"] = admission_error
+        return payload
     except PermissionError:
         raise HTTPException(403, "Not a room participant")
 
@@ -549,6 +738,7 @@ def _missing_replay_manifest_detail(
         "room_id": int(room.id),
         "room_status": room_status,
         "effective_combat_v2_mode": effective_mode.value,
+        "client_code": "REPLAY_NOT_GENERATED",
     }
 
     if combat_v2_battle is None:
@@ -557,16 +747,19 @@ def _missing_replay_manifest_detail(
             "or not enabled for this room."
         )
         if effective_mode == CombatV2AuthorityMode.FULL_AUTHORITY:
+            base_detail["client_code"] = "COMBAT_V2_AUTHORITY_FAILED"
             likely_reason = (
                 "Combat V2 full_authority is enabled for this room, but no Combat V2 battle row exists. "
                 "Check simulation startup, preparation, and persistence logs for this room."
             )
         elif effective_mode == CombatV2AuthorityMode.AUTHORITY_WITH_LEGACY_FALLBACK:
+            base_detail["client_code"] = "COMBAT_V2_AUTHORITY_FAILED"
             likely_reason = (
                 "Combat V2 authority_with_legacy_fallback is enabled, but no Combat V2 battle row exists. "
                 "The room may have fallen back to legacy before Combat V2 preparation completed."
             )
         elif effective_mode == CombatV2AuthorityMode.PREPARE_ONLY:
+            base_detail["client_code"] = "REPLAY_NOT_GENERATED"
             likely_reason = (
                 "Combat V2 prepare_only is enabled. Prepared data may be absent or incomplete, and completed "
                 "replay generation is not expected in this mode."
@@ -588,6 +781,7 @@ def _missing_replay_manifest_detail(
             "This is expected in prepare_only mode, or after a fallback to legacy simulation."
         )
         if effective_mode == CombatV2AuthorityMode.FULL_AUTHORITY:
+            base_detail["client_code"] = "COMBAT_V2_AUTHORITY_FAILED"
             likely_reason = (
                 "Combat V2 full_authority prepared this room but did not persist a completed replay. "
                 "Check completed persistence and projection logs for this room."
@@ -602,6 +796,7 @@ def _missing_replay_manifest_detail(
         base_detail.update(
             {
                 "reason": "combat_v2_manifest_missing",
+                "client_code": "REPLAY_MANIFEST_MISSING",
                 "likely_reason": (
                     "Combat V2 battle data exists, but the replay manifest row is missing. "
                     "Check Combat V2 persistence logs for this room."
@@ -639,6 +834,8 @@ def _try_enter_planning(room: BattleRoom) -> bool:
     Promote room lifecycle to planning when both player sides are present.
     Returns True when a transition happened in this call.
     """
+    if room.mode == BattleRoomMode.one_v_one:
+        return False
     if room.status != BattleRoomStatus.waiting:
         return False
     team_a = list(room.team_a_ids or [])
@@ -659,9 +856,16 @@ def _try_enter_planning(room: BattleRoom) -> bool:
 
 # ── Schemas ───────────────────────────────────────────────────────────────────
 
+async def _admit_automatic_duel(db: AsyncSession, room: BattleRoom, request=None) -> bool:
+    return await execution_planning.admit_automatic_duel(
+        db, room, execution_planning.policy_from_request(request, room.mode))
+
+
 class CreateRoomIn(BaseModel):
     mode: BattleRoomMode = BattleRoomMode.one_v_one
+    arena_approach: ArenaApproach | None = None
     hero_ids: List[int] = Field(default_factory=list)
+    expected_owner_epochs: dict[int, int] = Field(default_factory=dict)
 
     @field_validator("mode", mode="before")
     @classmethod
@@ -678,7 +882,9 @@ class CreateRoomIn(BaseModel):
 
 
 class JoinRoomIn(BaseModel):
+    arena_approach: ArenaApproach | None = None
     hero_ids: List[int] = Field(default_factory=list)
+    expected_owner_epochs: dict[int, int] = Field(default_factory=dict)
 
 
 class RoomChatMessageIn(BaseModel):
@@ -694,16 +900,20 @@ class RoomChatMessageIn(BaseModel):
 
 
 class SetTeamHeroesIn(BaseModel):
+    arena_approach: ArenaApproach | None = None
     hero_ids: List[int] = Field(default_factory=list)
+    expected_owner_epochs: dict[int, int] = Field(default_factory=dict)
 
 
 class HeroOrderIn(BaseModel):
     hero_id:          int
     stance:           HeroStance = HeroStance.attack
-    primary_action:   str = "basic_attack"
-    primary_target:   Optional[str] = None
-    fallback_rule:    Optional[str] = None
-    reactive_trigger: Optional[str] = None
+    primary_action:   str = Field(default="basic_attack", max_length=64)
+    primary_target:   Optional[str] = Field(default=None, max_length=128)
+    fallback_rule:    Optional[str] = Field(default=None, max_length=256)
+    reactive_trigger: Optional[str] = Field(default=None, max_length=256)
+    expected_order_version: Optional[str] = Field(default=None, pattern=r"^(none|[0-9a-f]{64})$")
+    expected_plan_version: Optional[StrictInt] = Field(default=None, gt=0)
 
 
 class DirectiveIn(BaseModel):
@@ -729,6 +939,8 @@ def _room_dict(room: BattleRoom) -> dict:
     cap = _room_capacity(room)
     return {
         "id":                 room.id,
+        "state_version":      int(getattr(room, "state_version", 1) or 1),
+        "commitment_state":   ("draft" if not room.team_a_hero_ids else "queued" if room.mode == BattleRoomMode.one_v_one and room.status == BattleRoomStatus.planning else room.status.value),
         "mode":               room.mode.value,
         "team_size":          cap,
         "max_heroes_per_side": cap,
@@ -746,69 +958,84 @@ def _room_dict(room: BattleRoom) -> dict:
     }
 
 
+async def _planning_previews(db: AsyncSession, hids: list[int]) -> dict[int, dict]:
+    """Hydrate a planning snapshot in four bounded reads, including a ten-hero match."""
+    from app.database.models.models import Equipment, Item
+
+    if not hids:
+        return {}
+    rows = (await db.execute(select(
+        Hero.id, Hero.name, Hero.owner_id, Hero.primary_role, Hero.current_hp, Hero.hero_generation_level,
+        HeroStats.health, HeroStats.stamina, HeroStats.defense, HeroStats.speed, HeroStats.agility,
+        HeroStats.willpower, HeroStats.luck,
+    ).select_from(Hero).outerjoin(HeroStats, HeroStats.hero_id == Hero.id).where(Hero.id.in_(hids)))).all()
+    tags = {row.id: [] for row in rows}
+    for hid, code in await db.execute(select(HeroTag.hero_id, HeroTag.tag_code).where(HeroTag.hero_id.in_(hids))):
+        if hid in tags:
+            tags[hid].append(str(code))
+    previews = {}
+    for row in rows:
+        role = getattr(row.primary_role, "value", row.primary_role)
+        temperament = derive_temperament(tags[row.id], str(role) if role else None)
+        stats = {name: getattr(row, name) for name in (
+            "health", "stamina", "defense", "speed", "agility", "willpower", "luck"
+        )} if row.health is not None else {}
+        previews[row.id] = dict(id=row.id, name=row.name, owner_id=row.owner_id, primary_role=role,
+            current_hp=row.current_hp, hero_generation_level=row.hero_generation_level, stats=stats,
+            skill_codes=[], skills=[], equipment=[], temperament_id=temperament,
+            temperament_label=temperament_label(temperament), temperament_hint=temperament_hint(temperament))
+    skills = await db.execute(select(HeroSkill.hero_id, HeroSkill.skill_code)
+        .where(HeroSkill.hero_id.in_(hids)).order_by(HeroSkill.hero_id, HeroSkill.slot_index))
+    for hid, code in skills:
+        if hid in previews and len(previews[hid]["skill_codes"]) < 12:
+            previews[hid]["skill_codes"].append(code)
+            previews[hid]["skills"].append({"name": code})
+    gear = await db.execute(select(Equipment.hero_id, Equipment.slot, Item.name).join(Item, Item.id == Equipment.item_id)
+        .where(Equipment.hero_id.in_(hids)).order_by(Equipment.hero_id, Equipment.slot))
+    for hid, slot, name in gear:
+        if hid in previews:
+            previews[hid]["equipment"].append({"name": name, "slot": slot})
+    return previews
+
+
 async def _hero_preview_for_planning(db: AsyncSession, hero: Hero) -> Dict[str, Any]:
-    stats_row = await db.execute(select(HeroStats).where(HeroStats.hero_id == hero.id))
-    st = stats_row.scalars().first()
-    skills_row = await db.execute(
-        select(HeroSkill.skill_code).where(HeroSkill.hero_id == hero.id).limit(12)
-    )
-    skill_codes = [r[0] for r in skills_row.all()]
-    stats_out: Dict[str, Any] = {}
-    if st:
-        stats_out = {
-            "health": st.health,
-            "stamina": st.stamina,
-            "defense": st.defense,
-            "speed": st.speed,
-            "agility": st.agility,
-            "willpower": st.willpower,
-            "luck": st.luck,
-        }
-    pr = hero.primary_role
-    if hasattr(pr, "value"):
-        pr = pr.value
-    tags_row = await db.execute(select(HeroTag.tag_code).where(HeroTag.hero_id == hero.id))
-    tag_codes = [str(r[0]) for r in tags_row.all()]
-    temp_id = derive_temperament(tag_codes, str(pr) if pr else None)
-    return {
-        "id": hero.id,
-        "name": hero.name,
-        "owner_id": hero.owner_id,
-        "primary_role": pr,
-        "current_hp": hero.current_hp,
-        "hero_generation_level": hero.hero_generation_level,
-        "stats": stats_out,
-        "skill_codes": skill_codes,
-        "temperament_id": temp_id,
-        "temperament_label": temperament_label(temp_id),
-        "temperament_hint": temperament_hint(temp_id),
-    }
+    """Raid callers already locked this exact hero through an active reservation."""
+    return (await _planning_previews(db, [hero.id]))[hero.id]
+
+
+async def _room_previews(db: AsyncSession, room: BattleRoom, hids: list[int]):
+    previews = await _planning_previews(db, hids)
+    return tuple([previews[int(h)] for h in side or [] if int(h) in previews]
+                 for side in (room.team_a_hero_ids, room.team_b_hero_ids))
 
 
 async def _enriched_room_payload(db: AsyncSession, room: BattleRoom, viewer_id: int) -> Dict[str, Any]:
     payload = _room_dict(room)
-    payload["planning_seconds_remaining"] = planning_seconds_remaining(room)
-    if viewer_id not in (room.team_a_ids or []) + (room.team_b_ids or []):
-        return payload
+    payload["planning_seconds_remaining"] = planning_seconds_remaining(room) if room.mode != BattleRoomMode.one_v_one else None
+    spectator = viewer_id not in (room.team_a_ids or []) + (room.team_b_ids or [])
 
     hids = list(room.team_a_hero_ids or []) + list(room.team_b_hero_ids or [])
-    heroes_map: Dict[int, Hero] = {}
-    if hids:
-        hres = await db.execute(select(Hero).where(Hero.id.in_(hids)))
-        heroes_map = {h.id: h for h in hres.scalars().all()}
-
-    team_a_heroes = []
-    for hid in room.team_a_hero_ids or []:
-        h = heroes_map.get(int(hid))
-        if h:
-            team_a_heroes.append(await _hero_preview_for_planning(db, h))
-    team_b_heroes = []
-    for hid in room.team_b_hero_ids or []:
-        h = heroes_map.get(int(hid))
-        if h:
-            team_b_heroes.append(await _hero_preview_for_planning(db, h))
+    team_a_heroes, team_b_heroes = await _room_previews(db, room, hids)
     payload["team_a_heroes"] = team_a_heroes
     payload["team_b_heroes"] = team_b_heroes
+
+    if spectator:
+        # Public identities/committed seats only. Private plans remain participant-only.
+        payload.pop("team_a_directives",None)
+        payload.pop("team_b_directives",None)
+        for side in ("team_a_heroes", "team_b_heroes"):
+            payload[side] = [{key: hero[key] for key in ("id", "name", "owner_id", "primary_role", "stats", "equipment", "skills") if key in hero}
+                             for hero in payload[side]]
+        binding = await execution_planning.binding_for_room(db, room.id)
+        if binding is not None and binding.job_id:
+            from app.services.battle_execution.store import ExecutionStore
+            from app.services.battle_execution.contract import ExecutionPolicy
+            from app.database.models.combat_execution import CombatExecutionJob
+            job = await db.get(CombatExecutionJob, binding.job_id)
+            if job is not None:
+                payload["execution"] = await ExecutionStore(db, ExecutionPolicy())._status(job)
+        payload["spectator"] = True
+        return payload
 
     ores = await db.execute(select(HeroOrder).where(HeroOrder.room_id == room.id))
     orders_out = []
@@ -822,7 +1049,20 @@ async def _enriched_room_payload(db: AsyncSession, room: BattleRoom, viewer_id: 
             "fallback_rule": o.fallback_rule,
             "reactive_trigger": o.reactive_trigger,
         })
-    payload["orders"] = orders_out
+    own_team = viewer_team(room, viewer_id)
+    payload["orders"] = build_orders_for_viewer(room, own_team, orders_out)
+    payload["arena_approaches"] = {
+        str(row["hero_id"]): approach for row in orders_out if row["user_id"] == viewer_id
+        for approach, stance in STANCE.items() if row["stance"] == stance.value
+    }
+    payload.pop("team_b_directives" if own_team == "a" else "team_a_directives", None)
+    payload["consent_token"] = await arena_token(db, room, viewer_id)
+    execution = await execution_planning.room_execution(db, room, viewer_id)
+    if execution is not None:
+        payload["execution"] = execution
+    admission_error = await execution_planning.room_admission_error(db, room, viewer_id)
+    if admission_error is not None:
+        payload["execution_admission_error"] = admission_error
     return payload
 
 
@@ -1011,11 +1251,38 @@ async def _load_combat_hero(db: AsyncSession, hero: Hero,
 
 
 async def _simulate_and_persist(room_id: int) -> None:
+    """Run tactical simulation and release a failed, unbound room honestly."""
+    try:
+        await _simulate_and_persist_inner(room_id)
+    except Exception:
+        # The inner session may have rolled back after the room's simulating
+        # transition was committed. Use a fresh transaction and preserve the
+        # original exception; never cancel a completed or durable-owned room.
+        try:
+            cancelled = False
+            async with AsyncSessionLocal() as db:
+                room = await execution_planning.lock_room(db, room_id)
+                if (room is not None and room.status == BattleRoomStatus.simulating
+                        and await execution_planning.binding_for_room(db, room_id) is None):
+                    await cleanup_room_terminal_state(db, room,
+                        final_status=BattleRoomStatus.cancelled, reason="simulation_error")
+                    await db.commit()
+                    cancelled = True
+            if cancelled:
+                await broadcast_room(room_id, {"event": TacticalPlanningEvent.ROOM_CANCELLED, "room_id": room_id})
+        except Exception:
+            logger.exception("tactical.simulation_failure_cleanup_failed room_id=%s", room_id)
+        raise
+
+
+async def _simulate_and_persist_inner(room_id: int) -> None:
     """Run battle simulation in a dedicated session (safe for asyncio.create_task)."""
     ta_snap: List[int] = []
     tb_snap: List[int] = []
     rounds_done = 0
-    combat_v2_mode = resolve_combat_v2_room_mode(room_id)
+    authority_decision = resolve_combat_v2_authority_decision(room_id)
+    _log_authority_decision(authority_decision, stage="simulation_start")
+    combat_v2_mode = authority_decision.effective_mode
     full_authority_started_at = perf_counter() if combat_v2_mode == CombatV2AuthorityMode.FULL_AUTHORITY else None
     logger.info("combat_v2.mode room_id=%s mode=%s", room_id, combat_v2_mode.value)
     async with AsyncSessionLocal() as db:
@@ -1027,7 +1294,10 @@ async def _simulate_and_persist(room_id: int) -> None:
                 logger.info("combat_v2.full_authority_skip_already_completed room_id=%s", room_id)
                 return
 
-        room_chk = await db.get(BattleRoom, room_id)
+        room_chk = await execution_planning.lock_room(db, room_id)
+        if await execution_planning.binding_for_room(db, room_id) is not None:
+            # A delayed legacy task cannot take ownership of a durable room.
+            return
         if (
             combat_v2_mode == CombatV2AuthorityMode.FULL_AUTHORITY
             and room_chk
@@ -1046,6 +1316,10 @@ async def _simulate_and_persist(room_id: int) -> None:
         cap = _room_capacity(room_chk)
         if len(list(room_chk.team_a_hero_ids or [])) != cap or len(list(room_chk.team_b_hero_ids or [])) != cap:
             return
+        # A queued background task is not authority: a withdrawal or a roster
+        # change could have committed after the task was scheduled.
+        if not await arena_authorized(db, room_chk):
+            return
 
         upd = await db.execute(
             update(BattleRoom)
@@ -1053,7 +1327,7 @@ async def _simulate_and_persist(room_id: int) -> None:
                 BattleRoom.id == room_id,
                 BattleRoom.status == BattleRoomStatus.planning,
             )
-            .values(started_at=_utcnow_naive(), status=BattleRoomStatus.simulating)
+            .values(started_at=_utcnow_naive(), status=BattleRoomStatus.simulating, state_version=BattleRoom.state_version + 1)
         )
         if upd.rowcount == 0:
             await db.rollback()
@@ -1113,7 +1387,8 @@ async def _simulate_and_persist(room_id: int) -> None:
                 )
             else:
                 try:
-                    prepared_manifest = await CombatV2RoomBridge(db).prepare_room_battle(room_id)
+                    async with db.begin_nested():
+                        prepared_manifest = await CombatV2RoomBridge(db).prepare_room_battle(room_id)
                     logger.info(
                         "combat_v2.prepared room_id=%s battle_uuid=%s",
                         room_id,
@@ -1134,6 +1409,10 @@ async def _simulate_and_persist(room_id: int) -> None:
                 combat_v2_mode.value,
             )
 
+        if prepared_manifest is not None:
+            # Do not keep roster and item locks across WS or simulation.
+            # Private profiles and the prepared manifest commit together.
+            await db.commit()
         await broadcast_room(
             room_id,
             {
@@ -1184,11 +1463,12 @@ async def _simulate_and_persist(room_id: int) -> None:
         battle_log: list[dict[str, Any]]
         completed_battle_result = None
         authoritative_projection = None
+        authority_failure_reason: str | None = None
+        authority_comparison: dict[str, Any] | None = None
         if combat_v2_mode in (
             CombatV2AuthorityMode.AUTHORITY_WITH_LEGACY_FALLBACK,
             CombatV2AuthorityMode.FULL_AUTHORITY,
         ):
-            authority_failure_reason: str | None = None
             initial_state = getattr(prepared_manifest, "initial_state", None)
             if initial_state is None:
                 if combat_v2_mode == CombatV2AuthorityMode.FULL_AUTHORITY:
@@ -1311,11 +1591,14 @@ async def _simulate_and_persist(room_id: int) -> None:
                         )
 
             if authority_failure_reason is not None:
-                if settings.COMBAT_V2_AUTHORITY_FALLBACK_TO_LEGACY:
+                if authority_decision.fallback_allowed:
                     logger.warning(
-                        "combat_v2.authority_fallback room_id=%s reason=%s",
+                        "combat_v2.authority_fallback room_id=%s reason=%s requested_mode=%s effective_mode=%s "
+                        "actual_engine=legacy replay_state=not_completed",
                         room_id,
                         authority_failure_reason,
+                        authority_decision.requested_mode,
+                        authority_decision.effective_mode.value,
                     )
                 else:
                     raise RuntimeError(
@@ -1383,6 +1666,12 @@ async def _simulate_and_persist(room_id: int) -> None:
             try:
                 wrote_result, rewards = await _write_full_authority_compatibility_result(
                     room_id=room_id,
+                    authority_decision=authority_decision,
+                    battle_uuid=authoritative_projection.battle_uuid,
+                    persistence_invariant_verified=isinstance(
+                        completed_battle_result,
+                        CompletedBattlePersistenceResult,
+                    ),
                     winner=winner,
                     battle_log=battle_log,
                     rounds_done=rounds_done,
@@ -1405,8 +1694,8 @@ async def _simulate_and_persist(room_id: int) -> None:
                 raise
         else:
             dist = RewardDistributor(db)
-            rewards = await dist.distribute_pvp(
-                winner_team=winner,
+            rewards = await _distribute_pvp_rewards(
+                dist, room_id=room_id, commit=False, winner_team=winner,
                 team_a_ids=list(room.team_a_ids or []),
                 team_b_ids=list(room.team_b_ids or []),
             )
@@ -1422,6 +1711,20 @@ async def _simulate_and_persist(room_id: int) -> None:
                 tactical_markers=markers if isinstance(markers, list) else None,
                 planning_governance=planning_governance,
             )
+            replay_state = "not_generated"
+            if combat_v2_mode == CombatV2AuthorityMode.PREPARE_ONLY:
+                replay_state = "prepared" if prepared_manifest is not None else "not_generated"
+            elif combat_v2_mode == CombatV2AuthorityMode.DUAL_RUN_COMPARE:
+                replay_state = "pending_comparison"
+            elif combat_v2_mode == CombatV2AuthorityMode.AUTHORITY_WITH_LEGACY_FALLBACK:
+                replay_state = "not_completed_fallback" if authority_failure_reason else "not_generated"
+            tactical_recap["authority"] = _authority_result_metadata(
+                authority_decision,
+                actual_engine="legacy",
+                replay_state=replay_state,
+                battle_uuid=getattr(prepared_manifest, "battle_uuid", None),
+                fallback_reason=authority_failure_reason,
+            )
 
             result = BattleResult(
                 room_id=room_id,
@@ -1431,6 +1734,8 @@ async def _simulate_and_persist(room_id: int) -> None:
                 rewards={str(k): v for k, v in rewards.items()},
             )
             db.add(result)
+            from app.services.notification import NotificationService
+            await NotificationService.record_battle_result(db, room, result)
             await cleanup_room_terminal_state(
                 db,
                 room,
@@ -1460,9 +1765,29 @@ async def _simulate_and_persist(room_id: int) -> None:
                     legacy_winner_team=winner,
                     legacy_battle_log_length=len(list(battle_log or [])),
                 )
+                authority_comparison = {
+                    "attempted": compare_result.attempted,
+                    "compare_match": compare_result.compare_match,
+                    "mismatch_fields": list(compare_result.mismatch_fields),
+                    "persisted_completed": compare_result.persisted_completed,
+                    "error": compare_result.error,
+                }
                 _log_combat_v2_dual_run_compare_result(compare_result)
             except Exception:
                 logger.exception("combat_v2.dual_run_compare_unhandled room_id=%s", room_id)
+                authority_comparison = {
+                    "attempted": True,
+                    "compare_match": None,
+                    "mismatch_fields": [],
+                    "persisted_completed": False,
+                    "error": "dual_run_compare_unhandled",
+                }
+            if 'result' in locals() and isinstance(getattr(result, "tactical_recap", None), dict):
+                result.tactical_recap["authority"]["comparison"] = authority_comparison
+                result.tactical_recap["authority"]["replay_manifest_state"] = (
+                    "completed" if authority_comparison.get("persisted_completed") else "prepared"
+                )
+                await db.commit()
 
         # Settle betting market (if any) against authoritative winner team.
         try:
@@ -1509,12 +1834,16 @@ async def create_room(
     body: CreateRoomIn,
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
+    request: Request = None,
 ):
     user_id = user["user_id"]
     team_size = _team_size_for_mode(body.mode)
+    policy = execution_planning.policy_from_request(request, body.mode)
+    require_supported(body.arena_approach, policy.enabled)
     # Optional initial roster: allow empty create → enter room first, assign heroes inside room.
     heroes: List[Hero] = []
     if body.hero_ids:
+        await execution_planning.lock_heroes(db, body.hero_ids)
         if len(body.hero_ids) > team_size:
             raise HTTPException(400, f"{body.mode.value} room allows up to {team_size} heroes per side")
         res = await db.execute(
@@ -1527,6 +1856,7 @@ async def create_room(
         if len(heroes) != len(body.hero_ids):
             raise HTTPException(400, "Invalid hero selection")
         for h in heroes:
+            require_owner_epoch(h, body.expected_owner_epochs.get(h.id))
             await validate_hero_for_combat_engagement(db, h)
 
     room = BattleRoom(
@@ -1548,6 +1878,10 @@ async def create_room(
         ready_b=[],
     )
     db.add(room)
+    if policy.enabled:
+        await db.flush()
+        await execution_planning.bind_room(db, room, policy)
+        await apply_approach(db, room.id, user_id, body.hero_ids, body.arena_approach)
     await db.commit()
     await db.refresh(room)
     _tactical_log("room_created", room_id=room.id, creator_id=user_id, status=room.status.value)
@@ -1561,16 +1895,30 @@ async def join_room(
     body: JoinRoomIn,
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
+    request: Request = None,
 ):
     user_id = user["user_id"]
-    room = await db.get(BattleRoom, room_id)
-    if not room or room.status != BattleRoomStatus.waiting:
+    room = await execution_planning.lock_room(db, room_id)
+    if not room:
         raise HTTPException(404, "Room not available")
+    if user_id in (room.team_b_ids or []):
+        if room.status == BattleRoomStatus.cancelled or list(room.team_b_hero_ids or []) != body.hero_ids:
+            raise HTTPException(409, detail={"code": "ARENA_JOIN_CONFLICT"})
+        return await _confirmed_duplicate(db, room, user_id, body)
+    if room.status != BattleRoomStatus.waiting:
+        raise HTTPException(404, "Room not available")
+    await execution_planning.require_planning_mutable(db, room)
+    require_supported(body.arena_approach, execution_planning.policy_from_request(request, room.mode).enabled)
     if user_id in room.team_a_ids:
         raise HTTPException(400, "Already in team A")
+    if room.team_b_ids:
+        raise HTTPException(409, "Another player already joined this room")
+    if room.mode == BattleRoomMode.one_v_one and not room.team_a_hero_ids:
+        raise HTTPException(409, "The creator has not committed a hero yet")
 
     heroes: List[Hero] = []
     if body.hero_ids:
+        await execution_planning.lock_heroes(db, body.hero_ids)
         cap = _room_capacity(room)
         if len(body.hero_ids) > cap:
             raise HTTPException(400, f"{room.mode.value} room allows up to {cap} heroes per side")
@@ -1584,18 +1932,26 @@ async def join_room(
         if len(heroes) != len(body.hero_ids):
             raise HTTPException(400, "Invalid hero selection")
         for h in heroes:
+            require_owner_epoch(h, body.expected_owner_epochs.get(h.id))
             await validate_hero_for_combat_engagement(db, h)
 
     room.team_b_ids = [user_id]
     room.team_b_hero_ids = list(body.hero_ids)
     room.team_b_captain_user_id = user_id
     entered_planning = _try_enter_planning(room)
+    await apply_approach(db, room.id, user_id, body.hero_ids, body.arena_approach)
+    await db.flush()
+    automatic_legacy_start = await _admit_automatic_duel(db, room, request)
     await db.commit()
+    execution_planning.wakeup_after_commit(request)
+    if automatic_legacy_start:
+        asyncio.create_task(_simulate_and_persist(room_id))
     await db.refresh(room)
 
     # Create (idempotent) betting market for this tactical room.
     # For 1v1 (no planning countdown), skip market creation here to avoid a meaningless locks_at.
-    if room.status == BattleRoomStatus.planning and room.planning_ends_at is not None:
+    if (room.status == BattleRoomStatus.planning and room.planning_ends_at is not None
+            and await execution_planning.binding_for_room(db, room_id) is None):
         try:
             svc = BettingService(db)
             await svc.create_market("tactical_room", str(room_id), locks_at=room.planning_ends_at)
@@ -1612,6 +1968,21 @@ async def join_room(
     return await _enriched_room_payload(db, room, user_id)
 
 
+async def _confirmed_duplicate(db, room, user_id, body):
+    """Replay the same commitment without reopening readiness or writing orders."""
+    for hero_id in body.hero_ids:
+        hero = await db.get(Hero, hero_id, populate_existing=True)
+        if hero is None or hero.owner_id != user_id:
+            raise HTTPException(409, detail={"code": "ARENA_JOIN_CONFLICT"})
+        require_owner_epoch(hero, body.expected_owner_epochs.get(hero_id))
+    payload = await _enriched_room_payload(db, room, user_id)
+    if body.arena_approach and any(
+        payload["arena_approaches"].get(str(h), "pressure") != body.arena_approach for h in body.hero_ids
+    ):
+        raise HTTPException(409, detail={"code": "ARENA_ORDER_FROZEN"})
+    return payload
+
+
 @router.post("/{room_id}/heroes", summary="Set viewer team hero roster (in-room assignment)")
 @router.post("/{room_id}/heroes/", include_in_schema=False)
 async def set_team_heroes(
@@ -1619,25 +1990,40 @@ async def set_team_heroes(
     body: SetTeamHeroesIn,
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
+    request: Request = None,
 ):
     user_id = int(user["user_id"])
-    room = await db.get(BattleRoom, room_id)
+    room = await execution_planning.lock_room(db, room_id)
     if not room:
         raise HTTPException(404, "Room not found")
+    team = viewer_team(room, user_id)
+    if team is None:
+        raise HTTPException(403, "Not in this room")
+    existing_ids = list(getattr(room, f"team_{team}_hero_ids") or [])
+    if room.mode == BattleRoomMode.one_v_one and existing_ids:
+        if existing_ids == list(body.hero_ids):
+            return await _confirmed_duplicate(db, room, user_id, body)
+        raise HTTPException(409, "Hero already committed. Explicitly withdraw before changing it.")
+    await execution_planning.require_planning_mutable(db, room)
+    require_supported(body.arena_approach, execution_planning.policy_from_request(request, room.mode).enabled)
     entered_planning = False
     if room.status == BattleRoomStatus.waiting:
         entered_planning = _try_enter_planning(room)
-    if room.status != BattleRoomStatus.planning:
+    if room.status != BattleRoomStatus.planning and not (room.mode == BattleRoomMode.one_v_one and room.status == BattleRoomStatus.waiting):
         raise HTTPException(400, "Room not in planning phase")
     team = viewer_team(room, user_id)
     if team is None:
         raise HTTPException(403, "Not in this room")
 
     # Validate ownership + engagement eligibility for all provided heroes.
-    hero_ids = [int(x) for x in (body.hero_ids or []) if int(x) > 0]
+    hero_ids = list(body.hero_ids)
+    if any(h <= 0 for h in hero_ids):
+        raise HTTPException(400, "Invalid hero selection")
     cap = _room_capacity(room)
     if len(hero_ids) != len(set(hero_ids)):
         raise HTTPException(400, "Duplicate hero in roster")
+    if room.mode == BattleRoomMode.one_v_one and len(hero_ids) != 1:
+        raise HTTPException(400, "Commit exactly one hero")
     if len(hero_ids) > cap:
         raise HTTPException(400, f"{room.mode.value} room allows up to {cap} heroes per side")
     _tactical_log(
@@ -1650,6 +2036,7 @@ async def set_team_heroes(
         roster_team_b=list(room.team_b_hero_ids or []),
     )
     if hero_ids:
+        await execution_planning.lock_heroes(db, hero_ids)
         res = await db.execute(
             select(Hero).where(Hero.id.in_(hero_ids), Hero.owner_id == user_id)
         )
@@ -1658,6 +2045,7 @@ async def set_team_heroes(
             raise HTTPException(400, "Invalid hero selection")
         for idx, h in enumerate(heroes):
             try:
+                require_owner_epoch(h, body.expected_owner_epochs.get(h.id))
                 await validate_hero_for_combat_engagement(
                     db, h, allow_tactical_room_id=room_id
                 )
@@ -1674,6 +2062,17 @@ async def set_team_heroes(
                 )
                 raise
 
+    if room.mode == BattleRoomMode.five_v_five:
+        _ensure_planning_edits_allowed(room)
+    order_changed = await apply_approach(db, room.id, user_id, hero_ids, body.arena_approach, replace=True)
+    if room.mode == BattleRoomMode.five_v_five and existing_ids == hero_ids and not entered_planning:
+        if not order_changed:
+            return await _enriched_room_payload(db, room, user_id)
+        bump_active_plan_version_and_clear_ready(room, team)
+    # A different lineup invalidates every consent (including A→B→A).
+    if room.mode == BattleRoomMode.five_v_five and existing_ids != hero_ids:
+        for side in ("a", "b"):
+            bump_active_plan_version_and_clear_ready(room, side)
     # Apply to viewer team.
     if team == "a":
         room.team_a_hero_ids = hero_ids
@@ -1694,17 +2093,23 @@ async def set_team_heroes(
     else:
         await db.execute(delete(HeroOrder).where(HeroOrder.room_id == room_id))
 
+    await db.flush()
+    automatic_legacy_start = await _admit_automatic_duel(db, room, request)
     await db.commit()
+    execution_planning.wakeup_after_commit(request)
+    if automatic_legacy_start:
+        asyncio.create_task(_simulate_and_persist(room_id))
     await db.refresh(room)
 
     if entered_planning and room.planning_ends_at is not None:
-        try:
-            svc = BettingService(db)
-            await svc.create_market("tactical_room", str(room_id), locks_at=room.planning_ends_at)
-        except Exception:
-            logger.exception("tactical.betting_market_create_failed room_id=%s", room_id)
+        if await execution_planning.binding_for_room(db, room_id) is None:
+            try:
+                svc = BettingService(db)
+                await svc.create_market("tactical_room", str(room_id), locks_at=room.planning_ends_at)
+            except Exception:
+                logger.exception("tactical.betting_market_create_failed room_id=%s", room_id)
+            schedule_planning_deadline(room_id)
         await emit_planning_session_started(room_id)
-        schedule_planning_deadline(room_id)
 
     applied = (
         list(room.team_a_hero_ids or [])
@@ -1731,7 +2136,9 @@ async def submit_order(
     user=Depends(get_current_user_info),
 ):
     user_id = user["user_id"]
-    room = await db.get(BattleRoom, room_id)
+    room = await _locked_mutable_room(db, room_id)
+    if room and room.mode == BattleRoomMode.one_v_one:
+        raise HTTPException(409, "1v1 starts automatically after hero commitment")
     if not room or room.status != BattleRoomStatus.planning:
         raise HTTPException(400, "Room not in planning phase")
     if user_id not in room.team_a_ids + room.team_b_ids:
@@ -1756,6 +2163,9 @@ async def submit_order(
         )
     )
     order = res.scalars().first()
+    team = viewer_team(room, int(user_id))
+    require_order_preconditions(room, team, order, body.expected_order_version, body.expected_plan_version)
+    validate_order_target(body.primary_target, roster, {row["id"] for row in TARGET_RULE_PRESETS})
     if order is None:
         order = HeroOrder(room_id=room_id, user_id=user_id, hero_id=body.hero_id)
         db.add(order)
@@ -1765,24 +2175,24 @@ async def submit_order(
     order.primary_target   = body.primary_target
     order.fallback_rule    = body.fallback_rule
     order.reactive_trigger = body.reactive_trigger
+    if room.mode == BattleRoomMode.five_v_five:
+        # Consent tokens include the plan revision, not state_version. An
+        # already-sent Ready must not accept a newly edited hero order.
+        bump_active_plan_version_and_clear_ready(room, team)
     await db.commit()
     await db.refresh(room)
 
-    order_dict = {
-        "hero_id": body.hero_id,
-        "stance": body.stance.value,
-        "primary_action": body.primary_action,
-        "primary_target": body.primary_target,
-        "fallback_rule": body.fallback_rule,
-        "reactive_trigger": body.reactive_trigger,
-    }
+    order_dict = order_public_fields(order)
+    order_dict["plan_version"] = active_plan_version(room, team)
     payload = {
         "event": TacticalPlanningEvent.ORDER_UPDATED,
         "room_id": room_id,
         "order": order_dict,
     }
     payload.update(_timer_fields(room))
-    await broadcast_room(room_id, payload)
+    await broadcast_team(room_id, team, payload)
+    await broadcast_team(room_id, "b" if team == "a" else "a", {
+        **payload, "order": {"hero_id": body.hero_id, "stance": order_dict["stance"]}})
     return order_dict
 
 
@@ -1794,7 +2204,9 @@ async def set_directive(
     user=Depends(get_current_user_info),
 ):
     user_id = user["user_id"]
-    room = await db.get(BattleRoom, room_id)
+    room = await _locked_mutable_room(db, room_id)
+    if room and room.mode == BattleRoomMode.one_v_one:
+        raise HTTPException(409, "1v1 starts automatically after hero commitment")
     if not room or room.status != BattleRoomStatus.planning:
         raise HTTPException(400, "Room not in planning phase")
 
@@ -1811,6 +2223,7 @@ async def set_directive(
     ensure_captains(room)
 
     directive_in = body.model_dump(exclude_none=True)
+    validate_directive_references(directive_in, room, team_code)
     merged = merge_directive_payload(prev, directive_in, user_id)
 
     if is_captain(room, user_id, team_code):
@@ -1900,7 +2313,9 @@ async def accept_directive_proposal(
     user=Depends(get_current_user_info),
 ):
     user_id = user["user_id"]
-    room = await db.get(BattleRoom, room_id)
+    room = await _locked_mutable_room(db, room_id)
+    if room and room.mode == BattleRoomMode.one_v_one:
+        raise HTTPException(409, "1v1 starts automatically after hero commitment")
     if not room or room.status != BattleRoomStatus.planning:
         raise HTTPException(400, "Room not in planning phase")
     if user_id in (room.team_a_ids or []):
@@ -1973,7 +2388,9 @@ async def reject_directive_proposal(
     user=Depends(get_current_user_info),
 ):
     user_id = user["user_id"]
-    room = await db.get(BattleRoom, room_id)
+    room = await _locked_mutable_room(db, room_id)
+    if room and room.mode == BattleRoomMode.one_v_one:
+        raise HTTPException(409, "1v1 starts automatically after hero commitment")
     if not room or room.status != BattleRoomStatus.planning:
         raise HTTPException(400, "Room not in planning phase")
     if user_id in (room.team_a_ids or []):
@@ -2002,32 +2419,52 @@ async def reject_directive_proposal(
     return {"ok": True}
 
 
+class ConsentIn(BaseModel):
+    consent_token: str | None = Field(default=None, max_length=64)
+
+
 @router.post("/{room_id}/ready", summary="Mark yourself ready; triggers sim when all ready")
 async def mark_ready(
     room_id: int,
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
+    request: Request = None,
+    body: ConsentIn | None = None,
+    intent: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
     user_id = user["user_id"]
-    room = await db.get(BattleRoom, room_id)
+    room = await execution_planning.lock_room(db, room_id)
     if not room:
         raise HTTPException(404, "Room not found")
-    if room.status != BattleRoomStatus.planning:
-        raise HTTPException(400, "Room not in planning phase")
-
-    if user_id in room.team_a_ids and user_id not in room.ready_a:
-        cap = _room_capacity(room)
-        if len(list(room.team_a_hero_ids or [])) != cap:
-            raise HTTPException(400, f"Assign {cap} hero(es) before ready.")
-        room.ready_a = room.ready_a + [user_id]
-    elif user_id in room.team_b_ids and user_id not in room.ready_b:
-        cap = _room_capacity(room)
-        if len(list(room.team_b_hero_ids or [])) != cap:
-            raise HTTPException(400, f"Assign {cap} hero(es) before ready.")
-        room.ready_b = room.ready_b + [user_id]
-    else:
-        raise HTTPException(403, "Not in this room or already ready")
-
+    if room.mode == BattleRoomMode.one_v_one:
+        raise HTTPException(409, "1v1 starts automatically after hero commitment")
+    if not await accept_arena_vote(db, room, user_id, True, body.consent_token if body else None, intent):
+        response = {"ok": True, "ready_a": room.ready_a, "ready_b": room.ready_b}
+        current = await execution_planning.room_execution(db, room, user_id)
+        if current is not None:
+            response["execution"] = current
+        return response
+    policy = execution_planning.policy_from_request(request, room.mode)
+    binding = await execution_planning.binding_for_room(db, room_id)
+    if policy.enabled or binding is not None:
+        try:
+            execution = await execution_planning.mark_ready_locked(db, room, user_id, policy)
+            await db.commit()
+            execution_planning.wakeup_after_commit(request)
+        except execution_planning.ExecutionError as exc:
+            await db.rollback()
+            status_code = 429 if exc.code in {"QUEUE_FULL", "EXECUTION_QUEUE_FULL", "EXECUTION_ADMISSION_FULL"} else 409
+            raise HTTPException(status_code, detail={"code": exc.code, "message": exc.detail}) from exc
+        await db.refresh(room)
+        event = {"event": TacticalPlanningEvent.PLAYER_READY, "room_id": room_id,
+                 "user_id": user_id, "ready_a": room.ready_a, "ready_b": room.ready_b}
+        event.update(_timer_fields(room))
+        await broadcast_room(room_id, event)
+        response = {"ok": True, "ready_a": room.ready_a, "ready_b": room.ready_b}
+        if execution is not None:
+            response["execution"] = execution
+            await execution_planning.publish_execution_status(execution)
+        return response
     await db.commit()
     await db.refresh(room)
     _tactical_log(
@@ -2102,15 +2539,42 @@ async def list_rooms(
             BattleRoomStatus.simulating,
         ]))
 
+    query = query.where(or_(BattleRoom.mode != BattleRoomMode.one_v_one,
+        func.jsonb_array_length(cast(BattleRoom.team_a_hero_ids, JSONB)) > 0))
     query = query.limit(limit).offset(offset)
     result = await db.execute(query)
     rooms = list(result.scalars().all())
 
     return {
-        "items": [_room_dict(r) for r in rooms],
+        "items": [_room_dict(r) for r in rooms if r.mode != BattleRoomMode.one_v_one or r.team_a_hero_ids],
         "limit": limit,
         "offset": offset,
     }
+
+
+@router.get("/participations", summary="All active participations for this account")
+async def active_participations(db: AsyncSession = Depends(get_session), user=Depends(get_current_user_info)):
+    user_id = int(user["user_id"])
+    rooms = (await db.scalars(select(BattleRoom).where(BattleRoom.status.in_([
+        BattleRoomStatus.waiting, BattleRoomStatus.planning, BattleRoomStatus.simulating,
+    ])).order_by(BattleRoom.id.desc()))).all()
+    return {"items": [await _enriched_room_payload(db, room, user_id) for room in rooms
+        if user_id in list(room.team_a_ids or []) + list(room.team_b_ids or [])]}
+
+
+@router.get("/latest-for-me", summary="Latest completed Arena replay for the signed-in participant")
+async def latest_completed_room(db: AsyncSession = Depends(get_session), user=Depends(get_current_user_info)):
+    user_id = int(user["user_id"])
+    query = select(BattleRoom).join(BattleResult, BattleResult.room_id == BattleRoom.id).where(
+        BattleRoom.status == BattleRoomStatus.completed)
+    if db.get_bind().dialect.name == "postgresql":
+        query = query.where(or_(cast(BattleRoom.team_a_ids, JSONB).contains([user_id]),
+                                cast(BattleRoom.team_b_ids, JSONB).contains([user_id]))).limit(1)
+    rows = await db.scalars(query.order_by(BattleResult.created_at.desc(), BattleRoom.id.desc()))
+    for room in rows:
+        if viewer_team(room, user_id) is not None:
+            return await _enriched_room_payload(db, room, user_id)
+    raise HTTPException(404, "No completed battle room")
 
 
 @router.get("/pending-for-me", summary="Latest active tactical room for current user")
@@ -2129,7 +2593,6 @@ async def get_pending_room_for_user(
             ])
         )
         .order_by(BattleRoom.id.desc())
-        .limit(30)
     )
     for room in res.scalars().all():
         if user_id in (room.team_a_ids or []) + (room.team_b_ids or []):
@@ -2151,6 +2614,38 @@ async def get_room(
     if not room:
         raise HTTPException(404, "Room not found")
     return await _enriched_room_payload(db, room, user["user_id"])
+
+
+@router.get("/{room_id}/execution", summary="Committed execution status for room participants")
+async def get_room_execution(
+    room_id: int,
+    db: AsyncSession = Depends(get_session),
+    user=Depends(get_current_user_info),
+):
+    room = await db.get(BattleRoom, room_id)
+    if room is None:
+        raise HTTPException(404, "Room not found")
+    execution = await execution_planning.room_execution(db, room, user["user_id"])
+    if execution is None:
+        raise HTTPException(404, detail={"code": "EXECUTION_NOT_SUBMITTED"})
+    return execution
+
+
+@router.post("/{room_id}/cancel-execution", summary="Participant abandons an unclaimed frozen match; refund all tickets")
+async def cancel_queued_execution(room_id: int, db: AsyncSession = Depends(get_session), user=Depends(get_current_user_info)):
+    from app.services.battle_execution.store import ExecutionStore
+    from app.services.battle_execution.contract import ExecutionPolicy, ExecutionError
+    binding = await execution_planning.binding_for_room(db, room_id)
+    if binding is None or binding.job_id is None:
+        raise HTTPException(404, detail={"code":"EXECUTION_NOT_SUBMITTED"})
+    try:
+        store = ExecutionStore(db, ExecutionPolicy())
+        job = await store.cancel_pending(binding.job_id, user_id=user["user_id"])
+        await db.commit()
+        return await store._status(job)
+    except ExecutionError as exc:
+        await db.rollback()
+        raise HTTPException(403 if exc.code == "EXECUTION_FORBIDDEN" else 409, detail={"code":exc.code})
 
 
 @router.get(
@@ -2217,7 +2712,13 @@ async def get_hero_order_options(
         ally_ids = [int(x) for x in (room.team_b_hero_ids or [])]
 
     try:
-        return build_order_options_payload(room, user_id, hero_id, enemy_ids, ally_ids)
+        payload = build_order_options_payload(room, user_id, hero_id, enemy_ids, ally_ids)
+        order = (await db.execute(select(HeroOrder).where(
+            HeroOrder.room_id == room_id, HeroOrder.hero_id == hero_id))).scalars().first()
+        payload.update(order_version=order_content_version(order),
+                       plan_version=active_plan_version(room, vt),
+                       current_order=order_public_fields(order) if order is not None else None)
+        return payload
     except PermissionError as e:
         raise HTTPException(403, str(e)) from e
     except ValueError as e:
@@ -2302,23 +2803,16 @@ async def mark_unready(
     room_id: int,
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
+    body: ConsentIn | None = None,
+    intent: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
     user_id = user["user_id"]
-    room = await db.get(BattleRoom, room_id)
+    room = await execution_planning.lock_room(db, room_id)
     if not room:
         raise HTTPException(404, "Room not found")
-    if room.status != BattleRoomStatus.planning:
-        raise HTTPException(400, "Room not in planning phase")
-    if user_id not in (room.team_a_ids or []) + (room.team_b_ids or []):
-        raise HTTPException(403, "Not in this room")
-
-    if user_id in (room.ready_a or []):
-        room.ready_a = [x for x in room.ready_a if x != user_id]
-    elif user_id in (room.ready_b or []):
-        room.ready_b = [x for x in room.ready_b if x != user_id]
-    else:
-        raise HTTPException(400, "You are not marked ready")
-
+    if not await accept_arena_vote(db, room, user_id, False, body.consent_token if body else None, intent):
+        return {"ok": True, "ready_a": room.ready_a, "ready_b": room.ready_b}
+    await execution_planning.require_planning_mutable(db, room)
     await db.commit()
     await db.refresh(room)
     _tactical_log("player_unready", room_id=room_id, user_id=user_id)
@@ -2399,6 +2893,7 @@ async def post_room_chat_message(
 @router.get(
     "/{room_id}/replay-manifest",
     summary="Get Combat V2 replay manifest for a completed room",
+    response_model=ReplayManifestResponse,
 )
 async def get_room_replay_manifest(
     room_id: int,
@@ -2426,7 +2921,9 @@ async def get_room_replay_manifest(
                 .order_by(CombatV2Battle.id.desc())
             )
         ).scalars().first()
-        effective_mode = resolve_combat_v2_room_mode(room_id)
+        authority_decision = resolve_combat_v2_authority_decision(room_id)
+        _log_authority_decision(authority_decision, stage="replay_lookup")
+        effective_mode = authority_decision.effective_mode
         detail = _missing_replay_manifest_detail(
             room,
             effective_mode=effective_mode,
@@ -2445,6 +2942,17 @@ async def get_room_replay_manifest(
         )
         raise HTTPException(status_code=404, detail=detail)
 
+    from app.services.combat_v2.replay_versioning import evaluate_persisted_compatibility
+    compatibility = evaluate_persisted_compatibility(manifest_row, manifest_row.manifest_json)
+    if not compatibility.ok:
+        logger.warning(
+            "combat_v2.room_replay_manifest_incompatible room_id=%s battle_uuid=%s code=%s",
+            room_id,
+            manifest_row.battle_uuid,
+            compatibility.code.value,
+        )
+        raise HTTPException(status_code=409, detail=compatibility.as_dict())
+
     try:
         manifest = ReplayManifest.model_validate(manifest_row.manifest_json)
     except ValidationError as exc:
@@ -2459,6 +2967,7 @@ async def get_room_replay_manifest(
         "room_id": room_id,
         "battle_uuid": manifest.battle_uuid,
         "manifest": manifest.model_dump(mode="json"),
+        "compatibility": compatibility.as_dict(),
     }
 
 
@@ -2489,7 +2998,8 @@ async def get_result(
     elif user_id in (room.team_b_ids or []):
         vt = "b"
 
-    return {
+    execution = await execution_planning.room_execution(db, room, user_id)
+    response = {
         "room_id":        room_id,
         "room_status":    room.status.value,
         "winner_team":    result.winner_team,
@@ -2502,6 +3012,20 @@ async def get_result(
         "team_a_user_ids": list(room.team_a_ids or []),
         "team_b_user_ids": list(room.team_b_ids or []),
     }
+    if execution is not None:
+        response["execution"] = execution
+        if execution["state"] == "TECHNICAL_CANCELLED":
+            response["viewer_outcome"] = "technical_cancelled"
+        elif execution["state"] == "COMPLETED" and settings.ARENA_LEARNED_DODGE_ENABLED:
+            from sqlalchemy import text as sql_text
+            xp = (await db.execute(sql_text("""
+                SELECT hero_id, battle_xp AS earned, (evidence->>'total')::bigint AS total
+                FROM hero_progress_events WHERE kind='duel' AND owner_id=:actor
+                AND evidence->>'room_id'=:room
+            """), {"actor":user_id,"room":str(room_id)})).mappings().one_or_none()
+            if xp is not None:
+                response["combat_xp"]=dict(xp)
+    return response
 
 
 @router.post("/{room_id}/cancel", summary="Cancel a battle room")
@@ -2510,9 +3034,10 @@ async def cancel_room(
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
 ):
-    room = await db.get(BattleRoom, room_id)
+    room = await _locked_mutable_room(db, room_id)
     if not room:
         raise HTTPException(404, "Room not found")
+    execution_planning.require_participant(room, user["user_id"])
     if room.status in (BattleRoomStatus.completed, BattleRoomStatus.simulating):
         raise HTTPException(400, "Cannot cancel a completed/simulating room")
     await cleanup_room_terminal_state(
@@ -2542,9 +3067,15 @@ async def leave_room(
     IMPORTANT: Must never mutate room.mode. Empty rooms are cancelled.
     """
     user_id = int(user["user_id"])
-    room = await db.get(BattleRoom, room_id)
+    room = await execution_planning.lock_room(db, room_id)
     if not room:
         raise HTTPException(404, "Room not found")
+    execution_planning.require_participant(room, user_id)
+    binding = await execution_planning.binding_for_room(db, room_id)
+    if binding is not None and binding.job_id is not None and room.status in (
+            BattleRoomStatus.completed, BattleRoomStatus.cancelled):
+        return {"ok": True, "dismissed": True, "room_status": room.status.value}
+    await execution_planning.require_planning_mutable(db, room)
     if room.status == BattleRoomStatus.simulating:
         raise HTTPException(400, "Cannot leave while the battle is simulating")
 

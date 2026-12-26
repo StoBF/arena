@@ -1,0 +1,39 @@
+{
+  "checks": 71,
+  "failures": [],
+  "files": [
+    {
+      "actor_count": 2,
+      "battle_uuid": "phase8d-realistic-1v1",
+      "checkpoints": 2,
+      "event_order_sha256": "6b1a91c7357a7e05b16bbcd599217abca4d5f27eda28d3132ea2920033a2ce19",
+      "events": 720,
+      "file_sha256": "1d88cfcbcde4564a782b5f0fd895e73814d4d1e8b3e1382d1c43578fed20ce24",
+      "final_sha256": "8ebedb3b882ca82231fcc9b83cafba0c57083a64dbc3e6af8df06abdea6483e0",
+      "fixture": "old-kernel.json",
+      "mode": "one_v_one"
+    },
+    {
+      "actor_count": 2,
+      "battle_uuid": "189828fa-3d20-59db-a490-87d3cc420bd5",
+      "checkpoints": 2,
+      "event_order_sha256": "fb643b0b62dc82be26e48ebc12be275a4868679b792a23c2873473e8a013db5c",
+      "events": 590,
+      "file_sha256": "513b6801f4799268c33466b0ae2ea94373714b7a8194951e4c529172f7926b81",
+      "final_sha256": "3038fcf982f3ff0cb7a50cbcb769bad2259a34c457d9fc32fe2d142166af712c",
+      "fixture": "replay-arena-5b9bd2c6.json",
+      "mode": "one_v_one"
+    },
+    {
+      "actor_count": 2,
+      "battle_uuid": "13d3ebba-a1a6-53b3-897c-cc5cb54d6cfb",
+      "checkpoints": 2,
+      "event_order_sha256": "6b4fdf7c9c39d7b76a94e5f062834d877072044bcfcc650c8a6546a1bc7ba7a8",
+      "events": 1245,
+      "file_sha256": "7d5c5182f2146cb522a3b669b561c9db1bc1e2c351cea2d0b55aade5fc886ac7",
+      "final_sha256": "c006fdbab831aa42a69ced9282b9fdd306e010b1cb0ba8dc0e0e9c850052f6d4",
+      "fixture": "battle-2.json",
+      "mode": "one_v_one"
+    }
+  ]
+}

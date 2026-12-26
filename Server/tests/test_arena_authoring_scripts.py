@@ -17,7 +17,9 @@ from scripts.validate_arena import validate_arena
 def test_validate_arena_script_passes_for_skirmish_v2() -> None:
     result = validate_arena("arena_skirmish_v2")
     assert result["arena_id"] == "arena_skirmish_v2"
-    assert result["obstacles"] >= 3
+    assert result["obstacles"] >= 5
+    assert result["search_waypoints"] >= 3
+    assert result["warnings"] == []
 
 
 def test_skirmish_v2_contains_baseline_lane_and_cover_markers() -> None:
@@ -31,7 +33,13 @@ def test_skirmish_v2_contains_baseline_lane_and_cover_markers() -> None:
     vision_blocking_count = sum(
         1 for obstacle in arena["obstacles"] if "vision_blocking" in obstacle.get("tags", [])
     )
-    assert vision_blocking_count >= 2
+    blocking_count = sum(
+        1 for obstacle in arena["obstacles"] if "blocking" in obstacle.get("tags", [])
+    )
+    assert vision_blocking_count >= 4
+    assert blocking_count >= 4
+    assert len(arena.get("search_waypoints", [])) >= 3
+    assert arena["bounds"] == {"min_x": -2400, "max_x": 2400, "min_z": -1800, "max_z": 1800}
 
     cover_ids = {cover["id"] for cover in arena["cover_zones"]}
     assert "left_cover_stone_cover" in cover_ids
@@ -40,6 +48,18 @@ def test_skirmish_v2_contains_baseline_lane_and_cover_markers() -> None:
 
     barrier_ids = {barrier["id"] for barrier in arena["jumpable_barriers"]}
     assert "middle_gap_barrier" in barrier_ids
+
+
+def test_arena_skirmish_v2_runtime_roots_are_identity() -> None:
+    scene_path = SERVER_ROOT.parent / "client" / "scenes" / "combat" / "arenas" / "Arena_Skirmish_V2.tscn"
+    scene_text = scene_path.read_text(encoding="utf-8")
+
+    for node_name in ["RuntimeRoots", "CombatantRoot", "ProjectileRoot", "AoeRoot", "DebugRoot"]:
+        header = f'[node name="{node_name}"'
+        start = scene_text.index(header)
+        next_node = scene_text.find("\n[node ", start + 1)
+        block = scene_text[start:] if next_node == -1 else scene_text[start:next_node]
+        assert "transform =" not in block
 
 
 def test_update_arena_checksum_script_repairs_exported_copy(tmp_path: Path) -> None:

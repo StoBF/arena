@@ -59,6 +59,10 @@ def segment_intersects_shape(
     to_point: tuple[int, int],
     shape: ArenaShape,
 ) -> bool:
+    from app.services.combat_v2.qualified_contract import active
+    if active():
+        from app.services.combat_v2.qualified_spatial import segment_intersects
+        return segment_intersects(from_point,to_point,shape)
     if point_in_shape(shape, from_point) or point_in_shape(shape, to_point):
         return True
     if shape.shape == "rect":

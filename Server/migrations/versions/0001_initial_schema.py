@@ -1,4 +1,11 @@
-"""Initial schema — all tables from current SQLAlchemy models
+"""Initial schema — frozen PostgreSQL bootstrap, legacy SQLite compatibility.
+
+R1: PostgreSQL must not import the evolving ORM schema into revision 0001.
+The immutable legacy bootstrap floor and its provenance/compatibility limits
+are documented in migrations/bootstrap/README.md. Later revisions still run
+their original DDL. Already-versioned databases do not execute 0001 again.
+
+Historical description (SQLite compatibility path only):
 
 Creates every table registered in Base.metadata using ``create_all()``.
 This replaces the previous 11-migration chain with a single idempotent
@@ -31,8 +38,10 @@ Revises: —
 Create Date: 2026-03-22
 """
 from typing import Sequence, Union
+from pathlib import Path
 
 from alembic import op
+import sqlalchemy as sa
 
 # Base.metadata already has every table registered (env.py imports
 # app.database.models which triggers all model modules).
@@ -47,12 +56,26 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Create all tables from current model definitions.
-
-    ``checkfirst=True`` makes this idempotent — tables that already exist
-    are silently skipped (their columns are **not** updated to match models).
-    """
+    """Bootstrap an empty PostgreSQL schema without future ORM definitions."""
     bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        # Never silently adopt a partially initialized/unversioned schema.
+        # In particular, an existing bids.reserved_amount must not bypass
+        # 0029's type/default/constraint contract through checkfirst=True.
+        existing = set(sa.inspect(bind).get_table_names(schema="public")) - {"alembic_version"}
+        if existing:
+            raise RuntimeError(
+                "0001_BOOTSTRAP_NONEMPTY_SCHEMA: expected an empty public schema; "
+                "refusing to adopt existing tables (including any incompatible "
+                "bids.reserved_amount). Restore the recorded migration revision "
+                "through a separately reviewed recovery procedure. Tables: "
+                + ", ".join(sorted(existing))
+            )
+        snapshot = Path(__file__).resolve().parents[1] / "bootstrap" / "0001_postgresql.sql"
+        bind.exec_driver_sql(snapshot.read_text(encoding="utf-8"), execution_options={"no_parameters": True})
+        return
+    # Preserve the existing non-PostgreSQL development path. R1's supported
+    # authoritative migration and regression contract is PostgreSQL.
     Base.metadata.create_all(bind=bind, checkfirst=True)
 
 

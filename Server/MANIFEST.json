@@ -1,0 +1,13 @@
+{
+  "schema": "0053_recipe_widget_policy",
+  "runtime_files": {
+    "app/services/battle_execution/subprocess_transport.py": "d77d8d5cfe4c4bfcbbfc65bf304bf2c3c21db88272e90de2254d4ad3045aee60",
+    "app/services/battle_execution/diagnostics.py": "95af1446e9f198296233f273d5caaacd74629bba962b1e3f15c3a5e5c2dc5502",
+    "app/services/battle_execution/diagnose.py": "d87ad883c1b4e75786c09fbd8f5bcb8f1349e98460c9669adcd130763f1be30d",
+    "app/services/battle_execution/dispatcher.py": "4446f721ccca1e96016e8670e4b16e3d0c9b948795ff528676e779c43f65d05f",
+    "app/services/battle_execution/worker.py": "20c429e1d13cf245c7789e6c02f24a6cf0ae532acd4e29fca2d2a465cdba6b48",
+    "app/services/battle_execution/planning.py": "9ef6a4f2755cdd3850a525566d40042e8886484ed50d30eea814381060571939",
+    "app/services/battle_execution/scheduling.py": "0b31662eb35bc5f9ee95c408cf21580eb425a4e6ac87db5c0fc160495ade5c7b",
+    "app/services/battle_execution/application.py": "f72659c0e21d99b7f66294c37de83f50ecadc100a1e774875e4738c274e074dd"
+  }
+}

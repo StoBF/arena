@@ -290,6 +290,8 @@ def build_planning_room_payload(
     enemy_full = team_b_heroes if vt == "a" else team_a_heroes
     enemy_list = [serialize_enemy_hero_limited(h) for h in enemy_full]
 
+    from app.domain.tactical_order_contract import order_content_version
+
     raw_order_dicts: List[Dict[str, Any]] = []
     for o in orders:
         raw_order_dicts.append(
@@ -301,6 +303,7 @@ def build_planning_room_payload(
                 "primary_target": o.primary_target,
                 "fallback_rule": o.fallback_rule,
                 "reactive_trigger": o.reactive_trigger,
+                "order_version": order_content_version(o),
             }
         )
 
@@ -336,6 +339,7 @@ def build_planning_room_payload(
         "schema_version": 2,
         "room": {
             "id": room.id,
+            "state_version": int(room.state_version or 1),
             "mode": mode_val,
             "team_size": team_size,
             "max_heroes_per_side": team_size,

@@ -20,9 +20,11 @@ config/icon="res://icon.svg"
 EventBus="*res://autoload/EventBus.gd"
 AppState="*res://autoload/AppState.gd"
 ThemeController="*res://autoload/ThemeController.gd"
+ServerConfig="*res://autoload/ServerConfig.gd"
 NetworkManager="*res://autoload/NetworkManager.gd"
 HeroManager="*res://autoload/HeroManager.gd"
 ChatManager="*res://autoload/ChatManager.gd"
+ClientSettings="*res://autoload/ClientSettings.gd"
 UIManager="*res://autoload/UIManager.gd"
 
 [display]

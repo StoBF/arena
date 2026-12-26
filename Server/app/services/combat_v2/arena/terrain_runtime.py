@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from app.services.combat_v2.causal_trace import producer as causal_producer
+from fractions import Fraction as F
+from app.services.combat_v2.tactical_contract import active as tactical
+from app.services.combat_v2.rational_math import source
+
 from typing import Any, Iterable, Mapping
 
 from app.services.combat_v2.arena.arena_schema import (
@@ -16,6 +21,10 @@ MAX_MOVEMENT_COST_MULTIPLIER = 4.0
 
 def normalize_point(point: Any) -> tuple[int, int]:
     """Normalize supported point-like inputs to integer (x_cm, z_cm)."""
+    from app.services.combat_v2.qualified_contract import active
+    if active():
+        from app.services.combat_v2.qualified_spatial import normalize
+        return normalize(point)
 
     if isinstance(point, Mapping):
         x_value = point.get("x", point.get("x_cm", point.get("position_x_cm")))
@@ -33,6 +42,10 @@ def normalize_point(point: Any) -> tuple[int, int]:
 
 
 def point_in_shape(shape: ArenaShape, point: Any) -> bool:
+    from app.services.combat_v2.qualified_contract import active
+    if active():
+        from app.services.combat_v2.qualified_spatial import contains
+        return contains(shape,point)
     x_cm, z_cm = normalize_point(point)
     if shape.shape == "rect":
         return int(shape.min_x) <= x_cm <= int(shape.max_x) and int(shape.min_z) <= z_cm <= int(shape.max_z)
@@ -75,6 +88,7 @@ def environment_tags_at(arena_definition: ArenaDefinition, point: Any) -> list[s
     return sorted(tags)
 
 
+@causal_producer
 def movement_cost_at(
     arena_definition: ArenaDefinition,
     point: Any,
@@ -86,12 +100,12 @@ def movement_cost_at(
     """
 
     profile_tags = _profile_tags(movement_profile)
-    cost = 1.0
+    cost = F(1) if tactical() else 1.0
     memberships = zones_containing_point(arena_definition, point)
     cost *= _combined_multiplier(memberships["terrain_zones"])
     water_multiplier = _combined_multiplier(memberships["water_zones"])
     if memberships["water_zones"] and profile_tags.intersection({"water_walking", "water.walking", "flying"}):
-        water_multiplier = 1.0
+        water_multiplier = F(1) if tactical() else 1.0
     cost *= water_multiplier
     return _clamp(cost, MIN_MOVEMENT_COST_MULTIPLIER, MAX_MOVEMENT_COST_MULTIPLIER)
 
@@ -105,7 +119,11 @@ def _profile_tags(movement_profile: Mapping[str, Any] | None) -> set[str]:
     return {str(tag).strip().lower() for tag in raw_tags if str(tag).strip()}
 
 
+@causal_producer
 def hazard_risk_at(arena_definition: ArenaDefinition, point: Any) -> float:
+    if tactical():
+        risk=sum((source(getattr(h,'damage',0) or 0)/max(F(1),source(getattr(h,'tick_interval',1) or 1)) for h in _containing(arena_definition.hazard_zones,point)),F(0))
+        return round(risk,6)
     risk = 0.0
     for hazard in _containing(arena_definition.hazard_zones, point):
         damage = float(getattr(hazard, "damage", 0) or 0)
@@ -122,6 +140,12 @@ def _containing(shapes: Iterable[ArenaShape], point: Any) -> list[ArenaShape]:
 
 
 def _combined_multiplier(zones: Iterable[ArenaShape]) -> float:
+    if tactical():
+        from app.services.combat_v2.precision_numeric import bounded
+        multiplier=F(1)
+        for zone in sorted(zones,key=lambda item:item.id):
+            multiplier=bounded(multiplier*source(getattr(zone,'movement_cost_multiplier',1) or 1),'terrain.multiplier')
+        return multiplier
     multiplier = 1.0
     for zone in sorted(zones, key=lambda item: item.id):
         multiplier *= float(getattr(zone, "movement_cost_multiplier", 1.0) or 1.0)
@@ -169,6 +193,7 @@ def _distance_sq_to_segment(px: int, pz: int, ax: int, az: int, bx: int, bz: int
 
 
 def _clamp(value: float, minimum: float, maximum: float) -> float:
+    if tactical():return max(source(minimum),min(source(maximum),source(value)))
     return max(minimum, min(maximum, float(value)))
 
 

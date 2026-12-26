@@ -479,7 +479,7 @@ async def test_buyout_duplicate_returns_400(db):
 
 
 @pytest.mark.asyncio
-async def test_listed_hero_excluded_from_active_roster(db):
+async def test_listed_hero_remains_in_active_roster(db):
     from app.services.hero import HeroService
 
     user1 = User(username="roster1", email="roster1@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
@@ -501,12 +501,12 @@ async def test_listed_hero_excluded_from_active_roster(db):
     )
 
     res = await HeroService(db).list_heroes(user1.id, limit=20, offset=0)
-    assert res["total"] == 1
-    assert res["items"][0].id == h1.id
+    assert res["total"] == 2
+    assert {hero.id for hero in res["items"]} == {h1.id, h2.id}
 
 
 @pytest.mark.asyncio
-async def test_delete_hero_cancels_unbid_lot(db):
+async def test_delete_hero_fails_while_listed_on_auction(db):
     from app.services.hero import HeroService
 
     user1 = User(username="dh1", email="dh1@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
@@ -527,13 +527,15 @@ async def test_delete_hero_cancels_unbid_lot(db):
     )
     assert lot.id is not None
 
-    await HeroService(db).delete_hero(hero.id, user1.id)
+    with pytest.raises(HTTPException) as ei:
+        await HeroService(db).delete_hero(hero.id, user1.id)
+    assert ei.value.status_code == 400
     await db.refresh(hero)
-    assert hero.is_deleted is True
-    assert hero.is_on_auction is False
+    assert hero.is_deleted is False
+    assert hero.is_on_auction is True
 
     res = await HeroService(db).list_heroes(user1.id, limit=20, offset=0)
-    assert res["total"] == 0
+    assert res["total"] == 1
 
 
 @pytest.mark.asyncio

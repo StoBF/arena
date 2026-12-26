@@ -1,0 +1,300 @@
+{
+  "checks": 244,
+  "failures": [],
+  "geometry": [
+    {
+      "controls": [
+        [
+          "LessonAccept",
+          313.0,
+          476.0,
+          181.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          855.0,
+          476.0,
+          95.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          960.0,
+          476.0,
+          93.0,
+          44.0
+        ]
+      ],
+      "state": "uk-offer",
+      "viewport": [
+        1366.0,
+        768.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonCancel",
+          313.0,
+          475.0,
+          143.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          855.0,
+          475.0,
+          95.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          960.0,
+          475.0,
+          93.0,
+          44.0
+        ]
+      ],
+      "state": "uk-queue",
+      "viewport": [
+        1366.0,
+        768.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonRevisions",
+          313.0,
+          583.0,
+          127.0,
+          44.0
+        ],
+        [
+          "LessonRestore",
+          450.0,
+          583.0,
+          169.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          855.0,
+          583.0,
+          95.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          960.0,
+          583.0,
+          93.0,
+          44.0
+        ]
+      ],
+      "state": "uk-result",
+      "viewport": [
+        1366.0,
+        768.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonAccept",
+          313.0,
+          476.0,
+          182.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          860.0,
+          476.0,
+          93.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          963.0,
+          476.0,
+          90.0,
+          44.0
+        ]
+      ],
+      "state": "pl-offer",
+      "viewport": [
+        1366.0,
+        768.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonCancel",
+          313.0,
+          475.0,
+          123.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          860.0,
+          475.0,
+          93.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          963.0,
+          475.0,
+          90.0,
+          44.0
+        ]
+      ],
+      "state": "pl-queue",
+      "viewport": [
+        1366.0,
+        768.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonRevisions",
+          313.0,
+          583.0,
+          133.0,
+          44.0
+        ],
+        [
+          "LessonRestore",
+          456.0,
+          583.0,
+          153.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          860.0,
+          583.0,
+          93.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          963.0,
+          583.0,
+          90.0,
+          44.0
+        ]
+      ],
+      "state": "pl-result",
+      "viewport": [
+        1366.0,
+        768.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonAccept",
+          313.0,
+          476.0,
+          149.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          880.0,
+          476.0,
+          89.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          979.0,
+          476.0,
+          74.0,
+          44.0
+        ]
+      ],
+      "state": "en-offer",
+      "viewport": [
+        1366.0,
+        768.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonCancel",
+          313.0,
+          475.0,
+          131.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          880.0,
+          475.0,
+          89.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          979.0,
+          475.0,
+          74.0,
+          44.0
+        ]
+      ],
+      "state": "en-queue",
+      "viewport": [
+        1366.0,
+        768.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonRevisions",
+          313.0,
+          583.0,
+          107.0,
+          44.0
+        ],
+        [
+          "LessonRestore",
+          430.0,
+          583.0,
+          130.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          880.0,
+          583.0,
+          89.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          979.0,
+          583.0,
+          74.0,
+          44.0
+        ]
+      ],
+      "state": "en-result",
+      "viewport": [
+        1366.0,
+        768.0
+      ]
+    }
+  ],
+  "observed": {
+
+  }
+}

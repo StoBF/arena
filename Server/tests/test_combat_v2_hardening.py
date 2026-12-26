@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from app.database.models.battle_room import (
     BattleRoom,
@@ -151,6 +152,22 @@ async def _room(
     return room
 
 
+async def _rejected_room(session, expected_code, **roster):
+    """Keep the original validator assertions on an uncommitted candidate.
+
+    Stage 1 prevents persisting a conflicting room solely to exercise the
+    validator. Verify the DB guard too; never disable it for these fixtures.
+    """
+    room = BattleRoom(**roster, status=BattleRoomStatus.planning)
+    if session.get_bind().dialect.name == "postgresql":
+        with pytest.raises(IntegrityError, match=expected_code):
+            async with session.begin_nested():
+                session.add(room)
+                await session.flush()
+    room.id = -1  # Validator input only. Never committed or reused as an actual room ID.
+    return room
+
+
 async def _attach_perk(
     async_session,
     *,
@@ -237,7 +254,7 @@ def _snapshot(*, starting_hp: int | None = None, starting_stamina: int | None = 
 
 def _initial_state(participant: CombatantSnapshot) -> InitialBattleState:
     return InitialBattleState(
-        battle_uuid=f"battle-{uuid4().hex}",
+        battle_uuid=str(uuid4()),
         room_id=1,
         mode="one_v_one",
         arena_id="arena_skirmish_v2",
@@ -342,8 +359,8 @@ async def test_validate_combat_v2_roster_rejects_invalid_ownership(async_session
     user_c = await _user(async_session, "RosterOwnerC")
     hero_a = await _hero(async_session, owner_id=user_b.id, name="Wrong Owner")
     hero_b = await _hero(async_session, owner_id=user_c.id, name="Right Owner")
-    room = await _room(
-        async_session,
+    room = await _rejected_room(
+        async_session, "HERO_ACTIVITY_OWNER_CONFLICT",
         creator_id=user_a.id,
         mode=BattleRoomMode.one_v_one,
         team_a_ids=[user_a.id],
@@ -371,8 +388,8 @@ async def test_validate_combat_v2_roster_rejects_invalid_ownership(async_session
 async def test_validate_combat_v2_roster_rejects_duplicate_hero(async_session):
     user = await _user(async_session, "RosterDup")
     hero = await _hero(async_session, owner_id=user.id, name="Duplicate Hero")
-    room = await _room(
-        async_session,
+    room = await _rejected_room(
+        async_session, "HERO_ACTIVITY_CONFLICT",
         creator_id=user.id,
         mode=BattleRoomMode.one_v_one,
         team_a_ids=[user.id],
@@ -403,15 +420,6 @@ async def test_validate_combat_v2_roster_rejects_hero_in_other_room(async_sessio
     hero_a = await _hero(async_session, owner_id=user_a.id, name="Shared Hero")
     hero_b = await _hero(async_session, owner_id=user_b.id, name="Target Hero")
     hero_c = await _hero(async_session, owner_id=user_c.id, name="Other Hero")
-    room = await _room(
-        async_session,
-        creator_id=user_a.id,
-        mode=BattleRoomMode.one_v_one,
-        team_a_ids=[user_a.id],
-        team_b_ids=[user_b.id],
-        team_a_hero_ids=[hero_a.id],
-        team_b_hero_ids=[hero_b.id],
-    )
     other_room = await _room(
         async_session,
         creator_id=user_a.id,
@@ -421,6 +429,10 @@ async def test_validate_combat_v2_roster_rejects_hero_in_other_room(async_sessio
         team_a_hero_ids=[hero_a.id],
         team_b_hero_ids=[hero_c.id],
     )
+    room = await _rejected_room(
+        async_session, "HERO_ACTIVITY_CONFLICT", creator_id=user_a.id,
+        mode=BattleRoomMode.one_v_one, team_a_ids=[user_a.id], team_b_ids=[user_b.id],
+        team_a_hero_ids=[hero_a.id], team_b_hero_ids=[hero_b.id])
 
     result = await validate_combat_v2_roster(
         async_session,

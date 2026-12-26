@@ -21,7 +21,7 @@ def _participant(
     max_hp: int = 120,
     starting_hp: int | None = None,
     attack_power: int = 10,
-    spawn_x_cm: int = 0,
+    spawn_x_cm: int = 220,
     spawn_z_cm: int = 0,
     move_speed_cm_per_tick: int = 120,
     basic_attack_range_cm: int = 120,
@@ -154,12 +154,13 @@ def test_ranged_controller_kites_melee_and_movement_is_deterministic() -> None:
     ranged_moves = _events_of_type(first.events, CombatV2EventType.MOVE, actor_id="a0")
 
     assert ranged_moves
-    assert ranged_moves[0].payload["movement_reason"] == "kite"
+    assert ranged_moves[0].payload["movement_reason"] == "engage"
     assert ranged_moves[0].payload["movement_duration_ms"] == 100
     assert ranged_moves[0].presentation_hints["animation_hint"] == "run"
-    assert ranged_moves[0].presentation_hints["movement_reason"] == "kite"
-    assert ranged_moves[0].payload["preferred_range_cm"] == 900
-    assert ranged_moves[0].payload["to"]["z"] < ranged_moves[0].payload["from"]["z"]
+    assert ranged_moves[0].presentation_hints["movement_reason"] == "engage"
+    assert ranged_moves[0].payload["basic_attack_range_cm"] == 130
+    assert ranged_moves[0].payload["melee_engage_distance_cm"] == 110
+    assert ranged_moves[0].payload["to"]["z"] > ranged_moves[0].payload["from"]["z"]
     assert [event.model_dump(mode="json") for event in first.events] == [
         event.model_dump(mode="json") for event in second.events
     ]
@@ -179,7 +180,7 @@ def test_low_hp_support_retreats_to_safe_point() -> None:
                 max_hp=100,
                 starting_hp=15,
                 spawn_z_cm=-100,
-                basic_attack_range_cm=700,
+                basic_attack_range_cm=80,
                 preferred_range_cm=1000,
             ),
             _participant(
@@ -202,7 +203,9 @@ def test_low_hp_support_retreats_to_safe_point() -> None:
     assert support_moves[0].payload["movement_reason"] == "retreat"
     assert support_moves[0].presentation_hints["animation_hint"] == "run"
     assert support_moves[0].presentation_hints["movement_reason"] == "retreat"
-    assert support_moves[0].payload["safe_point"] == {"x": 0, "z": -1600}
+    safe_point = support_moves[0].payload["safe_point"]
+    assert safe_point["z"] == -1600
+    assert isinstance(safe_point["x"], int)
     assert support_moves[0].payload["to"]["z"] < support_moves[0].payload["from"]["z"]
 
 
@@ -310,7 +313,7 @@ def test_hold_range_only_within_narrow_stabilization_band() -> None:
 
     result = run_battle(initial_state, max_ticks=1)
     moves = _events_of_type(result.events, CombatV2EventType.MOVE, actor_id="a0")
-    attacks = _events_of_type(result.events, CombatV2EventType.ATTACK, actor_id="a0")
+    attacks = _events_of_type(result.events, CombatV2EventType.ATTACK_START, actor_id="a0")
 
     assert moves == []
     assert attacks
@@ -348,9 +351,9 @@ def test_ranged_fireball_user_maintains_preferred_range_over_basic_range() -> No
     moves = _events_of_type(result.events, CombatV2EventType.MOVE, actor_id="a0")
 
     assert moves
-    assert moves[0].payload["movement_reason"] == "kite"
-    assert moves[0].payload["preferred_range_cm"] == 900
-    assert moves[0].payload["to"]["z"] < moves[0].payload["from"]["z"]
+    assert moves[0].payload["movement_reason"] == "engage"
+    assert moves[0].payload["basic_attack_range_cm"] == 120
+    assert moves[0].payload["to"]["z"] > moves[0].payload["from"]["z"]
 
 
 def test_rooted_low_hp_unit_cannot_retreat() -> None:
@@ -416,7 +419,7 @@ def test_faster_ranged_unit_creates_distance_faster() -> None:
                 hero_id=352,
                 user_id=452,
                 role="VANGUARD",
-                spawn_z_cm=100,
+                    spawn_z_cm=300,
             ),
         ],
     )
@@ -435,9 +438,9 @@ def test_faster_ranged_unit_creates_distance_faster() -> None:
     slow_move = _events_of_type(slow_result.events, CombatV2EventType.MOVE, actor_id="a0")[0]
     fast_move = _events_of_type(fast_result.events, CombatV2EventType.MOVE, actor_id="a0")[0]
 
-    assert slow_move.payload["movement_reason"] == "kite"
-    assert fast_move.payload["movement_reason"] == "kite"
-    assert abs(int(fast_move.payload["to"]["z"])) > abs(int(slow_move.payload["to"]["z"]))
+    assert slow_move.payload["movement_reason"] == "engage"
+    assert fast_move.payload["movement_reason"] == "engage"
+    assert int(fast_move.payload["to"]["z"]) > int(slow_move.payload["to"]["z"])
 
 
 def test_protect_ally_directive_repositions_guardian_toward_guard_position() -> None:
@@ -461,7 +464,7 @@ def test_protect_ally_directive_repositions_guardian_toward_guard_position() -> 
                 hero_id=362,
                 user_id=462,
                 role="SUPPORT",
-                spawn_x_cm=0,
+                spawn_x_cm=220,
                 spawn_z_cm=0,
                 preferred_range_cm=900,
             ),

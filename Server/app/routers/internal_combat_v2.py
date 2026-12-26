@@ -22,7 +22,7 @@ from app.services.combat_v2.reconciliation import (
 
 
 logger = logging.getLogger(__name__)
-_require_admin = partial(get_current_user, required_role="admin")
+_require_admin = partial(get_current_user, "admin")
 
 router = APIRouter(prefix="/internal/combat-v2/reconciliation", tags=["internal-combat-v2"])
 

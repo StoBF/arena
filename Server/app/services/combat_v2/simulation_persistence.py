@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.database.models.combat_v2 import (
     CombatV2Battle,
     CombatV2BattleCheckpoint,
@@ -31,6 +33,11 @@ from app.services.combat_v2.simulation_kernel import (
     SimulationResult,
     default_max_ticks_for_initial_state,
 )
+from app.services.combat_v2.replay_debug_export import write_compact_replay_debug_trace
+from app.services.combat_v2.trace_file_export import write_combat_v2_decision_trace_artifacts
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,9 +68,61 @@ class CombatV2SimulationPersistenceService(BaseService):
     ) -> CompletedBattlePersistenceResult:
         """Run a prepared Combat V2 battle and persist its completed event stream."""
 
+        from app.services.combat_v2.tactical_contract import active as tactical
+        if tactical(initial_state):
+            from app.services.combat_v2.tactical_persistence import run_and_persist
+            return await run_and_persist(self, initial_state, max_ticks)
+
         battle, prepared_manifest = await self._load_prepared_package(initial_state)
         effective_max_ticks = int(max_ticks) if max_ticks is not None else default_max_ticks_for_initial_state(initial_state)
-        simulation_result = CombatV2SimulationKernel(max_ticks=effective_max_ticks).run_battle(initial_state)
+        trace_enabled = bool(settings.COMBAT_V2_DECISION_TRACE)
+        simulation_result = CombatV2SimulationKernel(max_ticks=effective_max_ticks).run_battle(
+            initial_state,
+            enable_decision_trace=trace_enabled,
+        )
+        from app.services.combat_v2.hp_link_runtime import reject_experimental_result
+        reject_experimental_result(simulation_result)
+        if trace_enabled and simulation_result.decision_trace is not None:
+            try:
+                paths = write_combat_v2_decision_trace_artifacts(
+                    battle_uuid=initial_state.battle_uuid,
+                    trace=simulation_result.decision_trace,
+                )
+                logger.info(
+                    "combat_v2.decision_trace_written battle_uuid=%s path_csv=%s path_json=%s path_md=%s",
+                    initial_state.battle_uuid,
+                    paths.get("csv"),
+                    paths.get("json"),
+                    paths.get("md"),
+                )
+            except Exception as exc:
+                logger.warning(
+                    "combat_v2.decision_trace_write_failed battle_uuid=%s error=%s",
+                    initial_state.battle_uuid,
+                    exc,
+                    exc_info=True,
+                )
+        if bool(settings.COMBAT_V2_REPLAY_DEBUG_EXPORT):
+            try:
+                path = write_compact_replay_debug_trace(
+                    battle_uuid=initial_state.battle_uuid,
+                    initial_state=initial_state,
+                    events=simulation_result.events,
+                    winner_team=simulation_result.winner_team,
+                    end_reason=simulation_result.end_reason,
+                )
+                logger.info(
+                    "combat_v2.replay_debug_export_written battle_uuid=%s path_json=%s",
+                    initial_state.battle_uuid,
+                    path,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "combat_v2.replay_debug_export_failed battle_uuid=%s error=%s",
+                    initial_state.battle_uuid,
+                    exc,
+                    exc_info=True,
+                )
         checkpoints = self._build_checkpoints(
             initial_state=initial_state,
             simulation_result=simulation_result,
@@ -73,6 +132,11 @@ class CombatV2SimulationPersistenceService(BaseService):
             simulation_result=simulation_result,
             checkpoints=checkpoints,
         )
+
+        from app.services.combat_v2.replay_versioning import validate_traversal_declaration
+        declaration = validate_traversal_declaration(completed_manifest, simulation_result.events, checkpoints)
+        if not declaration.ok:
+            raise CombatV2ConsistencyError(declaration.message)
 
         async with self._txn():
             event_rows = await self.persistence.create_events(
@@ -153,6 +217,20 @@ class CombatV2SimulationPersistenceService(BaseService):
             raise CombatV2ConsistencyError(
                 "CombatV2Battle.seed_fingerprint does not match InitialBattleState.seed_fingerprint."
             )
+        for field in (
+            "replay_schema_version",
+            "event_schema_version",
+            "checkpoint_schema_version",
+            "arena_schema_version",
+        ):
+            if int(getattr(battle, field) or 0) != int(getattr(initial_state, field)):
+                raise CombatV2ConsistencyError(
+                    f"CombatV2Battle.{field} does not match InitialBattleState.{field}."
+                )
+        if str(getattr(battle, "engine_version", "")) != str(initial_state.engine_version):
+            raise CombatV2ConsistencyError(
+                "CombatV2Battle.engine_version does not match InitialBattleState.engine_version."
+            )
         if int(battle.total_events or 0) != 0 or int(battle.total_ticks or 0) != 0:
             raise CombatV2ConsistencyError(
                 f"Combat V2 battle_uuid={battle.battle_uuid} already has persisted runtime progress."
@@ -177,9 +255,12 @@ class CombatV2SimulationPersistenceService(BaseService):
         simulation_result: SimulationResult,
         checkpoints: list[ReplayCheckpoint],
     ) -> ReplayManifest:
+        from app.services.combat_v2.hp_link_runtime import reject_experimental_result
+        reject_experimental_result(simulation_result)
         summary = BattleSummary(
+            schema_version=prepared_manifest.replay_schema_version,
             battle_uuid=prepared_manifest.battle_uuid,
-            status="completed",
+            status="cancelled" if simulation_result.end_reason == "technical_failure" else "completed",
             winner_team=simulation_result.winner_team,
             total_ticks=simulation_result.total_ticks,
             total_events=simulation_result.total_events,
@@ -190,6 +271,7 @@ class CombatV2SimulationPersistenceService(BaseService):
         )
         return prepared_manifest.model_copy(
             update={
+                **({"terminal_recovery": simulation_result.terminal_recovery} if simulation_result.terminal_recovery is not None else {}),
                 "summary": summary,
                 "event_count": int(simulation_result.total_events),
                 "checkpoint_ticks": [int(checkpoint.tick) for checkpoint in checkpoints],
@@ -202,15 +284,45 @@ class CombatV2SimulationPersistenceService(BaseService):
         initial_state: InitialBattleState,
         simulation_result: SimulationResult,
     ) -> list[ReplayCheckpoint]:
+        from app.services.combat_v2.hp_link_runtime import reject_experimental_result
+        reject_experimental_result(simulation_result)
+        if simulation_result.terminal_recovery is not None:
+            from app.services.combat_v2.tactical_recovery import read_record
+            record = read_record(simulation_result.terminal_recovery, initial_state)
+            return [] if record["checkpoint"] is None else [ReplayCheckpoint.model_validate(record["checkpoint"])]
         final_checkpoint = self._build_final_checkpoint(
             initial_state=initial_state,
             simulation_result=simulation_result,
         )
+        airborne = []
+        if simulation_result.traversal_checkpoints:
+            if initial_state.required_capabilities != ["arena_traversal_v1"]:
+                raise CombatV2ConsistencyError("Traversal checkpoints require the negotiated capability")
+            roster = {participant.combatant_id for participant in initial_state.participants}
+            for raw in simulation_result.traversal_checkpoints:
+                checkpoint = ReplayCheckpoint.model_validate(raw)
+                ids = [state.get("combatant_id") for state in checkpoint.combatant_states]
+                expected_seq = sum(event.tick < checkpoint.tick for event in simulation_result.events)
+                if (checkpoint.battle_uuid != initial_state.battle_uuid
+                        or checkpoint.checkpoint_schema_version != initial_state.checkpoint_schema_version
+                        or not 0 < checkpoint.tick < simulation_result.total_ticks
+                        or checkpoint.seq_after != expected_seq
+                        or set(ids) != roster or len(ids) != len(roster)
+                        or checkpoint.metadata.get("checkpoint_kind") != "traversal_in_flight"
+                        or not any(state.get("active_traversal") is not None for state in checkpoint.combatant_states)
+                        or any(checkpoint.arena_state.get(key) != getattr(initial_state, key)
+                               for key in ("arena_id", "arena_version", "arena_checksum", "mode"))):
+                    raise CombatV2ConsistencyError("Invalid in-flight traversal checkpoint boundary or identity")
+                airborne.append(checkpoint)
+            airborne.sort(key=lambda checkpoint: (checkpoint.tick, checkpoint.seq_after))
+            if len({checkpoint.tick for checkpoint in airborne}) != len(airborne):
+                raise CombatV2ConsistencyError("Duplicate in-flight traversal checkpoint tick")
         if simulation_result.total_ticks <= 0:
             return [final_checkpoint]
 
         return [
             self._build_initial_checkpoint(initial_state),
+            *airborne,
             final_checkpoint,
         ]
 
@@ -219,11 +331,16 @@ class CombatV2SimulationPersistenceService(BaseService):
         initial_state: InitialBattleState,
     ) -> ReplayCheckpoint:
         return ReplayCheckpoint(
+            schema_version=initial_state.checkpoint_schema_version,
+            checkpoint_schema_version=initial_state.checkpoint_schema_version,
             battle_uuid=initial_state.battle_uuid,
             tick=0,
             seq_after=0,
             combatant_states=[
                 {
+                    **({"anatomy_version": 2, "zone_order": list(snapshot.zone_order),
+                        "zone_trauma": dict(snapshot.zone_trauma), "injuries": dict(snapshot.injuries),
+                        "anatomical_attack_index": 0} if snapshot.anatomy_version == 2 else {}),
                     "combatant_id": snapshot.combatant_id,
                     "hero_id": int(snapshot.hero_id),
                     "team_id": snapshot.team_id,
@@ -272,7 +389,11 @@ class CombatV2SimulationPersistenceService(BaseService):
         initial_state: InitialBattleState,
         simulation_result: SimulationResult,
     ) -> ReplayCheckpoint:
+        from app.services.combat_v2.hp_link_runtime import reject_experimental_result
+        reject_experimental_result(simulation_result)
         return ReplayCheckpoint(
+            schema_version=initial_state.checkpoint_schema_version,
+            checkpoint_schema_version=initial_state.checkpoint_schema_version,
             battle_uuid=simulation_result.battle_uuid,
             tick=int(simulation_result.total_ticks),
             seq_after=int(simulation_result.total_events),

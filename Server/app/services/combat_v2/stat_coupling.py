@@ -16,6 +16,9 @@ from app.services.combat_v2 import stat_formulas
 MOVE_SPEED_BASE_CM_PER_TICK = 18
 MOVE_SPEED_MIN_CM_PER_TICK = stat_formulas.MOVE_SPEED_MIN_CM_PER_TICK
 MOVE_SPEED_MAX_CM_PER_TICK = stat_formulas.MOVE_SPEED_MAX_CM_PER_TICK
+BASIC_MELEE_ATTACK_RANGE_CM = stat_formulas.BASIC_MELEE_ATTACK_RANGE_CM
+MELEE_ENGAGE_SAFETY_MARGIN_CM = stat_formulas.MELEE_ENGAGE_SAFETY_MARGIN_CM
+MELEE_ENGAGE_DISTANCE_CM = stat_formulas.MELEE_ENGAGE_DISTANCE_CM
 
 
 def compute_move_speed_cm_per_tick(*, speed_total: int, agility_total: int) -> int:
@@ -214,6 +217,9 @@ def effective_combat_stats_payload(*, snapshot: CombatantSnapshot) -> dict[str, 
         "max_hp": int(snapshot.max_hp),
         "attack_power": int(snapshot.attack_power),
         "move_speed_cm_per_tick": int(snapshot.move_speed_cm_per_tick),
+        "basic_attack_range_cm": int(snapshot.basic_attack_range_cm),
+        "melee_engage_distance_cm": int(MELEE_ENGAGE_DISTANCE_CM),
+        "preferred_range_cm": int(snapshot.preferred_range_cm),
         "basic_attack_interval_ticks": int(snapshot.basic_attack_interval_ticks),
         "accuracy": int(snapshot.accuracy),
         "evasion": int(snapshot.evasion),
@@ -230,6 +236,9 @@ def effective_combat_stats_payload(*, snapshot: CombatantSnapshot) -> dict[str, 
 __all__ = [
     "BASIC_ATTACK_INTERVAL_MAX_TICKS",
     "BASIC_ATTACK_INTERVAL_MIN_TICKS",
+    "BASIC_MELEE_ATTACK_RANGE_CM",
+    "MELEE_ENGAGE_DISTANCE_CM",
+    "MELEE_ENGAGE_SAFETY_MARGIN_CM",
     "caster_has_line_of_sight",
     "compute_attack_power",
     "compute_basic_attack_interval_ticks",

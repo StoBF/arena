@@ -1,0 +1,225 @@
+{
+	"actions": {
+		"basic_attack": {
+			"animation_sha256": "dfea59235f5bca42d39d7005b2bf31964ee1b8ff47e6ca42988227c25f07b8d6",
+			"clip": "Punch_Jab",
+			"source": "res://3d_models/Character/Punch_Jab/exported-model.glb",
+			"source_sha256": "d86380e9577225a9fe01c5cdc1a7697c0fe4dcdc62adae7fd35d56062c1824f3",
+			"tracks": 23
+		},
+		"basic_cross": {
+			"animation_sha256": "d9ba4f8f8ff21ca66b28373b2a1a7eb4a6f1dd9a70aa3f79f14c4f666bf282ee",
+			"clip": "Punch_Cross",
+			"source": "res://3d_models/Character/Punch_Cross/exported-model.glb",
+			"source_sha256": "0be01aa3a533ad338d14dddc80f17527af3ac00fb3bac44ed3cd9a86e5d15480",
+			"tracks": 24
+		},
+		"basic_heavy": {
+			"animation_sha256": "fb7c6fde5b52e71ae7543122aa63edf39660486daca28d80960f9da03f67641e",
+			"clip": "OverhandThrow",
+			"source": "res://3d_models/Character/OverhandThrow/exported-model.glb",
+			"source_sha256": "2ccd0de2ad0cc5f1bfeaf15ec2d733e1cd11c1379c99eb89fca0299f0d36b087",
+			"tracks": 56
+		},
+		"basic_hook": {
+			"animation_sha256": "be88b90f75fad4f023c1388719b6481faa4bac9a0b997ec77420226e3f830653",
+			"clip": "Melee_Hook",
+			"source": "res://3d_models/Character/Melee_Hook/exported-model (1).glb",
+			"source_sha256": "531db808fbf27c73fd8d7003eee3db65f4d06b072a03b753a06713986c682075",
+			"tracks": 27
+		},
+		"basic_jab": {
+			"animation_sha256": "dfea59235f5bca42d39d7005b2bf31964ee1b8ff47e6ca42988227c25f07b8d6",
+			"clip": "Punch_Jab",
+			"source": "res://3d_models/Character/Punch_Jab/exported-model.glb",
+			"source_sha256": "d86380e9577225a9fe01c5cdc1a7697c0fe4dcdc62adae7fd35d56062c1824f3",
+			"tracks": 23
+		},
+		"basic_tired_light": {
+			"animation_sha256": "dfea59235f5bca42d39d7005b2bf31964ee1b8ff47e6ca42988227c25f07b8d6",
+			"clip": "Punch_Jab",
+			"source": "res://3d_models/Character/Punch_Jab/exported-model.glb",
+			"source_sha256": "d86380e9577225a9fe01c5cdc1a7697c0fe4dcdc62adae7fd35d56062c1824f3",
+			"tracks": 23
+		},
+		"block_heavy": {
+			"animation_sha256": "6dbf65026e488543e8b5fc6afb80164b75a8031e083528f628ae6151d0946457",
+			"clip": "Hit_Head",
+			"source": "res://3d_models/Character/Hit_Head/exported-model .glb",
+			"source_sha256": "e7abbf81caac4923ea3a68afc90130f034d68de477e3b4040bbc489103fe482a",
+			"tracks": 50
+		},
+		"block_light": {
+			"animation_sha256": "d956c433e712c43dc23fedb337c918bd37e303470cd32e3c4224a6919dbd7e44",
+			"clip": "Hit_Chest",
+			"source": "res://3d_models/Character/Hitt_Chast/exported-model.glb",
+			"source_sha256": "e6ee8065a53800ec1598d0b293986be1c0f819fee64d487fff11c489d20162d1",
+			"tracks": 51
+		},
+		"counter_punch": {
+			"animation_sha256": "d9ba4f8f8ff21ca66b28373b2a1a7eb4a6f1dd9a70aa3f79f14c4f666bf282ee",
+			"clip": "Punch_Cross",
+			"source": "res://3d_models/Character/Punch_Cross/exported-model.glb",
+			"source_sha256": "0be01aa3a533ad338d14dddc80f17527af3ac00fb3bac44ed3cd9a86e5d15480",
+			"tracks": 24
+		},
+		"death": {
+			"animation_sha256": "32beb292f20a6ae0e84508ddcee9dd3461f2df3a82ee6806571b60a94df8253f",
+			"clip": "Hit_Knockback_RM",
+			"source": "res://3d_models/Character/Hit_Knockback_RM/exported-model.glb",
+			"source_sha256": "68123a9cb2f8b303b6af76098f37e268769b36d8340844c02528b43cffb1bbce",
+			"tracks": 55
+		},
+		"get_up": {
+			"animation_sha256": "61d757800cdb862134cdcbdfdb0b4238b6fe0b1245a9c43b68b6dec99739e6b3",
+			"clip": "LayToIdle",
+			"source": "res://3d_models/Character/StandUP/exported-model.glb",
+			"source_sha256": "052b8889f5046aa7c2180b2090ca12f9fe76ea393368bfde7f79b8ef42bd690e",
+			"tracks": 55
+		},
+		"guard_break": {
+			"animation_sha256": "6dbf65026e488543e8b5fc6afb80164b75a8031e083528f628ae6151d0946457",
+			"clip": "Hit_Head",
+			"source": "res://3d_models/Character/Hit_Head/exported-model .glb",
+			"source_sha256": "e7abbf81caac4923ea3a68afc90130f034d68de477e3b4040bbc489103fe482a",
+			"tracks": 50
+		},
+		"guard_idle": {
+			"animation_sha256": "c8b98aabd38beed771a62e89a22812d84795b9c55c7d847e1ee555d57af48e15",
+			"clip": "Fighting Idle",
+			"source": "res://3d_models/Character/Fight_idle/exported-model (1).glb",
+			"source_sha256": "5976c719c497b47a443402be750e57ee049a93c3b13af50b12df116a260f5cf4",
+			"tracks": 16
+		},
+		"hit_body": {
+			"animation_sha256": "d956c433e712c43dc23fedb337c918bd37e303470cd32e3c4224a6919dbd7e44",
+			"clip": "Hit_Chest",
+			"source": "res://3d_models/Character/Hitt_Chast/exported-model.glb",
+			"source_sha256": "e6ee8065a53800ec1598d0b293986be1c0f819fee64d487fff11c489d20162d1",
+			"tracks": 51
+		},
+		"hit_head": {
+			"animation_sha256": "6dbf65026e488543e8b5fc6afb80164b75a8031e083528f628ae6151d0946457",
+			"clip": "Hit_Head",
+			"source": "res://3d_models/Character/Hit_Head/exported-model .glb",
+			"source_sha256": "e7abbf81caac4923ea3a68afc90130f034d68de477e3b4040bbc489103fe482a",
+			"tracks": 50
+		},
+		"hit_heavy": {
+			"animation_sha256": "86ee04e73a4b0c92d1aa07f15e96ae86dd4a6d6da0d109d67d77f833191d5586",
+			"clip": "Hit_Knockback",
+			"source": "res://3d_models/Character/Hit_Knockback/exported-model.glb",
+			"source_sha256": "7761a5f2ae265f6f7120a7345cd4d5d941787efa22baea1b1c384574668f39d1",
+			"tracks": 54
+		},
+		"hit_knockback": {
+			"animation_sha256": "86ee04e73a4b0c92d1aa07f15e96ae86dd4a6d6da0d109d67d77f833191d5586",
+			"clip": "Hit_Knockback",
+			"source": "res://3d_models/Character/Hit_Knockback/exported-model.glb",
+			"source_sha256": "7761a5f2ae265f6f7120a7345cd4d5d941787efa22baea1b1c384574668f39d1",
+			"tracks": 54
+		},
+		"hit_light": {
+			"animation_sha256": "d956c433e712c43dc23fedb337c918bd37e303470cd32e3c4224a6919dbd7e44",
+			"clip": "Hit_Chest",
+			"source": "res://3d_models/Character/Hitt_Chast/exported-model.glb",
+			"source_sha256": "e6ee8065a53800ec1598d0b293986be1c0f819fee64d487fff11c489d20162d1",
+			"tracks": 51
+		},
+		"hit_medium": {
+			"animation_sha256": "6dbf65026e488543e8b5fc6afb80164b75a8031e083528f628ae6151d0946457",
+			"clip": "Hit_Head",
+			"source": "res://3d_models/Character/Hit_Head/exported-model .glb",
+			"source_sha256": "e7abbf81caac4923ea3a68afc90130f034d68de477e3b4040bbc489103fe482a",
+			"tracks": 50
+		},
+		"idle": {
+			"animation_sha256": "c8b98aabd38beed771a62e89a22812d84795b9c55c7d847e1ee555d57af48e15",
+			"clip": "Fighting Idle",
+			"source": "res://3d_models/Character/Fight_idle/exported-model (1).glb",
+			"source_sha256": "5976c719c497b47a443402be750e57ee049a93c3b13af50b12df116a260f5cf4",
+			"tracks": 16
+		},
+		"knockback": {
+			"animation_sha256": "86ee04e73a4b0c92d1aa07f15e96ae86dd4a6d6da0d109d67d77f833191d5586",
+			"clip": "Hit_Knockback",
+			"source": "res://3d_models/Character/Hit_Knockback/exported-model.glb",
+			"source_sha256": "7761a5f2ae265f6f7120a7345cd4d5d941787efa22baea1b1c384574668f39d1",
+			"tracks": 54
+		},
+		"knockdown_back": {
+			"animation_sha256": "86ee04e73a4b0c92d1aa07f15e96ae86dd4a6d6da0d109d67d77f833191d5586",
+			"clip": "Hit_Knockback",
+			"source": "res://3d_models/Character/Hit_Knockback/exported-model.glb",
+			"source_sha256": "7761a5f2ae265f6f7120a7345cd4d5d941787efa22baea1b1c384574668f39d1",
+			"tracks": 54
+		},
+		"knockdown_front": {
+			"animation_sha256": "86ee04e73a4b0c92d1aa07f15e96ae86dd4a6d6da0d109d67d77f833191d5586",
+			"clip": "Hit_Knockback",
+			"source": "res://3d_models/Character/Hit_Knockback/exported-model.glb",
+			"source_sha256": "7761a5f2ae265f6f7120a7345cd4d5d941787efa22baea1b1c384574668f39d1",
+			"tracks": 54
+		},
+		"move": {
+			"animation_sha256": "d8cae7b99387d348566088eef493998564d8d2215c0195b45bbec2cd8a45abb5",
+			"clip": "Jog_Fwd",
+			"source": "res://3d_models/Character/Idle_fwd_Loop/exported-model.glb",
+			"source_sha256": "a08fcb76047c930f6ba88902a3fac9fe5b3fed294e349182125589f49b71c83d",
+			"tracks": 24
+		},
+		"perfect_block": {
+			"animation_sha256": "d956c433e712c43dc23fedb337c918bd37e303470cd32e3c4224a6919dbd7e44",
+			"clip": "Hit_Chest",
+			"source": "res://3d_models/Character/Hitt_Chast/exported-model.glb",
+			"source_sha256": "e6ee8065a53800ec1598d0b293986be1c0f819fee64d487fff11c489d20162d1",
+			"tracks": 51
+		},
+		"projectile_throw": {
+			"animation_sha256": "cb0cd25aa20d5130d489e290a249dc10e5ee88e1ba787143ad2914a5e383c639",
+			"clip": "Spell_Simple_Shoot",
+			"source": "res://3d_models/Character/Spell Simple Shoot_fierboll/exported-model.glb",
+			"source_sha256": "5887b49cc387f165cd3fc545229c9eb915a51f2a9e492d8e75835bd3bffd35f5",
+			"tracks": 45
+		},
+		"skill_cast_loop": {
+			"animation_sha256": "ce4fba58545dbb475b5ab41470f7422edccd52fc6d2df18b1f7975d11848329c",
+			"clip": "Spell_Simple_Idle",
+			"source": "res://3d_models/Character/Spell Simple Idle Loop/exported-model.glb",
+			"source_sha256": "32d6ba79f610943b9d057199bfe7873f402efbef9f2f91514b9687d5b4984304",
+			"tracks": 25
+		},
+		"skill_cast_release": {
+			"animation_sha256": "cb0cd25aa20d5130d489e290a249dc10e5ee88e1ba787143ad2914a5e383c639",
+			"clip": "Spell_Simple_Shoot",
+			"source": "res://3d_models/Character/Spell Simple Shoot_fierboll/exported-model.glb",
+			"source_sha256": "5887b49cc387f165cd3fc545229c9eb915a51f2a9e492d8e75835bd3bffd35f5",
+			"tracks": 45
+		},
+		"skill_cast_start": {
+			"animation_sha256": "cc384dd4bb9aa7286a9d52f99a35fa835525ca99ccebad38ea8e2abb3ef70a84",
+			"clip": "Spell_Simple_Enter",
+			"source": "res://3d_models/Character/Speel_simple_enter/exported-model.glb",
+			"source_sha256": "8b6fc20eb1bf3c2ce8c0abaa83852ef4bd092a1298194a356aabbd5a8ffb9c23",
+			"tracks": 54
+		},
+		"stand_up": {
+			"animation_sha256": "61d757800cdb862134cdcbdfdb0b4238b6fe0b1245a9c43b68b6dec99739e6b3",
+			"clip": "LayToIdle",
+			"source": "res://3d_models/Character/StandUP/exported-model.glb",
+			"source_sha256": "052b8889f5046aa7c2180b2090ca12f9fe76ea393368bfde7f79b8ef42bd690e",
+			"tracks": 55
+		},
+		"stun_idle": {
+			"animation_sha256": "578d8fa76a2de0bc7f5248a0f0f6006afd75883896186899bac410b312f0034f",
+			"clip": "Jump",
+			"source": "res://3d_models/Character/idle_stun_loop/exported-model.glb",
+			"source_sha256": "6599a72763fc30b0380898da2faeb04f1b89b522906586a908c027df573a4229",
+			"tracks": 23
+		}
+	},
+	"engine": "4.5-stable (official)",
+	"format": 1,
+	"generator_sha256": "5044825a1d6c66ef92604170fc795f92452e08464768b94c60ecaa207da7f3e3",
+	"mapper_sha256": "fdf1ecad6357505d332ba918296cd6620256ea0076d1cb11510eb9694be6110f"
+}

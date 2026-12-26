@@ -114,6 +114,10 @@ STARTER_QUESTS = [
 ]
 
 
+from decimal import Decimal
+from app.services.wallet import Wallet, cents
+
+
 class DailyQuestService:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -217,6 +221,7 @@ class DailyQuestService:
 
     # ── Track login streak ────────────────────────────────────────────────────
     async def track_login(self, user_id: int) -> PlayerStreak:
+        await Wallet(self.db).lock(user_id)
         streak = await self._get_or_create_streak(user_id)
         today  = date.today().isoformat()
 
@@ -233,6 +238,9 @@ class DailyQuestService:
         streak.last_login_date  = today
         streak.updated_at       = datetime.utcnow()
 
+        if streak.login_streak % 7 == 0:
+            bonus = 500 * (streak.login_streak // 7)
+            await Wallet(self.db).credit(user_id, "login_period", today, cents(bonus))
         await self.db.commit()
         await self.db.refresh(streak)
         return streak
@@ -289,11 +297,16 @@ class DailyQuestService:
     async def claim_reward(
         self, user_id: int, quest_id: int
     ) -> Dict[str, Any]:
-        q = await self.db.get(PlayerDailyQuest, quest_id)
+        q = await self.db.get(PlayerDailyQuest, quest_id, with_for_update=True, populate_existing=True)
         if not q or q.user_id != user_id:
             raise ValueError("Quest not found")
         if not q.completed:
             raise ValueError("Quest not completed yet")
+        wallet = Wallet(self.db)
+        await wallet.lock(user_id)
+        prior, receipt = await wallet.receipt(user_id, "quest", "claim", str(quest_id), int(quest_id))
+        if prior is not None:
+            return prior
         if q.claimed:
             raise ValueError("Reward already claimed")
 
@@ -302,18 +315,16 @@ class DailyQuestService:
 
         # Streak multiplier (from game_config.yaml → quests.streak_mult_per_7days)
         from app.core.game_config import cfg as _cfg
-        streak_mult = 1.0 + (streak.quest_streak // 7) * (_cfg.quests.streak_mult_per_7days - 1.0)
-        streak_mult = max(1.0, min(streak_mult, 3.0))
+        streak_mult = Decimal(1) + (streak.quest_streak // 7) * (Decimal(str(_cfg.quests.streak_mult_per_7days)) - 1)
+        streak_mult = max(Decimal(1), min(streak_mult, Decimal(3)))
 
         # Apply rewards
         rewards_given = []
-        for reward in template.rewards:
+        for ordinal, reward in enumerate(template.rewards):
             if reward["type"] == "currency":
-                amount = int(reward["amount"] * streak_mult)
-                from app.database.models.user import User
-                user = await self.db.get(User, user_id)
-                if user:
-                    user.balance = float(user.balance or 0) + amount
+                amount = int(Decimal(str(reward["amount"])) * streak_mult)
+                if amount:
+                    await wallet.credit(user_id, "quest", [quest_id, ordinal], cents(amount))
                 rewards_given.append({"type": "currency", "amount": amount})
             else:
                 rewards_given.append(reward)
@@ -342,13 +353,15 @@ class DailyQuestService:
                 streak.max_quest_streak = max(streak.max_quest_streak, streak.quest_streak)
                 streak.last_quest_date  = today_str
 
-        await self.db.commit()
-        return {
+        result = {
             "rewards":       rewards_given,
             "xp":            int(template.xp_reward * streak_mult),
-            "streak_mult":   streak_mult,
+            "streak_mult":   float(streak_mult),
             "quest_streak":  streak.quest_streak,
         }
+        await wallet.save(receipt, result)
+        await self.db.commit()
+        return result
 
     # ── Helpers ───────────────────────────────────────────────────────────────
     async def _get_player_quests(
@@ -364,7 +377,7 @@ class DailyQuestService:
 
     async def _get_or_create_streak(self, user_id: int) -> PlayerStreak:
         result = await self.db.execute(
-            select(PlayerStreak).where(PlayerStreak.user_id == user_id)
+            select(PlayerStreak).where(PlayerStreak.user_id == user_id).execution_options(populate_existing=True)
         )
         s = result.scalar_one_or_none()
         if not s:

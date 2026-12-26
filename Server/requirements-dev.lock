@@ -1,0 +1,27 @@
+# Tested baseline for CPython 3.13.14. Install with:
+#   python -m pip install -r requirements-dev.lock
+aiosqlite==0.22.1
+alembic==1.18.4
+asyncpg==0.31.0
+bcrypt==4.0.1
+email-validator==2.3.0
+Faker==40.19.1
+fastapi==0.136.3
+greenlet==3.5.1
+httpx==0.28.1
+passlib==1.7.4
+psycopg2-binary==2.9.12
+psutil==7.2.2
+pydantic==2.13.4
+pydantic-settings==2.14.1
+pytest==9.0.3
+pytest-asyncio==1.4.0
+pytest-timeout==2.4.0
+python-dotenv==1.2.2
+python-jose==3.5.0
+python-multipart==0.0.29
+PyYAML==6.0.3
+redis==8.0.0
+slowapi==0.1.9
+SQLAlchemy[asyncio]==2.0.50
+uvicorn[standard]==0.48.0

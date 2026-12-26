@@ -1,7 +1,7 @@
 """Temperament derivation, CombatHero fields, emotional markers in recap narrative."""
 from __future__ import annotations
 
-from app.domain.tactical_marker_categories import ALLY_DEATH_SHOCK, VENGEANCE_SURGE
+from app.domain.tactical_marker_categories import ALLY_DEATH_SHOCK, ALL_CATEGORIES, VENGEANCE_SURGE
 from app.domain.tactical_recap import RECAP_SCHEMA_VERSION, build_tactical_recap
 from app.domain.temperament import (
     AGGRESSIVE,

@@ -1,0 +1,181 @@
+{
+  "database": "arena_stage31_1219_fresh_test",
+  "profile": "7092ed2cb2bff91de3a36fa1467d370bb031c3c4247d3b7bb8acda01889dc11c",
+  "protocol": "b725e06e7e68f13af769ef916c042a6a90b431b7879ae367a8f93b050e642e4c",
+  "binding": "5149414c313fa2a28c6bb28dc307cff0534ad66a7d6d517258c21e5bc242f23d",
+  "state": "COMPLETED",
+  "generation": 40,
+  "blocks": 40,
+  "compressed_result_bytes": 2356336,
+  "queue_s": 0.343212,
+  "completion_s": 124.382695,
+  "quota": "CONSUMED",
+  "receipt": "DELIVERED",
+  "delivered_outbox": 1,
+  "claims": 0,
+  "row_digest": "cec1db80b8016dd4202b5bd2a5c06ac234dc176f6a817b0a89ecd39bddb0f9fb",
+  "sealed_after": 128,
+  "policy": "d76ac155966a51d044957d3c0e4c07f9c1df48a4762431a616d1cd9cb0154785",
+  "approved": false,
+  "report": {
+    "late": 7,
+    "rule": {
+      "late": 7,
+      "damage": 542,
+      "blocked": 0,
+      "guarded": 67,
+      "stalled": 0,
+      "stamina": 192.0,
+      "attempts": 32,
+      "controls": 24,
+      "eligible": 32,
+      "episodes": 191,
+      "excluded": 1,
+      "activated": 32,
+      "confirmed": 2,
+      "truncated": 0,
+      "success_rate": 0.0625,
+      "false_reactions": 0,
+      "insufficient_stamina": 0
+    },
+    "after": {
+      "late": 7,
+      "damage": 560,
+      "blocked": 0,
+      "guarded": 67,
+      "stalled": 0,
+      "stamina": 0,
+      "attempts": 0,
+      "controls": 24,
+      "eligible": 32,
+      "episodes": 191,
+      "excluded": 1,
+      "activated": 0,
+      "confirmed": 0,
+      "truncated": 0,
+      "success_rate": null,
+      "false_reactions": 0,
+      "insufficient_stamina": 0
+    },
+    "before": {
+      "late": 7,
+      "damage": 560,
+      "blocked": 0,
+      "guarded": 67,
+      "stalled": 0,
+      "stamina": 0,
+      "attempts": 0,
+      "controls": 24,
+      "eligible": 32,
+      "episodes": 191,
+      "excluded": 1,
+      "activated": 0,
+      "confirmed": 0,
+      "truncated": 0,
+      "success_rate": null,
+      "false_reactions": 0,
+      "insufficient_stamina": 0
+    },
+    "paired": {
+      "base": {
+        "n": 32,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "mean": 0.0
+      },
+      "rule": {
+        "n": 32,
+        "ci95": [
+          -1.214441,
+          0.329441
+        ],
+        "mean": -0.4425
+      }
+    },
+    "reason": "regression",
+    "schema": "dodge_report_v1",
+    "mastery": 3,
+    "attempts": 0,
+    "controls": 24,
+    "promoted": false,
+    "confirmed": 0,
+    "delivered": true,
+    "opportunities": 32,
+    "evidence_digest": "cec1db80b8016dd4202b5bd2a5c06ac234dc176f6a817b0a89ecd39bddb0f9fb",
+    "false_reactions": 0,
+    "policy_checksum": "d76ac155966a51d044957d3c0e4c07f9c1df48a4762431a616d1cd9cb0154785",
+    "policy_revision": 0,
+    "protocol_digest": "b725e06e7e68f13af769ef916c042a6a90b431b7879ae367a8f93b050e642e4c",
+    "insufficient_stamina": 0,
+    "training_opportunities": 14
+  },
+  "hero": [
+    1,
+    1,
+    0,
+    0,
+    3,
+    32,
+    1
+  ],
+  "hero_columns": [
+    "account",
+    "epoch",
+    "active",
+    "xp",
+    "mastery",
+    "samples",
+    "applied"
+  ],
+  "events": [
+    [
+      1,
+      "lesson",
+      1,
+      0,
+      3,
+      32,
+      0,
+      null,
+      null
+    ]
+  ],
+  "event_columns": [
+    "seq",
+    "kind",
+    "epoch",
+    "xp",
+    "mastery",
+    "samples",
+    "revision",
+    "decision",
+    "used"
+  ],
+  "duel_effects_all_heroes": 0,
+  "study": "3.1",
+  "before_after_counts": [
+    1,
+    2,
+    2,
+    0,
+    0,
+    0,
+    1,
+    0
+  ],
+  "jobs": [],
+  "job_columns": [
+    "battle",
+    "input",
+    "generation",
+    "attempts",
+    "epoch",
+    "state",
+    "awards",
+    "match_window_s",
+    "eligible_to_start_s",
+    "queue_to_finish_s"
+  ]
+}

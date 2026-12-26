@@ -21,12 +21,12 @@ async def test_server_status_online_players_changes_on_login_logout(test_client)
 
     suffix = uuid4().hex[:8]
     email = f"status_{suffix}@example.com"
-    username = f"status_user_{suffix}"
+    nickname = f"status_user_{suffix}"
     password = "statuspass123"
 
     register_resp = await test_client.post(
         "/auth/register",
-        json={"email": email, "username": username, "password": password},
+        json={"email": email, "nickname": nickname, "password": password},
     )
     assert register_resp.status_code == 200
 

@@ -1,6 +1,7 @@
 import logging.config
 import os
 import sys
+from pathlib import Path
 
 
 def _configure_console_encoding() -> None:
@@ -21,12 +22,18 @@ def setup_logging():
 
     # Keep log file next to server code and enforce UTF-8 on all platforms.
     log_file = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "server.log")
+    if os.getenv("ARENA_CONTROL_MANAGED", "").lower() in ("true", "1", "yes"):
+        # Keep the historical application log intact for managed launches.
+        destination = Path(__file__).resolve().parents[3] / "artifacts" / "server-control-center" / "logs"
+        destination.mkdir(parents=True, exist_ok=True)
+        log_file = str(destination / "server-runtime.log")
 
     logging_config = {
         'version': 1,
         'disable_existing_loggers': False,
         'formatters': {
             'default': {
+                '()': 'app.core.log_redaction.RedactingFormatter',
                 'format': '[%(asctime)s] %(levelname)s in %(module)s: %(message)s',
             },
         },
@@ -63,4 +70,4 @@ def setup_logging():
             },
         },
     }
-    logging.config.dictConfig(logging_config) 
+    logging.config.dictConfig(logging_config)

@@ -1,34 +1,20 @@
 """
-Reward Distributor — distributes currency, resources, and special items to
-participants after any type of battle.
+Reward Distributor - persists battle currency, resources, and special item rewards.
 
-Supported modes
----------------
-distribute_pvp(winner_team, team_a_ids, team_b_ids)
-    → Standard 5v5 or 1v1 PvP; winner gets WIN_MULT, loser LOSS_MULT.
+Reward tuning lives in app.core.reward_config. This service keeps the existing
+database/API behavior while reading PvP, PvE, raid, ticket, drop, and contribution
+values from central config.
 
-distribute_raid(user_ids, boss_tier, success, hero_results?)
-    → PvE raid boss fight; scales with boss_tier; drops RaidTicket on success.
-
-distribute_pve(user_ids, difficulty, success, hero_results?)
-    → PvE dungeon / arena run; lighter drops than raid.
-
-distribute_live_battle(winner_team, team_a_ids, team_b_ids, hero_results)
-    → Real-time 5v5 MOBA battle; contribution-scaled bonus on top of base.
-
-All helpers persist to:
-  - User.balance (currency)
-  - PlayerResourceInventory (resource stacks, upsert)
-  - RaidTicket (raid/live-battle ticket drops)
-
-Contribution scaling (all modes that accept hero_results):
-  Each player's reward is multiplied by a contribution factor:
-    factor = 0.85 + 0.30 * (own_score / team_avg_score)   clamped [0.70, 1.40]
-  score = damage_dealt * 1.0 + kills * 50 + control_seconds * 5
+Supported modes:
+- distribute_pvp: tactical/room PvP rewards.
+- distribute_raid: legacy PvE raid rewards.
+- distribute_pve: legacy dungeon/arena rewards.
+- distribute_live_battle: legacy live-battle PvP rewards.
 """
 from __future__ import annotations
 
 import random
+from decimal import Decimal
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -39,38 +25,18 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from app.database.models.battle_room import PlayerResourceInventory
 from app.database.models.resource import GameResource, ResourceCategory
 from app.database.models.clan import RaidTicket, TicketOwnerType
+from app.core.reward_config import PVE_REWARDS, RAID_REWARDS, TACTICAL_PVP_REWARDS
+from app.services.raid_gate import require_legacy_write_enabled
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
-BASE_CURRENCY_PER_PLAYER = 50
-
-# Multipliers per outcome
-WIN_MULT  = 3.0
-LOSS_MULT = 0.5
-DRAW_MULT = 1.2
-
-# Extra resource rolls for winners
-_WIN_ROLL_BONUS = 2
-
-# Category roll counts and drop chances
-_PVP_ROLLS: Dict[str, int] = {
-    "basic": 4, "structural": 2, "energetic": 1, "bio": 1,
-}
-_RAID_ROLLS: Dict[str, int] = {
-    "basic": 5, "structural": 3, "energetic": 2, "bio": 2, "raid_rare": 1,
-}
-_PVE_ROLLS: Dict[str, int] = {
-    "basic": 3, "structural": 2, "energetic": 1, "bio": 1,
-}
-
-_DROP_CHANCE: Dict[str, float] = {
-    "basic": 0.70, "structural": 0.45, "energetic": 0.25,
-    "bio": 0.20, "raid_rare": 0.08, "intermediate": 0.0,
-}
-
 # Ticket drop chances by boss tier
 def _ticket_chance(boss_tier: int) -> float:
-    return min(0.25 + 0.05 * (boss_tier - 1), 0.70)
+    ticket_cfg = TACTICAL_PVP_REWARDS["ticket"]
+    return min(
+        float(ticket_cfg["base_chance"]) + float(ticket_cfg["tier_bonus"]) * (boss_tier - 1),
+        float(ticket_cfg["max_chance"]),
+    )
 
 
 # ── Main class ────────────────────────────────────────────────────────────────
@@ -89,29 +55,52 @@ class RewardDistributor:
         hero_results: Optional[Dict[int, Dict[str, Any]]] = None,
         *,
         commit: bool = True,
+        result_key: str | None = None,
     ) -> Dict[int, Dict[str, Any]]:
         """
         Standard PvP reward. Optional hero_results enables contribution scaling.
         hero_results: {user_id: {damage_dealt, kills, control_seconds}}
         """
+        from app.services.wallet import Wallet, reject
+        if not result_key:
+            reject("AUTHORITATIVE_REWARD_SOURCE_REQUIRED")
+        recipients = sorted(set(team_a_ids) | set(team_b_ids))
+        if not recipients:
+            return {}
+        wallet = Wallet(self.db)
+        await wallet.lock(*recipients)
+        prior, receipt = await wallet.receipt(recipients[0], "payout", "battle", result_key,
+                                              winner_team, team_a_ids, team_b_ids, hero_results)
+        if prior is not None:
+            return {int(uid): reward for uid, reward in prior.items()}
         resources = await self._load_lootable_resources()
         results: Dict[int, Dict[str, Any]] = {}
+        outcome_mult = TACTICAL_PVP_REWARDS["outcome_multiplier"]
+        winner_bonus = int(TACTICAL_PVP_REWARDS["winner_extra_rolls"])
+        roll_table = dict(TACTICAL_PVP_REWARDS["resource_rolls"])
 
         for user_id in team_a_ids:
-            mult  = WIN_MULT if winner_team == "a" else (DRAW_MULT if winner_team == "draw" else LOSS_MULT)
-            bonus = _WIN_ROLL_BONUS if winner_team == "a" else 0
+            mult = outcome_mult["win"] if winner_team == "a" else (
+                outcome_mult["draw"] if winner_team == "draw" else outcome_mult["loss"]
+            )
+            bonus = winner_bonus if winner_team == "a" else 0
             factor = _contribution_factor(user_id, team_a_ids, hero_results)
             results[user_id] = await self._build_reward(
-                user_id, mult * factor, bonus, resources, _PVP_ROLLS)
+                user_id, Decimal(str(mult)) * Decimal(str(factor)), bonus, resources, roll_table)
 
         for user_id in team_b_ids:
-            mult  = WIN_MULT if winner_team == "b" else (DRAW_MULT if winner_team == "draw" else LOSS_MULT)
-            bonus = _WIN_ROLL_BONUS if winner_team == "b" else 0
+            mult = outcome_mult["win"] if winner_team == "b" else (
+                outcome_mult["draw"] if winner_team == "draw" else outcome_mult["loss"]
+            )
+            bonus = winner_bonus if winner_team == "b" else 0
             factor = _contribution_factor(user_id, team_b_ids, hero_results)
             results[user_id] = await self._build_reward(
-                user_id, mult * factor, bonus, resources, _PVP_ROLLS)
+                user_id, Decimal(str(mult)) * Decimal(str(factor)), bonus, resources, roll_table)
 
-        await self._persist_rewards(results, commit=commit)
+        await self._persist_rewards(results, commit=False, result_key=result_key)
+        await wallet.save(receipt, results)
+        if commit:
+            await self.db.commit()
         return results
 
     # ── Raid ──────────────────────────────────────────────────────────────────
@@ -127,16 +116,21 @@ class RewardDistributor:
         Raid boss reward. Scales with boss_tier.
         Drops RaidTicket with probability based on tier.
         """
+        require_legacy_write_enabled()
         resources     = await self._load_lootable_resources()
-        base_mult     = (WIN_MULT + boss_tier * 0.5) if success else LOSS_MULT
-        extra_rolls   = boss_tier if success else 0
+        base_mult = (
+            float(RAID_REWARDS["success_base_multiplier"])
+            + boss_tier * float(RAID_REWARDS["success_tier_multiplier"])
+        ) if success else float(RAID_REWARDS["failure_multiplier"])
+        extra_rolls = boss_tier * int(RAID_REWARDS["extra_rolls_per_tier"]) if success else 0
         ticket_prob   = _ticket_chance(boss_tier) if success else 0.0
+        roll_table = dict(RAID_REWARDS["resource_rolls"])
 
         results: Dict[int, Dict[str, Any]] = {}
         for user_id in user_ids:
             factor = _contribution_factor(user_id, user_ids, hero_results)
             reward = await self._build_reward(
-                user_id, base_mult * factor, extra_rolls, resources, _RAID_ROLLS)
+                user_id, base_mult * factor, extra_rolls, resources, roll_table)
             if random.random() < ticket_prob:
                 reward["raid_ticket"] = {"boss_tier": boss_tier, "ticket_type": "standard"}
             results[user_id] = reward
@@ -157,14 +151,20 @@ class RewardDistributor:
         PvE dungeon / arena run. Lighter than raid but scales with difficulty.
         """
         resources   = await self._load_lootable_resources()
-        base_mult   = (1.5 + difficulty * 0.3) if success else LOSS_MULT
-        extra_rolls = (difficulty // 2) if success else 0
+        base_mult = (
+            float(PVE_REWARDS["success_base_multiplier"])
+            + difficulty * float(PVE_REWARDS["success_difficulty_multiplier"])
+        ) if success else float(PVE_REWARDS["failure_multiplier"])
+        extra_rolls = (
+            (difficulty // 2) * int(PVE_REWARDS["extra_rolls_per_two_difficulty"])
+        ) if success else 0
+        roll_table = dict(PVE_REWARDS["resource_rolls"])
 
         results: Dict[int, Dict[str, Any]] = {}
         for user_id in user_ids:
             factor = _contribution_factor(user_id, user_ids, hero_results)
             results[user_id] = await self._build_reward(
-                user_id, base_mult * factor, extra_rolls, resources, _PVE_ROLLS)
+                user_id, base_mult * factor, extra_rolls, resources, roll_table)
 
         await self._persist_rewards(results)
         return results
@@ -187,13 +187,18 @@ class RewardDistributor:
         """
         resources = await self._load_lootable_resources()
         results: Dict[int, Dict[str, Any]] = {}
+        outcome_mult = TACTICAL_PVP_REWARDS["outcome_multiplier"]
+        winner_bonus = int(TACTICAL_PVP_REWARDS["winner_extra_rolls"])
+        roll_table = dict(TACTICAL_PVP_REWARDS["resource_rolls"])
 
         for user_id in team_a_user_ids:
-            mult  = WIN_MULT if winner_team == "A" else (DRAW_MULT if winner_team == "draw" else LOSS_MULT)
-            bonus = _WIN_ROLL_BONUS if winner_team == "A" else 0
+            mult = outcome_mult["win"] if winner_team == "A" else (
+                outcome_mult["draw"] if winner_team == "draw" else outcome_mult["loss"]
+            )
+            bonus = winner_bonus if winner_team == "A" else 0
             factor = _contribution_factor(user_id, team_a_user_ids, hero_results)
             reward = await self._build_reward(
-                user_id, mult * factor, bonus, resources, _PVP_ROLLS)
+                user_id, Decimal(str(mult)) * Decimal(str(factor)), bonus, resources, roll_table)
             # Ticket drop for ranked battles
             if boss_tier >= 1 and winner_team == "A":
                 hr = (hero_results or {}).get(user_id, {})
@@ -202,11 +207,13 @@ class RewardDistributor:
             results[user_id] = reward
 
         for user_id in team_b_user_ids:
-            mult  = WIN_MULT if winner_team == "B" else (DRAW_MULT if winner_team == "draw" else LOSS_MULT)
-            bonus = _WIN_ROLL_BONUS if winner_team == "B" else 0
+            mult = outcome_mult["win"] if winner_team == "B" else (
+                outcome_mult["draw"] if winner_team == "draw" else outcome_mult["loss"]
+            )
+            bonus = winner_bonus if winner_team == "B" else 0
             factor = _contribution_factor(user_id, team_b_user_ids, hero_results)
             reward = await self._build_reward(
-                user_id, mult * factor, bonus, resources, _PVP_ROLLS)
+                user_id, Decimal(str(mult)) * Decimal(str(factor)), bonus, resources, roll_table)
             if boss_tier >= 1 and winner_team == "B":
                 hr = (hero_results or {}).get(user_id, {})
                 if hr.get("survived", False) and random.random() < _ticket_chance(boss_tier):
@@ -226,7 +233,7 @@ class RewardDistributor:
         resources:     List[GameResource],
         roll_table:    Dict[str, int],
     ) -> Dict[str, Any]:
-        currency = max(1, int(BASE_CURRENCY_PER_PLAYER * currency_mult))
+        currency = max(1, int(int(TACTICAL_PVP_REWARDS["base_currency_per_player"]) * Decimal(str(currency_mult))))
         dropped: List[Dict[str, Any]] = []
 
         by_cat: Dict[str, List[GameResource]] = {}
@@ -236,7 +243,7 @@ class RewardDistributor:
 
         for cat, rolls in roll_table.items():
             pool   = by_cat.get(cat, [])
-            chance = _DROP_CHANCE.get(cat, 0.0)
+            chance = dict(TACTICAL_PVP_REWARDS["drop_chance"]).get(cat, 0.0)
             if not pool or chance <= 0.0:
                 continue
             for _ in range(rolls + extra_rolls):
@@ -264,14 +271,17 @@ class RewardDistributor:
         )
         return list(result.scalars().all())
 
-    async def _persist_rewards(self, results: Dict[int, Dict[str, Any]], *, commit: bool = True) -> None:
+    async def _persist_rewards(self, results: Dict[int, Dict[str, Any]], *, commit: bool = True, result_key=None) -> None:
         from app.database.models.user import User
 
-        for user_id, reward in results.items():
+        for user_id in sorted(results):
+            reward=results[user_id]
             # ── Currency ──────────────────────────────────────────────
-            user = await self.db.get(User, user_id)
-            if user:
-                user.balance = float(user.balance or 0) + reward["currency"]
+            from app.services.wallet import Wallet, cents, reject
+            if not result_key:
+                reject("AUTHORITATIVE_REWARD_SOURCE_REQUIRED")
+            if reward["currency"]:
+                await Wallet(self.db).credit(user_id, "battle_reward", result_key, cents(reward["currency"]))
 
             # ── Resources (upsert) ────────────────────────────────────
             for item in reward.get("resources", []):
@@ -316,12 +326,13 @@ def _contribution_factor(
     """
     if not hero_results or user_id not in hero_results:
         return 1.0
+    contribution = TACTICAL_PVP_REWARDS["contribution"]
 
     def _score(hr: Dict[str, Any]) -> float:
         return (
-            float(hr.get("damage_dealt",    0)) * 1.0 +
-            float(hr.get("kills",           0)) * 50.0 +
-            float(hr.get("control_seconds", 0)) * 5.0
+            float(hr.get("damage_dealt",    0)) * float(contribution["damage_weight"]) +
+            float(hr.get("kills",           0)) * float(contribution["kill_weight"]) +
+            float(hr.get("control_seconds", 0)) * float(contribution["control_second_weight"])
         )
 
     team_scores = [_score(hero_results[uid]) for uid in team_ids if uid in hero_results]
@@ -333,5 +344,5 @@ def _contribution_factor(
     if avg < 1.0:
         return 1.0
 
-    factor = 0.85 + 0.30 * (own / avg)
-    return max(0.70, min(factor, 1.40))
+    factor = float(contribution["base"]) + float(contribution["scale"]) * (own / avg)
+    return max(float(contribution["min"]), min(factor, float(contribution["max"])))

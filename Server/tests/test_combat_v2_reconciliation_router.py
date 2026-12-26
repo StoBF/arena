@@ -27,7 +27,7 @@ from app.utils.jwt import create_access_token
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _auth(token: str) -> dict[str, str]:
@@ -227,7 +227,7 @@ def _initial_state(room_data: dict[str, object]) -> InitialBattleState:
     hero_b = room_data["hero_b"]
     user_a = room_data["user_a"]
     user_b = room_data["user_b"]
-    battle_uuid = f"battle-{uuid4().hex}"
+    battle_uuid = str(uuid4())
     return InitialBattleState(
         battle_uuid=battle_uuid,
         room_id=room.id,

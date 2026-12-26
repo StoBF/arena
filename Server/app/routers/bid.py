@@ -1,6 +1,6 @@
 # app/routers/bid.py
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
 
@@ -9,8 +9,9 @@ from app.schemas.pagination import BidsPaginatedResponse
 from app.services.bid import BidService
 from app.database.session import get_session
 from app.auth import get_current_user_info
+from app.core.market_money import finite_market_json
 
-router = APIRouter(prefix="/bids", tags=["Bids"])
+router = APIRouter(prefix="/bids", tags=["Bids"], dependencies=[Depends(finite_market_json)])
 
 
 @router.post(
@@ -19,14 +20,26 @@ router = APIRouter(prefix="/bids", tags=["Bids"])
     summary="Place a new bid (item or hero)",
     description="Places a new bid on a specified auction (item) or auction lot (hero). Only authenticated users can place bids. Supports idempotent requests via request_id UUID field."
 )
-async def place_bid(data: BidCreate, db: AsyncSession = Depends(get_session), current_user=Depends(get_current_user_info)):
+async def place_bid(
+    data: BidCreate,
+    db: AsyncSession = Depends(get_session),
+    current_user=Depends(get_current_user_info),
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
+):
     service = BidService(db)
     user_id = current_user["user_id"]
+    if data.request_id and idempotency_key and data.request_id != idempotency_key:
+        raise HTTPException(409, "Conflicting bid request identifiers")
+    request_id = data.request_id or idempotency_key
     if data.lot_id is not None:
-        bid = await service.place_lot_bid(bidder_id=user_id, lot_id=data.lot_id, amount=data.amount, request_id=data.request_id)
+        bid = await service.place_lot_bid(bidder_id=user_id, lot_id=data.lot_id, amount=data.amount, request_id=request_id)
     else:
-        bid = await service.place_bid(bidder_id=user_id, auction_id=data.auction_id, amount=data.amount, request_id=data.request_id)
-    return BidOut.model_validate(bid, from_attributes=True)
+        bid = await service.place_bid(bidder_id=user_id, auction_id=data.auction_id, amount=data.amount, request_id=request_id)
+    result = BidOut.model_validate(bid, from_attributes=True)
+    # This HTTP request owns the session. The idempotency lookup can start
+    # its outer transaction before the service's nested mutation scope.
+    await db.commit()
+    return result
 
 
 @router.get(
@@ -61,7 +74,7 @@ async def read_bids(
 async def read_bid(bid_id: int, db: AsyncSession = Depends(get_session), current_user=Depends(get_current_user_info)):
     service = BidService(db)
     bid = await service.get_bid(bid_id)
-    if not bid:
+    if not bid or bid.bidder_id != current_user["user_id"]:
         raise HTTPException(404, "Bid not found")
     return BidOut.model_validate(bid, from_attributes=True)
 
@@ -74,7 +87,7 @@ async def read_bid(bid_id: int, db: AsyncSession = Depends(get_session), current
 )
 async def delete_bid(bid_id: int, db: AsyncSession = Depends(get_session), current_user = Depends(get_current_user_info)):
     service = BidService(db)
-    deleted = await service.delete_bid(bid_id)
+    deleted = await service.delete_bid(bid_id, actor_id=current_user["user_id"], is_admin=current_user.get("role") == "admin")
     if not deleted:
         raise HTTPException(404, "Bid not found")
     return BidOut.model_validate(deleted, from_attributes=True)

@@ -1,0 +1,4 @@
+[gd_scene load_steps=2 format=3]
+[ext_resource type="Script" path="res://tests/test_durable_results_and_hero_removal.gd" id="1"]
+[node name="DurableResultHeroRemovalTests" type="Node"]
+script = ExtResource("1")

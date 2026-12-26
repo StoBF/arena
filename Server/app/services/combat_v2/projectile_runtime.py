@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from app.services.combat_v2.causal_trace import producer as causal_producer
+
+from app.services.combat_v2.qualified_contract import active as qualified
+from app.services.combat_v2 import qualified_geometry as qg
+from app.services.combat_v2 import qualified_ai as qa
+
 import math
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -97,9 +103,9 @@ def build_projectile_profile(skill: CompiledSkill) -> ProjectileProfile | None:
         return None
 
     spawn_offset_cm = _non_negative_int(skill.metadata.get("projectile_spawn_offset_cm")) or 0
-    impact_anchor = _impact_anchor(skill.metadata.get("impact_anchor"))
-    if impact_anchor is None:
-        impact_anchor = "target_position"
+    # Phase 8 contract: projectiles are authored against a captured target point.
+    # They do not magically track moving targets after launch.
+    impact_anchor = "target_position"
     return ProjectileProfile(
         speed_cm_per_tick=speed_cm_per_tick,
         spawn_offset_cm=spawn_offset_cm,
@@ -113,6 +119,7 @@ def uses_projectile_behavior(skill: CompiledSkill) -> bool:
     return bool(skill.metadata.get("uses_projectile"))
 
 
+@causal_producer
 def spawn_projectile(
     *,
     context: SimulationContext,
@@ -129,13 +136,15 @@ def spawn_projectile(
         primary_target=primary_target,
         spawn_offset_cm=profile.spawn_offset_cm,
     )
-    impact_x_cm = int(primary_target.position_x_cm)
-    impact_z_cm = int(primary_target.position_z_cm)
+    target_x_cm = int(primary_target.position_x_cm)
+    target_z_cm = int(primary_target.position_z_cm)
+    impact_x_cm = target_x_cm
+    impact_z_cm = target_z_cm
     distance_cm = _distance_cm(
         origin_x_cm=spawn_x_cm,
         origin_z_cm=spawn_z_cm,
-        target_x_cm=impact_x_cm,
-        target_z_cm=impact_z_cm,
+        target_x_cm=target_x_cm,
+        target_z_cm=target_z_cm,
     )
     effective_speed = int(
         effective_projectile_speed_cm_per_tick(
@@ -146,8 +155,35 @@ def spawn_projectile(
     )
     impact_delay_ticks = max(
         1,
-        int(math.ceil(float(distance_cm) / float(effective_speed))),
+        ((distance_cm+effective_speed-1)//effective_speed if qualified(context) else int(math.ceil(float(distance_cm) / float(effective_speed)))),
     )
+    blocked_by_obstacle_id: str | None = None
+    if context.arena_runtime is not None and not bool(skill.metadata.get("arc_projectile", skill.metadata.get("ignore_projectile_blockers", False))):
+        source_passable = context.arena_runtime.is_passable({"x": spawn_x_cm, "z": spawn_z_cm}).passable
+        target_passable = context.arena_runtime.is_passable({"x": impact_x_cm, "z": impact_z_cm}).passable
+        blockers = context.arena_runtime.get_projectile_blockers_for_segment(
+            {"x": spawn_x_cm, "z": spawn_z_cm},
+            {"x": target_x_cm, "z": target_z_cm},
+        ) if source_passable and target_passable else []
+        if blockers:
+            blocked_by_obstacle_id = blockers[0].blocker_id
+            impact_x_cm, impact_z_cm = _first_clear_projectile_point(
+                context=context,
+                spawn_x_cm=spawn_x_cm,
+                spawn_z_cm=spawn_z_cm,
+                target_x_cm=target_x_cm,
+                target_z_cm=target_z_cm,
+            )
+            distance_cm = _distance_cm(
+                origin_x_cm=spawn_x_cm,
+                origin_z_cm=spawn_z_cm,
+                target_x_cm=impact_x_cm,
+                target_z_cm=impact_z_cm,
+            )
+            impact_delay_ticks = max(
+                1,
+                ((distance_cm+effective_speed-1)//effective_speed if qualified(context) else int(math.ceil(float(distance_cm) / float(effective_speed)))),
+            )
     projectile = ProjectileRuntime(
         projectile_id=_projectile_id(
             source_combatant_id=caster.snapshot.combatant_id,
@@ -169,6 +205,9 @@ def spawn_projectile(
         impact_z_cm=impact_z_cm,
         speed_cm_per_tick=int(effective_speed),
         impact_anchor=profile.impact_anchor,
+        blocked_by_obstacle_id=blocked_by_obstacle_id,
+        target_x_cm=target_x_cm,
+        target_z_cm=target_z_cm,
     )
     context.emitter.emit(
         tick=context.current_tick,
@@ -184,10 +223,18 @@ def spawn_projectile(
             "source_kind": "projectile",
             "source_skill_id": int(skill.skill_instance_id),
             "source_skill_code": skill.skill_code,
+            "skill_id": int(skill.skill_instance_id),
+            "skill_name": skill.name,
+            "skill_code": skill.skill_code,
+            "skill_kind": skill_kind,
+            "skill_type": skill_kind,
+            "skill_category": skill.family,
+            "animation_hint": "fireball_shoot",
             "source_combatant_id": caster.snapshot.combatant_id,
             "target_id": primary_target.snapshot.combatant_id,
             "spawn_position": {"x": spawn_x_cm, "z": spawn_z_cm},
             "impact_position": {"x": impact_x_cm, "z": impact_z_cm},
+            "target_point": {"x": target_x_cm, "z": target_z_cm},
             "impact_tick": int(projectile.impact_tick),
             "impact_time_ms": _tick_to_ms(context, int(projectile.impact_tick)),
             "projectile_travel_ticks": int(impact_delay_ticks),
@@ -195,11 +242,12 @@ def spawn_projectile(
             "metadata_projectile_speed_cm_per_tick": int(profile.speed_cm_per_tick),
             "projectile_speed_cm_per_tick": int(effective_speed),
             "impact_anchor": profile.impact_anchor,
+            "blocked_by_obstacle_id": blocked_by_obstacle_id,
         },
         importance=22,
         cinematic_tags=["projectile_spawn"],
         presentation_hints={
-            "animation_hint": "projectile_cast",
+            "animation_hint": "fireball_shoot",
             "projectile_speed_cm_per_tick": int(effective_speed),
             "projectile_travel_ticks": int(impact_delay_ticks),
             "projectile_travel_ms": _ticks_to_ms(context, int(impact_delay_ticks)),
@@ -209,6 +257,7 @@ def spawn_projectile(
     return projectile
 
 
+@causal_producer
 def resolve_due_projectiles(
     *,
     context: SimulationContext,
@@ -245,6 +294,7 @@ def resolve_due_projectiles(
     return results
 
 
+@causal_producer
 def _resolve_projectile_impact(
     *,
     context: SimulationContext,
@@ -258,6 +308,51 @@ def _resolve_projectile_impact(
         projectile=projectile,
         live_target=target,
     )
+    if projectile.blocked_by_obstacle_id:
+        context.emitter.emit(
+            tick=context.current_tick,
+            phase=context.current_phase,
+            event_type=CombatV2EventType.PROJECTILE_BLOCKED,
+            actor=source if source is not None else projectile.source_combatant_id,
+            targets=[projectile.target_combatant_id],
+            position_x_cm=impact_x_cm,
+            position_z_cm=impact_z_cm,
+            facing_deg=int(source.facing_deg) if source is not None else None,
+            payload={
+                "projectile_id": projectile.projectile_id,
+                "source_kind": "projectile",
+                "source_skill_id": int(projectile.source_skill_instance_id),
+                "source_skill_code": projectile.source_skill_code,
+                "source_combatant_id": projectile.source_combatant_id,
+                "target_id": projectile.target_combatant_id,
+                "spawn_position": {"x": int(projectile.spawn_x_cm), "z": int(projectile.spawn_z_cm)},
+                "target_point": _projectile_target_point(projectile),
+                "impact_position": {"x": impact_x_cm, "z": impact_z_cm},
+                "blocked_by_obstacle": True,
+                "blocked_by_obstacle_id": projectile.blocked_by_obstacle_id,
+                "impact_tick": int(projectile.impact_tick),
+                "impact_time_ms": _tick_to_ms(context, int(context.current_tick)),
+            },
+            importance=24,
+            cinematic_tags=["projectile_blocked"],
+            presentation_hints={
+                "animation_hint": "hit_react",
+                "projectile_speed_cm_per_tick": int(projectile.speed_cm_per_tick),
+                "impact_time_ms": _tick_to_ms(context, int(context.current_tick)),
+            },
+        )
+        return ProjectileImpactResult(
+            projectile_id=projectile.projectile_id,
+            source_combatant_id=projectile.source_combatant_id,
+            source_skill_instance_id=int(projectile.source_skill_instance_id),
+            target_combatant_id=projectile.target_combatant_id,
+            impact_tick=int(projectile.impact_tick),
+            impact_x_cm=impact_x_cm,
+            impact_z_cm=impact_z_cm,
+            affected_target_ids=[],
+            killed_target_ids=[],
+            applied_amount=0,
+        )
     context.emitter.emit(
         tick=context.current_tick,
         phase=context.current_phase,
@@ -279,6 +374,7 @@ def _resolve_projectile_impact(
                 "z": int(projectile.spawn_z_cm),
             },
             "impact_position": {"x": impact_x_cm, "z": impact_z_cm},
+            "target_point": _projectile_target_point(projectile),
             "impact_tick": int(projectile.impact_tick),
             "impact_time_ms": _tick_to_ms(context, int(context.current_tick)),
             "projectile_speed_cm_per_tick": int(projectile.speed_cm_per_tick),
@@ -312,6 +408,7 @@ def _resolve_projectile_impact(
         context=context,
         source=source,
         primary_target=target,
+        skill=skill,
         projectile=projectile,
         aoe_profile=aoe_profile,
         impact_x_cm=impact_x_cm,
@@ -341,6 +438,7 @@ def _resolve_projectile_impact(
     )
 
 
+@causal_producer
 def _apply_projectile_skill_effect(
     *,
     context: SimulationContext,
@@ -382,6 +480,11 @@ def _apply_projectile_skill_effect(
                     attack_type="skill",
                     skill_id=int(skill.skill_instance_id),
                     roll_namespace=f"projectile:{projectile.projectile_id}:{affected_index}",
+                    # A direct projectile has an established travel direction;
+                    # an area impact must not invent an incoming vector.
+                    incoming_direction=((projectile.spawn_x_cm - _impact_position(projectile=projectile, live_target=target)[0],
+                                         projectile.spawn_z_cm - _impact_position(projectile=projectile, live_target=target)[1])
+                                        if build_aoe_profile(skill) is None else None),
                 )
                 if not resolution.hit:
                     emit_damage_resolution_event(
@@ -404,6 +507,10 @@ def _apply_projectile_skill_effect(
                 source.last_target_id = target.snapshot.combatant_id
                 source.damage_dealt += damage
                 target.damage_taken += damage
+                source.last_damage_tick = int(context.current_tick)
+                target.last_damage_tick = int(context.current_tick)
+                source.ticks_without_damage = 0
+                target.ticks_without_damage = 0
                 record_damage_threat(
                     source=source,
                     target=target,
@@ -500,11 +607,13 @@ def _apply_projectile_skill_effect(
     )
 
 
+@causal_producer
 def _resolve_impact_targets(
     *,
     context: SimulationContext,
     source: CombatantRuntime,
     primary_target: CombatantRuntime | None,
+    skill: CompiledSkill | None,
     projectile: ProjectileRuntime,
     aoe_profile: AoeProfile | None,
     impact_x_cm: int,
@@ -512,6 +621,14 @@ def _resolve_impact_targets(
 ) -> list[CombatantRuntime]:
     if aoe_profile is None:
         if primary_target is None or not _is_living(primary_target):
+            return []
+        hit_radius_cm = _projectile_hit_radius_cm(skill=skill, primary_target=primary_target)
+        if _distance_sq(
+            impact_x_cm,
+            impact_z_cm,
+            int(primary_target.position_x_cm),
+            int(primary_target.position_z_cm),
+        ) > (hit_radius_cm * hit_radius_cm):
             return []
         return [primary_target]
 
@@ -577,6 +694,12 @@ def _candidate_in_projectile_shape(
             int(candidate.position_z_cm),
         ) <= (radius_cm * radius_cm)
 
+    if qualified(candidate):
+        dx,dz=impact_x_cm-projectile.spawn_x_cm,impact_z_cm-projectile.spawn_z_cm
+        vx,vz=candidate.position_x_cm-projectile.spawn_x_cm,candidate.position_z_cm-projectile.spawn_z_cm
+        if aoe_profile.shape=="line":return qg.line_contains(dx,dz,vx,vz,aoe_profile.length_cm or 0,aoe_profile.radius_cm or 0)
+        if aoe_profile.shape=="cone":return qg.cone_contains(dx,dz,vx,vz,aoe_profile.length_cm or 0,aoe_profile.angle_deg or 0)
+        raise qa.PrecisionError("UNSUPPORTED_GEOMETRY_SHAPE",aoe_profile.shape)
     origin_x_cm = int(projectile.spawn_x_cm)
     origin_z_cm = int(projectile.spawn_z_cm)
     target_dx = int(impact_x_cm) - origin_x_cm
@@ -645,6 +768,10 @@ def _projectile_direct_payload(
         "projectile_id": projectile.projectile_id,
         "projectile_speed_cm_per_tick": int(projectile.speed_cm_per_tick),
         "impact_tick": int(projectile.impact_tick),
+        "target_point": _projectile_target_point(projectile),
+        "impact_position": {"x": int(projectile.impact_x_cm), "z": int(projectile.impact_z_cm)},
+        "blocked_by_obstacle": bool(projectile.blocked_by_obstacle_id),
+        "blocked_by_obstacle_id": projectile.blocked_by_obstacle_id,
     }
     if aoe_profile is not None:
         payload.update(
@@ -666,6 +793,10 @@ def _ticks_to_ms(context: SimulationContext, ticks: int) -> int:
 
 
 def _compute_offensive_damage(*, caster: CombatantRuntime, skill: CompiledSkill) -> int:
+    from app.services.combat_v2.precision_numeric import is_precision
+    if is_precision(caster.snapshot):
+        from app.services.combat_v2.precision_runtime import skill_power
+        return skill_power(caster, skill)
     effect_power = _max_effect_magnitude(skill.effects, effect_type="damage")
     base_power = max(int(skill.base_power), effect_power, 1)
     scaling = _first_numeric_scaling(skill=skill, effect_type="damage")
@@ -733,6 +864,7 @@ def _spawn_position(
 
     dx = int(primary_target.position_x_cm) - origin_x_cm
     dz = int(primary_target.position_z_cm) - origin_z_cm
+    if qualified(caster):return qg.step(origin_x_cm,origin_z_cm,primary_target.position_x_cm,primary_target.position_z_cm,spawn_offset_cm)
     distance_cm = math.sqrt((dx * dx) + (dz * dz))
     if distance_cm <= 0.0:
         return origin_x_cm, origin_z_cm
@@ -744,14 +876,66 @@ def _spawn_position(
     )
 
 
+def _first_clear_projectile_point(
+    *,
+    context: SimulationContext,
+    spawn_x_cm: int,
+    spawn_z_cm: int,
+    target_x_cm: int,
+    target_z_cm: int,
+) -> tuple[int, int]:
+    """Return the last clear point before a projectile blocker on the frozen target line."""
+
+    if context.arena_runtime is None:
+        return target_x_cm, target_z_cm
+
+    dx = int(target_x_cm) - int(spawn_x_cm)
+    dz = int(target_z_cm) - int(spawn_z_cm)
+    steps = max(1,qg.ceil_sqrt_ratio(qg.norm2(dx,dz),25)) if qualified(context) else max(1, int(math.ceil(math.sqrt(float((dx * dx) + (dz * dz))) / 25.0)))
+    if qualified(context) and steps>100000:raise qa.PrecisionError("UNSUPPORTED_GEOMETRY_DOMAIN","projectile sampling")
+    last_clear_x = int(spawn_x_cm)
+    last_clear_z = int(spawn_z_cm)
+    for step in range(1, steps + 1):
+        if qualified(context):candidate_x,candidate_z=qg.interpolate(spawn_x_cm,spawn_z_cm,target_x_cm,target_z_cm,step,steps)
+        else:
+            ratio = float(step) / float(steps)
+            candidate_x = int(round(float(spawn_x_cm) + float(dx) * ratio))
+            candidate_z = int(round(float(spawn_z_cm) + float(dz) * ratio))
+        blockers = context.arena_runtime.get_projectile_blockers_for_segment(
+            {"x": int(spawn_x_cm), "z": int(spawn_z_cm)},
+            {"x": candidate_x, "z": candidate_z},
+        )
+        if blockers:
+            return last_clear_x, last_clear_z
+        last_clear_x = candidate_x
+        last_clear_z = candidate_z
+    return last_clear_x, last_clear_z
+
+
 def _impact_position(
     *,
     projectile: ProjectileRuntime,
     live_target: CombatantRuntime | None,
 ) -> tuple[int, int]:
-    if projectile.impact_anchor == "target" and live_target is not None and _is_living(live_target):
-        return int(live_target.position_x_cm), int(live_target.position_z_cm)
+    del live_target
     return int(projectile.impact_x_cm), int(projectile.impact_z_cm)
+
+
+def _projectile_target_point(projectile: ProjectileRuntime) -> dict[str, int]:
+    return {
+        "x": int(projectile.target_x_cm if projectile.target_x_cm is not None else projectile.impact_x_cm),
+        "z": int(projectile.target_z_cm if projectile.target_z_cm is not None else projectile.impact_z_cm),
+    }
+
+
+def _projectile_hit_radius_cm(*, skill: CompiledSkill | None, primary_target: CombatantRuntime) -> int:
+    metadata = dict(skill.metadata if skill is not None else {})
+    explicit = _non_negative_int(
+        metadata.get("projectile_hit_radius_cm", metadata.get("hit_radius_cm"))
+    )
+    if explicit is not None and explicit > 0:
+        return int(explicit)
+    return max(40, int(primary_target.snapshot.occupancy_radius_cm) + 25)
 
 
 def _projectile_id(
@@ -785,6 +969,7 @@ def _distance_cm(
     target_x_cm: int,
     target_z_cm: int,
 ) -> int:
+    if qualified():return qg.distance(origin_x_cm,origin_z_cm,target_x_cm,target_z_cm)
     return int(
         round(
             math.sqrt(

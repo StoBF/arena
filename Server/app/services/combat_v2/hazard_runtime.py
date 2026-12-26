@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.services.combat_v2.causal_trace import producer as causal_producer
+
 from dataclasses import dataclass
 
 from app.schemas.combat_v2_events import CombatV2EventType
@@ -54,6 +56,7 @@ def sync_hazard_schedules_for_combatant(
         combatant.hazard_next_tick_by_zone_id[zone_id] = int(current_tick) + _first_tick_delay(zone)
 
 
+@causal_producer
 def resolve_hazard_ticks(
     *,
     context: SimulationContext,
@@ -94,6 +97,7 @@ def resolve_hazard_ticks(
     return results
 
 
+@causal_producer
 def _apply_hazard_damage(
     *,
     context: SimulationContext,
@@ -103,11 +107,21 @@ def _apply_hazard_damage(
 ) -> HazardDamageResult:
     resisted = _is_immune(combatant, zone)
     amount = 0 if resisted else max(0, int(zone.damage))
+    from app.services.combat_v2 import precision_runtime as precision
+    if precision.active(context):
+        precision.pre_contact(context,None,combatant,amount,raw=amount,kind='environment',effect=zone.id)
     if amount > 0:
         combatant.hp = max(0, int(combatant.hp) - amount)
         combatant.damage_taken += amount
     killed = amount > 0 and int(combatant.hp) <= 0
     position = {"x": int(combatant.position_x_cm), "z": int(combatant.position_z_cm)}
+    # W supplies the victim identity already required by the strict replay
+    # payload contract. Earlier capability chains retain their original bytes.
+    from app.services.combat_v2.efficient_contract import active as efficient_active
+    identity_payload = {}
+    trace = getattr(getattr(context, "precision_evidence", None), "producer_trace", None)
+    if trace is not None and efficient_active(trace.initial):
+        identity_payload["target_id"] = combatant.snapshot.combatant_id
     context.emitter.emit(
         tick=current_tick,
         phase=context.current_phase,
@@ -117,6 +131,7 @@ def _apply_hazard_damage(
         position_z_cm=position["z"],
         facing_deg=int(combatant.facing_deg),
         payload={
+            **identity_payload,
             "zone_id": zone.id,
             "hazard_type": str(zone.hazard_type),
             "damage_type": str(zone.damage_type),
@@ -134,6 +149,9 @@ def _apply_hazard_damage(
             "zone_id": zone.id,
         },
     )
+    if amount > 0:
+        from app.services.combat_v2.vault_warden_defense_v2 import sync_after_damage
+        sync_after_damage(context, combatant)
     return HazardDamageResult(
         combatant_id=combatant.snapshot.combatant_id,
         zone_id=zone.id,

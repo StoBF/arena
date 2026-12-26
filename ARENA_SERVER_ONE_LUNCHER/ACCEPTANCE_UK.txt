@@ -1,0 +1,38 @@
+ARENA SERVER CONTROL CENTER — КОНТРОЛЬ ПРИЙМАННЯ, 13.12.2026
+
+Це контрольний список, а не автоматичний PASS конкретного ноутбука.
+Зберігайте початкові звіти й дані; для негативних тестів використовуйте лише
+позначені disposable PostgreSQL-кластери та БД.
+
+1. Наявний start_server.bat відкриває чинну панель; backend/Python/config/port
+   визначено з установлення. Один START виконує повний цикл до READY.
+2. PostgreSQL повторно використовується лише за точною ідентичністю.
+   Starting/recovery очікує той самий postmaster; чужий PID, AccessDenied,
+   конфлікт listener та повторні кліки не створюють дубль процесу.
+3. SQL підтверджує налаштовані database/port/data_directory/system_identifier.
+   API, pg_dump і Alembic використовують той самий target без секретів у argv.
+4. БД на 0053_recipe_widget_policy з репрезентативними записами: один START
+   створює повний SQL-backup поза PGDATA, застосовує реальні pending-міграції
+   до динамічно потрібної ревізії (на цьому source 0057_chat_contacts),
+   зберігає записи та запускає API/worker до готовності. Відмова лише через
+   відомий старіший schema marker не є PASS. Backup відновлюється в окрему БД.
+5. Поточна схема: нуль нових backup і нуль міграцій. Rapid/concurrent START,
+   STOP→START і RESTART не дублюють API, worker та міграції.
+6. Помилки credentials, backup і міграції зупиняють саме свій етап. Нативна
+   причина, несправна ревізія, резервна копія та журнали збережені. Retry
+   переобчислює стан. Missing/newer/divergent/unversioned-populated БД не
+   створюється заново, не підміняється і не штампується.
+7. STOP під час міграції чекає завершення/rollback транзакції; pending API
+   не запускається. Standalone backend зберігає власну політику setting.
+8. Readiness: HTTP 200, status=ready, ready=true, code=READY; фактичні фонові
+   задачі працюють. TCP або SQL окремо не встановлюють стан READY.
+9. Здоровий старт offline не запускає installer. Відсутня greenlet/driver/
+   Alembic відновлюється через штатний installer у тому самому Python один
+   раз, після чого імпорти перевіряються повторно.
+10. Реальне Qt-вікно: 1366×768 і 1920×1080 при 100%, 125%, 150%, вузький
+    resize, довгі українські помилки/шляхи з пробілами, busy/failure та всі
+    вкладки/діалоги. Дії доступні, текст читабельний, контролі не перекриваються.
+
+У результатах окремо вкажіть mock/unit, isolated Windows PostgreSQL 15/17,
+реальний BAT→panel→START і фізичний ноутбук оператора. Факт успішного fixture
+на PostgreSQL 15 не підтверджує PostgreSQL 17.2 ноутбука.

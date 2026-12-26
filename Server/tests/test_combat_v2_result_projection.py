@@ -208,7 +208,7 @@ def _rich_initial_state(*, battle_uuid: str) -> InitialBattleState:
         effects=[_effect(effect_row_id=1, effect_type="stun", duration_ticks=4)],
         cooldown_ticks=2,
         stamina_cost=3,
-        range_cm=100,
+        range_cm=300,
         slot_index=0,
     )
     charged_bolt = _skill(
@@ -255,7 +255,7 @@ def _rich_initial_state(*, battle_uuid: str) -> InitialBattleState:
             basic_attack_range_cm=0,
             max_hp=40,
             stamina_base=6,
-        ),
+        ).model_copy(update={"accuracy": 1000}),
         _participant(
             combatant_id="a1",
             team_id="a",
@@ -300,7 +300,7 @@ def _rich_initial_state(*, battle_uuid: str) -> InitialBattleState:
             basic_attack_range_cm=0,
             max_hp=30,
             stamina_base=50,
-        ),
+        ).model_copy(update={"initiative": 100, "accuracy": 1000}),
         _participant(
             combatant_id="b2",
             team_id="b",
@@ -326,7 +326,7 @@ def _rich_initial_state(*, battle_uuid: str) -> InitialBattleState:
         tick_rate=10,
         sim_version="combat_v2_phase4b",
         snapshot_checksum=f"checksum-{battle_uuid}",
-        seed_fingerprint=f"seed-{battle_uuid}",
+        seed_fingerprint="combat-v2-result-projection-rich",
         team_a_user_ids=[201, 202, 203],
         team_b_user_ids=[204, 206],
         team_directives={"a": {}, "b": {}},
@@ -400,7 +400,7 @@ def _projected(initial_state: InitialBattleState, simulation_result) -> Projecte
 
 
 def test_project_completed_battle_result_returns_deterministic_winner_and_metadata():
-    initial_state = _rich_initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial_state = _rich_initial_state(battle_uuid=str(uuid4()))
     simulation_result = CombatV2SimulationKernel(max_ticks=8).run_battle(initial_state)
 
     projected = _projected(initial_state, simulation_result)
@@ -423,7 +423,9 @@ def test_project_completed_battle_result_returns_deterministic_winner_and_metada
 
 
 def test_projected_battle_log_is_stable_and_compatible_for_rich_event_types():
-    initial_state = _rich_initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    # Fixed identity keeps probabilistic hit/crit resolution deterministic;
+    # this test asserts exact projection prose, not UUID generation.
+    initial_state = _rich_initial_state(battle_uuid="projection-rich-events")
     simulation_result = CombatV2SimulationKernel(max_ticks=8).run_battle(initial_state)
     hero_names, hero_team, _, _ = _projection_metadata()
 
@@ -518,7 +520,7 @@ def test_projected_outputs_are_deterministic_across_repeated_runs():
 
 @pytest.mark.asyncio
 async def test_project_completed_battle_result_accepts_completed_persistence_result(async_session):
-    initial_state = _rich_initial_state(battle_uuid=f"battle-{uuid4().hex}")
+    initial_state = _rich_initial_state(battle_uuid=str(uuid4()))
     await CombatV2PersistenceService(async_session).create_prepared_battle_package(
         initial_state=initial_state,
         manifest=_prepared_manifest(initial_state),

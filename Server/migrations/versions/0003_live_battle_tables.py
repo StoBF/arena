@@ -23,8 +23,8 @@ def upgrade() -> None:
     insp = sa.inspect(bind)
 
     # ── battle_outcome_enum ───────────────────────────────────────────────────
-    existing_enums = [e["name"] for e in insp.get_enums()]
-    if "battle_outcome_enum" not in existing_enums:
+    existing_enums = [e["name"] for e in insp.get_enums()] if bind.dialect.name == "postgresql" and hasattr(insp, "get_enums") else []
+    if bind.dialect.name == "postgresql" and "battle_outcome_enum" not in existing_enums:
         op.execute(
             "CREATE TYPE battle_outcome_enum AS ENUM "
             "('team_a_win', 'team_b_win', 'draw', 'cancelled')"
@@ -41,8 +41,8 @@ def upgrade() -> None:
             sa.Column("status",      sa.String(16),  nullable=False, server_default="pending"),
             sa.Column(
                 "outcome",
-                postgresql.ENUM("team_a_win", "team_b_win", "draw", "cancelled",
-                                name="battle_outcome_enum", create_type=False),
+                postgresql.ENUM("team_a_win", "team_b_win", "draw", "cancelled", name="battle_outcome_enum", create_type=False)
+                if bind.dialect.name == "postgresql" else sa.String(32),
                 nullable=True,
             ),
             sa.Column("winner_team",     sa.String(4),  nullable=True),
@@ -107,4 +107,5 @@ def downgrade() -> None:
     op.drop_table("live_battle_hero_results")
     op.drop_table("live_battle_event_logs")
     op.drop_table("live_battle_sessions")
-    op.execute("DROP TYPE IF EXISTS battle_outcome_enum")
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("DROP TYPE IF EXISTS battle_outcome_enum")

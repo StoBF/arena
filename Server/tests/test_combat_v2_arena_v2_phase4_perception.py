@@ -245,7 +245,8 @@ def test_combatant_with_no_visible_target_moves_to_search_waypoint() -> None:
 
     assert moves
     assert moves[0].payload["movement_reason"] == "search"
-    assert moves[0].payload["desired_position"] == {"x": 0, "z": 450}
+    assert moves[0].payload["desired_position"] == moves[0].payload["search_point"]
+    assert ":" in str(moves[0].payload["search_point_id"])
 
 
 def test_combatant_does_not_attack_hidden_target_before_spotted() -> None:
@@ -260,8 +261,8 @@ def test_combatant_does_not_attack_hidden_target_before_spotted() -> None:
 
 def test_after_target_spotted_combatant_can_attack_normally() -> None:
     result = run_battle(
-        _initial_state(battle_uuid="phase4-visible-attack", a_pos=(-300, 400), b_pos=(300, 400), a_range=700),
-        max_ticks=1,
+        _initial_state(battle_uuid="phase4-visible-attack", a_pos=(-60, 400), b_pos=(60, 400), a_range=130),
+        max_ticks=6,  # Include the longest basic startup and its active tick.
     )
 
     assert _events_of_type(result.events, CombatV2EventType.TARGET_SPOTTED, actor_id="a0")

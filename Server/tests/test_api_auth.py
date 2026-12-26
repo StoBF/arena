@@ -8,7 +8,7 @@ async def test_auth_flow():
         # Реєстрація
         resp = await ac.post("/auth/register", json={
             "email": "apiuser@example.com",
-            "username": "apiuser",
+            "nickname": "API_User",
             "password": "apipass123"
         })
         assert resp.status_code == 200

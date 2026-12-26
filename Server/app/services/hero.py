@@ -10,13 +10,14 @@ from sqlalchemy.future import select
 from sqlalchemy import func
 from datetime import datetime, timedelta
 from fastapi import HTTPException
-from app.database.models.hero import Hero, HeroCondition, HeroSkill
+from app.database.models.hero import BodyPartStatus, Hero, HeroCondition, HeroSkill
 from app.database.models.models import AuctionLot
 from app.core.enums import AuctionStatus
 from app.database.models.user import User
 from app.services.base_service import BaseService
 from app.services.equipment import EquipmentService
 from app.services.hero_operational_state import validate_hero_for_deletion
+from app.services.hero_activity import assert_idle, require_owner_epoch
 
 logger = logging.getLogger(__name__)
 from app.services.hero_generation import generate_hero
@@ -34,6 +35,7 @@ from app.schemas.hero import (
     HeroHistoryOut,
     DerivedStatsOut,
 )
+from app.domain.management_health import health_reference
 from app.core.derived_stats import compute_derived_for_hero
 from app.core.hero_config import MAX_HEROES
 from app.core.events import emit
@@ -60,9 +62,16 @@ class HeroService(BaseService):
         load_titles: bool = False,
         load_history: bool = False,
         load_tags: bool = False,
+        owner_id: int | None = None,
     ):
         """Retrieve a hero, optionally eager-loading relationships."""
-        query = select(Hero).where(Hero.id == hero_id)
+        # Locking mutations deliberately noload stats to avoid nullable-join
+        # FOR UPDATE. A subsequent response must reload that relationship;
+        # otherwise the identity map retains None after a successful commit.
+        query = select(Hero).where(Hero.id == hero_id).execution_options(populate_existing=True)
+        if owner_id is not None:
+            # Keep the owner stable while selectin loaders read private children.
+            query = query.where(Hero.owner_id == int(owner_id)).with_for_update(read=True, of=Hero)
         if load_skills:
             query = query.options(selectinload(Hero.skills))
         if load_equipment:
@@ -110,7 +119,7 @@ class HeroService(BaseService):
             )
         )
         if owner_filter is not None:
-            query = query.where(owner_filter)
+            query = query.where(owner_filter).order_by(Hero.id).with_for_update(read=True, of=Hero)
         query = query.limit(limit).offset(offset)
         result = await self.session.execute(query)
         items = result.unique().scalars().all()
@@ -148,7 +157,8 @@ class HeroService(BaseService):
                 selectinload(Hero.body_parts),
                 selectinload(Hero.titles),
             )
-            .order_by(Hero.deleted_at.desc())
+            .order_by(Hero.deleted_at.desc(), Hero.id)
+            .with_for_update(read=True, of=Hero)
             .limit(limit)
             .offset(offset)
         )
@@ -162,20 +172,25 @@ class HeroService(BaseService):
             "offset": offset,
         }
 
-    async def update_hero(self, hero_id: int, name: str, user_id: int):
+    async def update_hero(self, hero_id: int, name: str, user_id: int, *, expected_owner_epoch=None):
         uid = int(user_id)
-        hero = await self.get_hero(hero_id)
+        hero = await self.session.scalar(select(Hero).where(Hero.id == hero_id, Hero.is_deleted == False)
+            .with_for_update(of=Hero).execution_options(populate_existing=True))
         if not hero or int(hero.owner_id) != uid:
             raise HTTPException(status_code=404, detail="Hero not found")
+        require_owner_epoch(hero, expected_owner_epoch)
+        from app.services.hero_operational_state import validate_hero_for_loadout_change
+        await validate_hero_for_loadout_change(self.session, hero)
         hero.name = name
         await self.commit_or_rollback()
         await self.session.refresh(hero)
         await emit("cache_invalidate", f"heroes:{uid}*")
         return hero
 
-    async def delete_hero(self, hero_id: int, user_id: int):
+    async def delete_hero(self, hero_id: int, user_id: int, *, expected_owner_epoch=None):
         uid = int(user_id)
         hid = int(hero_id)
+        caller_owned = self.session.in_transaction()
         async with self._txn():
             # Hero.stats uses lazy="joined"; SELECT ... FOR UPDATE must not include a
             # LEFT OUTER JOIN to nullable hero_stats (PostgreSQL: FeatureNotSupported).
@@ -183,7 +198,7 @@ class HeroService(BaseService):
                 select(Hero)
                 .where(Hero.id == hid, Hero.is_deleted == False)
                 .options(noload(Hero.stats))
-                .with_for_update()
+                .with_for_update(of=Hero).execution_options(populate_existing=True)
             )
             hero = hero_result.scalars().first()
             if not hero:
@@ -209,14 +224,16 @@ class HeroService(BaseService):
                     int(hero.owner_id),
                 )
                 raise HTTPException(status_code=404, detail="Hero not found or not yours")
+            require_owner_epoch(hero, expected_owner_epoch)
             await validate_hero_for_deletion(self.session, hero)
             await EquipmentService(self.session).strip_entire_loadout_to_owner(hid, uid)
             hero.is_deleted = True
             hero.deleted_at = datetime.utcnow()
         await self.session.refresh(hero)
-        await emit("cache_invalidate", f"heroes:{uid}*")
-        await emit("cache_invalidate", "auctions:active_lots*")
-        await emit("cache_invalidate", "auctions:active*")
+        if not caller_owned:
+            await emit("cache_invalidate", f"heroes:{uid}*")
+            await emit("cache_invalidate", "auctions:active_lots*")
+            await emit("cache_invalidate", "auctions:active*")
         logger.info(
             "hero.delete ok hero_id=%s auth_user_id=%s is_on_auction=%s",
             hid,
@@ -225,11 +242,8 @@ class HeroService(BaseService):
         )
         return hero
 
-    async def restore_hero(self, hero_id: int, user_id: int):
-        from sqlalchemy import delete as sql_delete
-
-        from app.database.models.battle import BattleQueueEntry
-
+    async def restore_hero(self, hero_id: int, user_id: int, *, expected_owner_epoch=None):
+        caller_owned = self.session.in_transaction()
         uid = int(user_id)
         hid = int(hero_id)
         async with self._txn():
@@ -237,7 +251,7 @@ class HeroService(BaseService):
                 select(Hero)
                 .where(Hero.id == hid)
                 .options(noload(Hero.stats))
-                .with_for_update()
+                .with_for_update(of=Hero).execution_options(populate_existing=True)
             )
             hero = hero_result.scalars().first()
             if not hero:
@@ -262,11 +276,22 @@ class HeroService(BaseService):
                     int(hero.owner_id),
                 )
                 raise HTTPException(status_code=404, detail="Hero not found or not yours")
+            require_owner_epoch(hero, expected_owner_epoch)
             cutoff = datetime.utcnow() - timedelta(days=7)
             if not hero.deleted_at or hero.deleted_at < cutoff:
                 raise HTTPException(status_code=400, detail="Restore period expired")
-            # Defensive: stale queue rows should not survive restore
-            await self.session.execute(sql_delete(BattleQueueEntry).where(BattleQueueEntry.hero_id == hid))
+            await assert_idle(self.session, hid)
+            # Match sale and treatment order: Hero before the capacity/account lock.
+            await self.session.execute(select(User.id).where(User.id == uid).with_for_update())
+            other_slots = await self.session.scalar(select(func.count()).select_from(Hero).where(
+                Hero.owner_id == uid, Hero.id != hid,
+                expr_hero_counts_toward_account_slot(retention_cutoff_utc())))
+            if int(other_slots or 0) >= MAX_HEROES:
+                raise HTTPException(409, "Maximum heroes limit reached. Free an account slot before restoration.")
+            from app.services.hero_operational_state import fetch_hero_operational_snapshot
+            engagement = await fetch_hero_operational_snapshot(self.session, hid)
+            if engagement.in_queue or engagement.active_room_id or engagement.active_raid_room_id:
+                raise HTTPException(409, "Hero still has an active engagement. Resolve it before restoration.")
             hero.is_deleted = False
             hero.deleted_at = None
             still_listed = await self.session.execute(
@@ -278,22 +303,33 @@ class HeroService(BaseService):
             if still_listed.scalars().first() is None:
                 hero.is_on_auction = False
         await self.session.refresh(hero)
-        await emit("cache_invalidate", f"heroes:{uid}*")
+        if not caller_owned:
+            await emit("cache_invalidate", f"heroes:{uid}*")
         logger.info("hero.restore ok hero_id=%s auth_user_id=%s", hid, uid)
         return hero
 
 
-    async def heal_hero(self, hero_id: int, user_id: int):
-        """Restore hero to full HP and HEALTHY condition."""
+    async def heal_hero(self, hero_id: int, user_id: int, *, expected_owner_epoch=None):
+        """Restore HP while preserving legacy anatomy and paid treatment orders."""
         uid = int(user_id)
-        hero = await self.get_hero(hero_id, only_active=True)
+        hero = await self.session.scalar(select(Hero).where(Hero.id == hero_id, Hero.is_deleted == False)
+                                         .with_for_update(of=Hero).execution_options(populate_existing=True))
         if not hero or int(hero.owner_id) != uid:
             raise HTTPException(status_code=404, detail="Hero not found")
+        require_owner_epoch(hero, expected_owner_epoch)
+        if hero.is_on_auction:
+            raise HTTPException(status_code=409, detail="Cannot heal a hero while listed on auction")
         if hero.is_dead or hero.is_permadead:
             raise HTTPException(status_code=400, detail="Cannot heal a dead hero")
-        derived = compute_derived_for_hero(hero)
-        hero.current_hp = derived.max_hp
-        hero.condition = HeroCondition.HEALTHY
+        # Restoring management HP is compatible with treatment of a specific
+        # body part. It cannot change that treatment, its payer or its clock.
+        await assert_idle(self.session, hero_id, allow_healing=True)
+        from app.domain.legacy_hero_health import legacy_condition
+        from app.database.models.hero import HeroBodyPart
+        parts = (await self.session.scalars(select(HeroBodyPart).where(HeroBodyPart.hero_id == hero_id))).all()
+        health = health_reference(hero)
+        hero.current_hp = health.max_hp
+        hero.condition = legacy_condition(hero, [part.status for part in parts])
         await self.commit_or_rollback()
         await self.session.refresh(hero)
         await emit("cache_invalidate", f"heroes:{uid}*")
@@ -301,83 +337,76 @@ class HeroService(BaseService):
 
     # ── Generation ───────────────────────────────────────────────
 
-    async def generate_and_store(self, owner_id: int, req: HeroGenerateRequest):
-        """Generate and store hero with atomic transaction.
+    async def generate_and_store(self, owner_id: int, req: HeroGenerateRequest, *, operation_id=None):
+        """Atomically create one hero, charge available funds and save its receipt.
 
-        Locks the user row, checks hero limit, optionally deducts boost
-        currency, generates the hero, and commits atomically.
+        The account lock serializes capacity, funds and duplicate intent checks.
+        The HTTP boundary commits any caller-owned transaction before success.
         """
         from decimal import Decimal
-        from app.core.generation_config import BOOST_MAX_SPEND
+        import hashlib
+        import json
+        from uuid import UUID, uuid4
+        from app.database.models.hero_generation import HeroGenerationOperation
+        from app.services.accounting import AccountingService
 
-        boost_amount: int = max(0, min(int(req.boost_amount), BOOST_MAX_SPEND))
-
-        tx = self._txn()
-        async with tx:
-            # Lock user row to prevent concurrent hero creation
-            user_result = await self.session.execute(
-                select(User)
-                .where(User.id == owner_id)
-                .with_for_update()
-            )
-            user = user_result.scalars().first()
-            if not user:
+        # Validate direct service callers as well as public HTTP requests.
+        req = HeroGenerateRequest.model_validate(req.model_dump())
+        key = str(UUID(str(operation_id))) if operation_id is not None else str(uuid4())
+        request = req.model_dump(mode="json")
+        checksum = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        amount = Decimal(req.boost_amount).quantize(Decimal("0.01"))
+        oid = int(owner_id)
+        caller_owned = self.session.in_transaction()
+        async with self._txn():
+            user = await self.session.scalar(select(User).where(User.id == oid).with_for_update()
+                .execution_options(populate_existing=True))
+            if user is None:
                 raise HTTPException(404, "User not found")
+            receipt = await self.session.scalar(select(HeroGenerationOperation).where(
+                HeroGenerationOperation.user_id == oid, HeroGenerationOperation.operation_id == key))
+            if receipt is not None:
+                if receipt.payload_checksum != checksum:
+                    raise HTTPException(409, "Generation operation was used with a different payload")
+                return HeroRead.model_validate(receipt.result_json)
 
-            # Deduct boost cost before generation
-            if boost_amount > 0:
-                if user.balance < Decimal(str(boost_amount)):
-                    raise HTTPException(
-                        400,
-                        f"Insufficient balance: need {boost_amount}, have {user.balance}",
-                    )
-                user.balance = user.balance - Decimal(str(boost_amount))
-
-            # Check hero limit (active + soft-deleted within retention; see hero_lifecycle)
-            oid = int(owner_id)
-            cutoff = retention_cutoff_utc()
-            slot_pred = expr_hero_counts_toward_account_slot(cutoff)
-            res = await self.session.execute(
-                select(func.count()).select_from(Hero).where(Hero.owner_id == oid, slot_pred)
-            )
-            (count,) = res.one()
+            count = await self.session.scalar(select(func.count()).select_from(Hero).where(
+                Hero.owner_id == oid, expr_hero_counts_toward_account_slot(retention_cutoff_utc())))
             if count >= MAX_HEROES:
-                audit = await self.session.execute(
-                    select(
-                        Hero.id,
-                        Hero.is_deleted,
-                        Hero.deleted_at,
-                        Hero.is_on_auction,
-                    ).where(Hero.owner_id == oid)
-                )
-                for row in audit.all():
-                    logger.warning(
-                        "hero.generate blocked slot_audit user_id=%s hero_id=%s is_deleted=%s "
-                        "deleted_at=%s is_on_auction=%s slot_count=%s",
-                        oid,
-                        row[0],
-                        row[1],
-                        row[2],
-                        row[3],
-                        count,
-                    )
                 raise HTTPException(400, "Maximum heroes limit reached")
+            if Decimal(user.balance or 0) - Decimal(user.reserved or 0) < amount:
+                raise HTTPException(400, "Insufficient available balance for generation")
 
-            # Generate hero (v2 engine) — pass boost so layers use improved rates
-            new_hero = await generate_hero(
-                self.session,
-                owner_id,
-                locale=req.locale,
-                seed=req.seed,
-                boost_amount=boost_amount,
-            )
-            # Transaction auto-commits on success
+            # Public requests never supply a seed. Keep the existing generator,
+            # entropy source, probability weights and random draw order intact.
+            hero = await generate_hero(self.session, oid, locale=req.locale, boost_amount=req.boost_amount)
+            ledger = None
+            if amount:
+                ledger = await AccountingService(self.session).adjust_balance(
+                    oid, -amount, "hero_generation_boost", reference_id=hero.id)
+            snapshot = await self.get_hero_full(hero.id)
+            self.session.add(HeroGenerationOperation(user_id=oid, operation_id=key,
+                payload_checksum=checksum, request_json=request, hero_id=hero.id,
+                currency_transaction_id=ledger.id if ledger else None, amount=amount,
+                balance_after=user.balance, slots_after=count + 1,
+                result_json=snapshot.model_dump(mode="json")))
+            await self.session.flush()
+        if not caller_owned:
+            await emit("cache_invalidate", f"heroes:{oid}*")
+        return snapshot
 
-        await self.session.refresh(new_hero)
-        await emit("cache_invalidate", f"heroes:{owner_id}*")
-        return new_hero
-
-    # ── Read with relationships ──────────────────────────────────
+    async def generation_operation(self, owner_id: int, operation_id):
+        """Owner-scoped immutable reconciliation, including after hero cleanup."""
+        from app.database.models.hero_generation import HeroGenerationOperation
+        from app.schemas.hero import HeroGenerationOperationRead
+        receipt = await self.session.scalar(select(HeroGenerationOperation).where(
+            HeroGenerationOperation.user_id == int(owner_id),
+            HeroGenerationOperation.operation_id == str(operation_id)))
+        if receipt is None:
+            raise HTTPException(404, "Generation operation not found")
+        return HeroGenerationOperationRead(operation_id=receipt.operation_id,
+            request=receipt.request_json, hero=receipt.result_json,
+            balance_after=receipt.balance_after, slots_after=receipt.slots_after)
 
     async def build_hero_read_payload(self, hero: Hero) -> dict:
         """Build the ``HeroRead`` dict from an already-loaded ``Hero`` (single round-trip)."""
@@ -436,7 +465,7 @@ class HeroService(BaseService):
 
         derived = compute_derived_for_hero(hero)
         derived_out = DerivedStatsOut(
-            max_hp=derived.max_hp,
+            max_hp=health_reference(hero).max_hp,
             initiative=derived.initiative,
             accuracy=derived.accuracy,
             evasion=derived.evasion,
@@ -448,13 +477,24 @@ class HeroService(BaseService):
         )
 
         hero_dict = HeroOut.model_validate(hero, from_attributes=True).model_dump()
+        hero_dict.update(owner_epoch=hero.owner_epoch, life_version=hero.life_version,
+                         state_version=hero.state_version)
         hero_dict["stats"] = stats_out
         hero_dict["skills"] = skills_out
         hero_dict["tags"] = tags_out
+        from app.services.hero_healing_service import HeroHealingService
+        health = await HeroHealingService(self.session).project(hero)
+        hero_dict["is_healing"] = health["is_healing"]
+        hero_dict["condition"] = health["condition"]
+        effective = {part["part"]: part["status"] for part in health["body_parts"]}
+        for part in body_parts_out:
+            part.status = BodyPartStatus(effective.get(part.part_name, part.status))
         hero_dict["body_parts"] = body_parts_out
         hero_dict["titles"] = titles_out
         hero_dict["history"] = history_out
         hero_dict["derived_stats"] = derived_out
+        from app.services.hero_equipment_stats import build_hero_equipment_stats
+        hero_dict["equipment_stats"] = await build_hero_equipment_stats(self.session, hid)
 
         from app.services.hero_tactical_biography_service import (
             biography_teaser_from_profile,
@@ -485,7 +525,7 @@ class HeroService(BaseService):
 
         return hero_dict
 
-    async def get_hero_full(self, hero_id: int, *, only_active: bool = True) -> HeroRead:
+    async def get_hero_full(self, hero_id: int, *, only_active: bool = True, owner_id: int | None = None) -> HeroRead:
         """Return a hero with all related data and derived stats.
 
         ``only_active=False`` is used right after soft-delete so the response can still
@@ -494,6 +534,7 @@ class HeroService(BaseService):
         hero = await self.get_hero(
             hero_id,
             only_active=only_active,
+            owner_id=owner_id,
             load_skills=True,
             load_body_parts=True,
             load_titles=True,

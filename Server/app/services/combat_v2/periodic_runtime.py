@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from app.services.combat_v2.causal_trace import producer as causal_producer
+from app.services.combat_v2.tactical_contract import active as tactical
+from app.services.combat_v2.rational_math import source as exact_source
+
 from dataclasses import dataclass
 from typing import Any, Literal, Mapping
 
@@ -66,6 +70,7 @@ def classify_periodic_effect(effect: CompiledEffect) -> SupportedPeriodicEffectS
     return None
 
 
+@causal_producer
 def apply_periodic_effects(
     *,
     context: SimulationContext,
@@ -159,6 +164,7 @@ def apply_periodic_effects(
     return updated_effects
 
 
+@causal_producer
 def resolve_due_periodic_ticks(context: SimulationContext) -> list[PeriodicTickResult]:
     """Resolve due periodic damage/heal ticks in deterministic order."""
 
@@ -198,14 +204,22 @@ def resolve_due_periodic_ticks(context: SimulationContext) -> list[PeriodicTickR
                 source_runtime if source_runtime is not None else effect.source_combatant_id
             )
             raw_periodic = max(1, int(round(abs(float(effect.magnitude)))))
+            from app.services.combat_v2.rational_math import active as rational, source as exact
+            if rational(context):
+                raw_periodic = max(1, round(abs(exact(effect.magnitude,'periodic.magnitude'))))
             true_damage = periodic_true_damage_from_payload(effect.payload)
-            amount = mitigate_periodic_damage(
+            amount = raw_periodic if effect.effect_type == "heal" and target.snapshot.hero_stat_contract is not None else mitigate_periodic_damage(
                 raw_periodic,
                 target=target.snapshot,
                 true_damage=true_damage,
             )
 
             if effect.effect_type == "damage":
+                from app.services.combat_v2 import precision_runtime as precision
+                if precision.active(context):
+                    amount = precision.periodic_amount(context,target,raw_periodic,true_damage,amount)
+                    precision.pre_contact(context,source_runtime,target,amount,raw=raw_periodic,
+                        ability=effect.source_skill_instance_id,kind='periodic',effect=effect.effect_instance_id)
                 target.hp = max(0, int(target.hp) - amount)
                 target.last_attacker_id = effect.source_combatant_id
                 target.damage_taken += amount
@@ -237,6 +251,8 @@ def resolve_due_periodic_ticks(context: SimulationContext) -> list[PeriodicTickR
                     importance=24,
                     cinematic_tags=["periodic_tick"],
                 )
+                from app.services.combat_v2.vault_warden_defense_v2 import sync_after_damage
+                sync_after_damage(context, target)
                 tick_result = PeriodicTickResult(
                     effect_instance_id=effect.effect_instance_id,
                     source_combatant_id=effect.source_combatant_id,
@@ -251,6 +267,8 @@ def resolve_due_periodic_ticks(context: SimulationContext) -> list[PeriodicTickR
                 continue
 
             restored = min(max(0, int(target.snapshot.max_hp) - int(target.hp)), amount)
+            from app.services.combat_v2.precision_runtime import pre_heal
+            pre_heal(context,source_runtime,target,restored,amount)
             target.hp = min(int(target.snapshot.max_hp), int(target.hp) + restored)
             if source_runtime is not None:
                 source_runtime.healing_done += restored
@@ -292,6 +310,7 @@ def resolve_due_periodic_ticks(context: SimulationContext) -> list[PeriodicTickR
 
 
 def _runtime_magnitude(*, effect: CompiledEffect, skill: CompiledSkill) -> float:
+    if tactical():return max(abs(round(exact_source(effect.magnitude))),skill.base_power,1)
     return float(max(abs(int(round(float(effect.magnitude)))), int(skill.base_power), 1))
 
 
@@ -334,6 +353,7 @@ def _effect_instance_id(
     )
 
 
+@causal_producer
 def _refresh_existing_periodic_effect(
     *,
     existing: ActiveEffectRuntime,

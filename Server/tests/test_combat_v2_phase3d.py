@@ -164,7 +164,7 @@ def _initial_state(
     seed_fingerprint: str | None = None,
 ) -> InitialBattleState:
     return InitialBattleState(
-        battle_uuid=battle_uuid or f"battle-{uuid4().hex}",
+        battle_uuid=battle_uuid or str(uuid4()),
         room_id=1,
         mode="one_v_one",
         arena_id="arena_skirmish_v2",
@@ -684,7 +684,7 @@ def test_periodic_final_state_serialization_is_deterministic_with_active_effects
     )
     initial = _initial_state(
         [attacker, defender],
-        battle_uuid=f"battle-{uuid4().hex}",
+        battle_uuid=str(uuid4()),
         snapshot_checksum="phase3d-checksum",
         seed_fingerprint="phase3d-seed",
     )

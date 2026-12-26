@@ -10,7 +10,7 @@ from app.core.hero_config import (
     CORE_STATS, MAX_GENERATION_LAYERS,
 )
 from app.core.generation_config import (
-    LAYER_SUCCESS_RATES, GENERATION_VERSION,
+    CURRENCY_BOOST, GENERATION_LEVEL_BASE_CHANCES, LAYER_SUCCESS_RATES, GENERATION_VERSION,
     BASE_STAT_RANGE, LAYER_STAT_BONUS_PCT,
 )
 from app.core.derived_stats import CoreStats, compute_derived
@@ -53,11 +53,17 @@ class TestGenerationConfig:
         for i in range(len(rates) - 1):
             assert rates[i] >= rates[i + 1], f"Layer {i+1} rate not >= layer {i+2} rate"
 
-    def test_layer_1_always_succeeds(self):
-        assert LAYER_SUCCESS_RATES[1] == 1.0
+    def test_level_1_is_common_final_outcome(self):
+        assert GENERATION_LEVEL_BASE_CHANCES[1] >= 0.5
+
+    def test_level_10_is_legendary_final_outcome(self):
+        assert GENERATION_LEVEL_BASE_CHANCES[10] <= 0.00001
+
+    def test_currency_boost_has_hard_effective_cap(self):
+        assert CURRENCY_BOOST["max_effective_currency"] <= 2_000
 
     def test_generation_version(self):
-        assert GENERATION_VERSION >= 2
+        assert GENERATION_VERSION >= 3
 
     def test_base_stat_ranges_exist(self):
         assert len(BASE_STAT_RANGE) > 0

@@ -6,6 +6,7 @@ not contain runtime navigation, perception, or combat decision logic.
 
 from __future__ import annotations
 
+import math
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -139,6 +140,13 @@ class ArenaObstacle(ArenaShape):
 class ArenaTerrainZone(ArenaShape):
     movement_cost_multiplier: float = Field(default=1.0, gt=0.0)
 
+    @field_validator("movement_cost_multiplier")
+    @classmethod
+    def _finite_movement_cost(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("movement_cost_multiplier must be finite")
+        return value
+
 
 class ArenaCoverZone(ArenaShape):
     cover_type: str = Field(default="light", min_length=1)
@@ -151,6 +159,13 @@ class ArenaElevationZone(ArenaShape):
 class ArenaWaterZone(ArenaShape):
     depth_cm: int = Field(default=25, ge=0)
     movement_cost_multiplier: float = Field(default=1.35, gt=0.0)
+
+    @field_validator("movement_cost_multiplier")
+    @classmethod
+    def _finite_movement_cost(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("movement_cost_multiplier must be finite")
+        return value
 
 
 class ArenaHazardZone(ArenaShape):
@@ -167,9 +182,15 @@ class ArenaJumpableBarrier(ArenaShape):
     stamina_cost: int = Field(default=0, ge=0)
 
 
+class ArenaSearchWaypoint(ArenaShape):
+    priority: int = 0
+    radius_cm: int = Field(default=150, gt=0)
+    team_preference: Literal["A", "B", "a", "b"] | None = None
+
+
 class ArenaDefinition(_FrozenArenaModel):
     arena_id: str = Field(min_length=1)
-    arena_version: int = Field(ge=1)
+    arena_version: Literal[1]
     checksum: str = Field(min_length=1)
     units: ArenaUnits
     bounds: ArenaBounds
@@ -181,6 +202,7 @@ class ArenaDefinition(_FrozenArenaModel):
     water_zones: list[ArenaWaterZone] = Field(default_factory=list)
     hazard_zones: list[ArenaHazardZone] = Field(default_factory=list)
     jumpable_barriers: list[ArenaJumpableBarrier] = Field(default_factory=list)
+    search_waypoints: list[ArenaSearchWaypoint] = Field(default_factory=list)
     client_metadata: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("checksum")
@@ -205,7 +227,20 @@ class ArenaDefinition(_FrozenArenaModel):
         self._validate_shapes_inside_bounds("water_zones", self.water_zones, required_inside=True)
         self._validate_shapes_inside_bounds("hazard_zones", self.hazard_zones, required_inside=True)
         self._validate_shapes_inside_bounds("jumpable_barriers", self.jumpable_barriers, required_inside=True)
+        self._validate_shapes_inside_bounds("search_waypoints", self.search_waypoints, required_inside=True)
+        self._validate_spawn_blocker_separation()
         return self
+
+    def _validate_spawn_blocker_separation(self) -> None:
+        blockers = [obstacle for obstacle in self.obstacles if "blocking" in obstacle.tags]
+        for spawn in self.spawn_zones:
+            spawn_box = spawn.bounding_box()
+            for blocker in blockers:
+                blocker_box = blocker.bounding_box()
+                if _boxes_overlap(spawn_box, blocker_box):
+                    raise ValueError(
+                        f"spawn_zones.{spawn.id} overlaps blocking obstacle {blocker.id!r}"
+                    )
 
     def _validate_unique_ids(self) -> None:
         seen: set[str] = set()
@@ -247,7 +282,12 @@ class ArenaDefinition(_FrozenArenaModel):
             ("water_zones", list(self.water_zones)),
             ("hazard_zones", list(self.hazard_zones)),
             ("jumpable_barriers", list(self.jumpable_barriers)),
+            ("search_waypoints", list(self.search_waypoints)),
         ]
+
+
+def _boxes_overlap(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+    return a[0] <= b[1] and a[1] >= b[0] and a[2] <= b[3] and a[3] >= b[2]
 
 
 __all__ = [
@@ -258,6 +298,7 @@ __all__ = [
     "ArenaHazardZone",
     "ArenaJumpableBarrier",
     "ArenaObstacle",
+    "ArenaSearchWaypoint",
     "ArenaShape",
     "ArenaSpawnZone",
     "ArenaTerrainZone",

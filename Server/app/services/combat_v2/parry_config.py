@@ -1,0 +1,18 @@
+"""Canonical parry costs/timing; independent of global damage/impact tuning."""
+PARRY_STAMINA_COST = 12.0
+PARRY_FRONT_ARC_DEGREES = 120.0
+PARRY_COOLDOWN_TICKS = 16
+PARRY_FAILURE_RECOVERY_TICKS = 3
+PARRY_SUCCESS_RECOVERY_TICKS = 1
+PARRY_DEFLECT_EXTRA_RECOVERY_TICKS = 2
+PARRY_DEFLECT_MIN_RECOVERY_TICKS = 6
+PARRY_DEFLECT_MAX_RECOVERY_TICKS = 8
+PARRY_EARLY_COMMIT_MAX_TICKS = 1
+PARRY_TIMING_ERROR_BASE = 0.12
+PARRY_TIMING_DIFFICULTY_WEIGHT = 0.25
+PARRY_TIMING_AGILITY_DIVISOR = 500.0
+PARRY_TIMING_ERROR_MIN = 0.05
+PARRY_TIMING_ERROR_MAX = 0.30
+# Windows cover the next N ticks after commitment; the commit tick never parries.
+PARRY_WINDOWS = {"jab": 1, "cross": 2, "hook": 2, "heavy": 2, "tired_light": 1}
+PARRY_DIFFICULTY = {"jab": 0.95, "cross": 0.5, "hook": 0.25, "heavy": 0.2, "tired_light": 0.75}

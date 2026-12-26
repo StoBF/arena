@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/presentation/phase2f_raid_ui_projection_driver.gd" id="1_raid_ui_driver"]
+
+[node name="Phase2FRaidUIProjectionDriver" type="Node"]
+script = ExtResource("1_raid_ui_driver")

@@ -1,0 +1,78 @@
+{
+  "replay_scope": "prechange",
+  "method": "Godot headless, existing loader and controller; no live writes or rendered pixels",
+  "command": [
+    "D:\\git\\arena\\.codex-tools\\godot-4.5-stable\\Godot_v4.5-stable_win64_console.exe",
+    "--headless",
+    "--path",
+    "D:\\git\\arena\\client",
+    "--log-file",
+    "D:\\git\\arena\\artifacts\\stage3_1-20261219-1805\\history-prechange-1797705221803370600\\godot.log",
+    "--quit-after",
+    "12000",
+    "--script",
+    "res://tests/test_stage2_replay.gd"
+  ],
+  "invocation": "artifacts/stage3_1-20261219-1805/history.py prechange",
+  "reader_sha256": "97484e729207c1381d1bec0f5d86b5c2af8907f5c39e74a45f3d8b9b89a4fbc3",
+  "exit_code": 0,
+  "wall_s": 37.645,
+  "timeout_s": 220,
+  "sources": [
+    {
+      "source": "artifacts/stage3-20261219/baseline-replay.json",
+      "fixture": "baseline-replay.json",
+      "file_sha256": "0212456cfd403287b3f4affe3ec3ea1c2bfef04dfa46552e2517f0ad9e1b68a1",
+      "mode": "one_v_one",
+      "battle_uuid": "6eef5516-90be-533f-8ad0-63c2efa144cb",
+      "manifest_sha256": "4fd1222fc0e5752319bb89e602460f017e8f1d1ec2f2b7b61f6e4140b989cd92",
+      "public_checksum": "0212456cfd403287b3f4affe3ec3ea1c2bfef04dfa46552e2517f0ad9e1b68a1",
+      "events": 373,
+      "checkpoints": 2,
+      "event_order_sha256": "d6cef5cb0ec4396e807e7bd41932a6bdcc180daa1bf36929454c82c28e5e8fc2",
+      "actor_count": 2,
+      "verified_against": [
+        "baseline-job.json",
+        "prechange-job.json"
+      ]
+    },
+    {
+      "source": "artifacts/stage3-20261219/old-replay.json",
+      "fixture": "old-replay.json",
+      "file_sha256": "b447e27391c802020fc394d176dfac26b832635c986a565736a9848aea818ebf",
+      "mode": "one_v_one",
+      "battle_uuid": "189828fa-3d20-59db-a490-87d3cc420bd5",
+      "manifest_sha256": "2f3816f8e152254e21c77f00f6bba0cfd69f7e182809ab9c775d979a09ab9547",
+      "public_checksum": "b447e27391c802020fc394d176dfac26b832635c986a565736a9848aea818ebf",
+      "events": 590,
+      "checkpoints": 2,
+      "event_order_sha256": "fb643b0b62dc82be26e48ebc12be275a4868679b792a23c2873473e8a013db5c",
+      "actor_count": 2,
+      "verified_against": [
+        "old-job.json",
+        "../stage2-20261218/replay-arena-d908cb62.json"
+      ]
+    }
+  ],
+  "checks": 49,
+  "failures": [],
+  "errors": [],
+  "cache_reopens_per_file": 2,
+  "compared_input_hashes_event_order_counts_and_actors": true,
+  "passes": [
+    "[Stage2History] baseline-replay.json pass=1 events=373",
+    "[Stage2History] seek/rewind completed at ms=5876",
+    "[Stage2History] playback/checkpoint completed at ms=8599",
+    "[Stage2History] baseline-replay.json pass=2 events=373",
+    "[Stage2History] seek/rewind completed at ms=3503",
+    "[Stage2History] playback/checkpoint completed at ms=5281",
+    "[Stage2History] old-replay.json pass=1 events=590",
+    "[Stage2History] seek/rewind completed at ms=5145",
+    "[Stage2History] playback/checkpoint completed at ms=7972",
+    "[Stage2History] old-replay.json pass=2 events=590",
+    "[Stage2History] seek/rewind completed at ms=3804",
+    "[Stage2History] playback/checkpoint completed at ms=6737",
+    "[Stage2History] checks=49 failures=0"
+  ],
+  "passed": true
+}

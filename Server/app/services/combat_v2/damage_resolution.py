@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.services.combat_v2.causal_trace import producer as causal_producer
+
 import hashlib
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -10,6 +12,9 @@ from app.schemas.combat_v2_events import CombatV2EventType
 from app.services.combat_v2.runtime_models import CombatantRuntime
 from app.services.combat_v2.simulation_context import SimulationContext
 from app.services.combat_v2.stat_formulas import (
+    AMBUSH_DAMAGE_MULTIPLIER,
+    BACKPEDAL_DEFENSE_MULTIPLIER,
+    BACKPEDAL_EVASION_MULTIPLIER,
     compute_damage_after_defense,
     compute_effective_crit_chance,
     compute_effective_mitigation_pct,
@@ -17,9 +22,10 @@ from app.services.combat_v2.stat_formulas import (
 )
 
 
-HitOutcome = Literal["hit", "miss", "dodge"]
+HitOutcome = Literal["hit", "miss", "dodge", "block", "perfect_block", "parry"]
 
 _CRIT_MULTIPLIER = 1.5
+_AMBUSH_REUSE_GRACE_TICKS = 50
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,10 +52,20 @@ class DirectDamageResolution:
     evasion: int
     critical_chance_pct: float
     critical_resistance_pct: float
+    ambush: bool = False
+    ambush_multiplier: float = 1.0
+    target_was_unaware: bool = False
+    target_backpedaling: bool = False
+    backpedal_defense_bonus_applied: bool = False
+    backpedal_evasion_bonus_applied: bool = False
+
+    hit_location: dict[str, Any] | None = None
+    defense: dict[str, Any] | None = None
+    warden_modifier: dict[str, Any] | None = None
 
     @property
     def hit(self) -> bool:
-        return self.outcome == "hit"
+        return self.outcome in {"hit", "block", "perfect_block"}
 
     @property
     def missed(self) -> bool:
@@ -63,6 +79,7 @@ class DirectDamageResolution:
         """Return a JSON-serializable event payload fragment."""
 
         return {
+            **(self.hit_location or {}),
             "outcome": self.outcome,
             "raw_power": int(self.raw_power),
             "final_damage": int(self.final_damage),
@@ -87,9 +104,17 @@ class DirectDamageResolution:
             "evasion": int(self.evasion),
             "critical_chance_pct": float(self.critical_chance_pct),
             "critical_resistance_pct": float(self.critical_resistance_pct),
+            "ambush": bool(self.ambush),
+            "ambush_multiplier": float(self.ambush_multiplier),
+            "target_was_unaware": bool(self.target_was_unaware),
+            "target_backpedaling": bool(self.target_backpedaling),
+            "backpedal_defense_bonus_applied": bool(self.backpedal_defense_bonus_applied),
+            "backpedal_evasion_bonus_applied": bool(self.backpedal_evasion_bonus_applied),
+            **({"warden_modifier": dict(self.warden_modifier)} if self.warden_modifier is not None else {}),
         }
 
 
+@causal_producer
 def resolve_direct_damage(
     *,
     context: SimulationContext,
@@ -99,19 +124,46 @@ def resolve_direct_damage(
     attack_type: str,
     skill_id: int | None = None,
     roll_namespace: str | None = None,
+    hit_location_variant: str | None = None,
+    incoming_direction: tuple[int, int] | None = None,
 ) -> DirectDamageResolution:
-    """Resolve one authoritative direct-damage attempt without mutating combatants."""
+    """Resolve targeting first, then authoritative stamina/posture defense before HP application."""
 
+    from app.services.combat_v2 import precision_runtime as precision
+    precise = precision.active(context)
+    from app.services.combat_v2 import rational_runtime as rr
+    rational = rr.active(context)
+    if precise:
+        precision.public_integer(raw_power, 'direct.raw_power')
     normalized_raw_power = max(1, int(raw_power))
     accuracy = max(0, int(source.snapshot.accuracy))
-    evasion = max(0, int(target.snapshot.evasion))
-    hit_chance = compute_hit_chance(source.snapshot, target.snapshot)
+    backpedal_bonus_active = _backpedal_bonus_active(target)
+    evasion_multiplier = BACKPEDAL_EVASION_MULTIPLIER if backpedal_bonus_active else 1.0
+    if context.current_tick < target.dodge_until_tick:
+        from app.services.combat_v2.defense_config import DODGE_EVASION_MULTIPLIER
+        evasion_multiplier *= DODGE_EVASION_MULTIPLIER
+    defense_multiplier = BACKPEDAL_DEFENSE_MULTIPLIER if backpedal_bonus_active else 1.0
+    if rational:
+        evasion_multiplier = rr.C("direct.backpedal") if backpedal_bonus_active else rr.F(1)
+        if context.current_tick < target.dodge_until_tick: evasion_multiplier *= rr.C("direct.dodge_evasion")
+    evasion = max(0, round(target.snapshot.evasion * evasion_multiplier)) if rational else max(0, int(round(float(target.snapshot.evasion) * evasion_multiplier)))
+    hit_chance = compute_hit_chance(
+        source.snapshot,
+        target.snapshot,
+        target_evasion_multiplier=evasion_multiplier,
+    )
     avoidance_chance = round(max(0.0, 1.0 - float(hit_chance)), 6)
     dodge_chance, miss_chance = _avoidance_chances(
         accuracy=accuracy,
         evasion=evasion,
         avoidance_chance=avoidance_chance,
     )
+    if rational:
+        hit_chance = rr.hit_chance(source.snapshot,target.snapshot,evasion_multiplier)
+        avoidance_chance = 1-hit_chance
+        dodge_share = rr.clamp(rr.F(evasion,max(1,accuracy+evasion)),rr.C("probability.dodge_min"),rr.C("probability.dodge_max"))
+        dodge_chance = rr.quantize(avoidance_chance*dodge_share)
+        miss_chance = rr.quantize(avoidance_chance-avoidance_chance*dodge_share)
     hit_roll = _deterministic_roll(
         context=context,
         source=source,
@@ -135,6 +187,9 @@ def resolve_direct_damage(
             crit_chance=_crit_chance(source=source, target=target),
             source=source,
             target=target,
+            target_backpedaling=bool(target.is_backpedaling),
+            backpedal_defense_bonus_applied=False,
+            backpedal_evasion_bonus_applied=backpedal_bonus_active,
         )
     if hit_roll >= hit_chance:
         return _avoided_result(
@@ -149,8 +204,15 @@ def resolve_direct_damage(
             crit_chance=_crit_chance(source=source, target=target),
             source=source,
             target=target,
+            target_backpedaling=bool(target.is_backpedaling),
+            backpedal_defense_bonus_applied=False,
+            backpedal_evasion_bonus_applied=backpedal_bonus_active,
         )
 
+    location = None
+    if hit_location_variant is not None:
+        from app.services.combat_v2.hit_location_runtime import select_hit_location
+        location = select_hit_location(context=context, source=source, target=target, variant=hit_location_variant)
     crit_chance = _crit_chance(source=source, target=target)
     crit_roll = _deterministic_roll(
         context=context,
@@ -167,23 +229,66 @@ def resolve_direct_damage(
         if is_critical
         else normalized_raw_power
     )
-    armor_efficiency = compute_effective_mitigation_pct(target_snapshot=target.snapshot)
+    if precise and is_critical:
+        damage_after_crit = precision.scale(context,normalized_raw_power,_CRIT_MULTIPLIER,stage='direct.crit')
+    ambush = _ambush_allowed(context=context, source=source, target=target, attack_type=attack_type)
+    damage_before_mitigation = (
+        int(round(float(damage_after_crit) * AMBUSH_DAMAGE_MULTIPLIER))
+        if ambush
+        else damage_after_crit
+    )
+    if precise and ambush:
+        damage_before_mitigation = precision.scale(context,damage_after_crit,AMBUSH_DAMAGE_MULTIPLIER,stage='direct.ambush')
+    if location is not None:
+        damage_before_mitigation = (precision.scale(context,damage_before_mitigation,location['zone_damage_multiplier'],stage='direct.zone',minimum=1)
+            if precise else max(1, int(round(damage_before_mitigation * location["zone_damage_multiplier"]))))
+    armor_efficiency = compute_effective_mitigation_pct(
+        target_snapshot=target.snapshot,
+        defense_multiplier=defense_multiplier,
+    )
     final_damage = compute_damage_after_defense(
-        damage_after_crit,
+        damage_before_mitigation,
         source.snapshot,
         target.snapshot,
+        target_defense_multiplier=defense_multiplier,
     )
+    if precise:
+        if rational:
+            armor_efficiency = rr.mitigation(target.snapshot,defense_multiplier)
+        else:
+            precision.mitigation(target.snapshot,defense_multiplier,armor_efficiency)
+        final_damage = precision.after_mitigation(context,damage_before_mitigation,armor_efficiency)
+    if location is not None:
+        covered_damage = (precision.scale(context,final_damage,location['zone_armor_multiplier'],stage='direct.coverage',minimum=1)
+            if precise else max(1, int(round(final_damage * location["zone_armor_multiplier"]))))
+        location["zone_armor_mitigated_damage"] = max(0, final_damage - covered_damage)
+        final_damage = covered_damage
+    # Basic/counter hits have an authoritative attacker-to-victim direction.
+    # Other callers opt in only when their single-target geometry supplies one.
+    if incoming_direction is None and attack_type in ("basic", "counter"):
+        incoming_direction = (source.position_x_cm - target.position_x_cm, source.position_z_cm - target.position_z_cm)
+    from app.services.combat_v2.vault_warden_defense_v2 import multiplier as warden_multiplier, scale_damage
+    factor, reason = warden_multiplier(target, int(context.current_tick),
+        zone=(location or {}).get("hit_zone"), incoming_direction=incoming_direction)
+    warden_modifier = None
+    if reason is not None:
+        before_warden = int(final_damage)
+        final_damage = scale_damage(before_warden, factor, precise=precise)
+        warden_modifier = {"reason": reason, "numerator": factor.numerator,
+            "denominator": factor.denominator, "damage_before": before_warden, "damage_after": int(final_damage)}
     damage_after_armor = int(final_damage)
     defense_block = 0
-    mitigated_amount = max(0, damage_after_crit - final_damage)
+    mitigated_amount = max(0, damage_before_mitigation - final_damage)
 
-    return DirectDamageResolution(
+    resolution = DirectDamageResolution(
+        hit_location=location,
+        warden_modifier=warden_modifier,
         outcome="hit",
         raw_power=normalized_raw_power,
         final_damage=final_damage,
         is_critical=is_critical,
         critical_multiplier=_CRIT_MULTIPLIER,
-        damage_after_crit=damage_after_crit,
+        damage_after_crit=damage_before_mitigation,
         armor_efficiency=armor_efficiency,
         damage_after_armor=damage_after_armor,
         defense_block=defense_block,
@@ -198,7 +303,21 @@ def resolve_direct_damage(
         evasion=evasion,
         critical_chance_pct=float(source.snapshot.critical_chance_pct),
         critical_resistance_pct=float(target.snapshot.critical_resistance_pct),
+        ambush=ambush,
+        ambush_multiplier=AMBUSH_DAMAGE_MULTIPLIER if ambush else 1.0,
+        target_was_unaware=ambush,
+        target_backpedaling=bool(target.is_backpedaling),
+        backpedal_defense_bonus_applied=backpedal_bonus_active,
+        backpedal_evasion_bonus_applied=backpedal_bonus_active,
     )
+
+    from app.services.combat_v2.guard_runtime import resolve_defense
+    result = resolve_defense(context=context, source=source, target=target, resolution=resolution,
+        attack_type=attack_type, skill_id=skill_id)
+    if precise and result.hit:
+        precision.pre_contact(context,source,target,result.final_damage,raw=result.raw_power,
+            zone=(result.hit_location or {}).get('hit_zone'),ability=skill_id,kind=attack_type)
+    return result
 
 
 def emit_attack_start_events(
@@ -253,6 +372,7 @@ def emit_attack_start_events(
     )
 
 
+@causal_producer
 def emit_damage_resolution_event(
     *,
     context: SimulationContext,
@@ -279,15 +399,44 @@ def emit_damage_resolution_event(
     )
     payload.update(resolution.payload())
     payload["remaining_hp"] = int(target.hp)
+    if resolution.hit_location is not None:
+        target.last_hit_zone = resolution.hit_location["hit_zone"]
+    # Legacy skill damage has no physical-impact declaration. Preserve its event
+    # contract; skills opt into physical reactions through canonical metadata.
+    impact_skill = next((item for item in source.snapshot.skills if item.skill_instance_id == skill_id), None)
+    has_hit_reaction = resolution.hit and target.hp > 0 and (
+        skill_id is None or (impact_skill is not None and "impact_multiplier" in impact_skill.metadata)
+        or bool((resolution.defense or {}).get("guard_break")))
+    impact = None
+    was_downed = target.is_downed
+    if has_hit_reaction:
+        payload["has_hit_reaction"] = True
     payload["missed"] = bool(resolution.missed)
     payload["dodged"] = bool(resolution.dodged)
     payload["was_missed"] = bool(resolution.missed)
     payload["was_dodged"] = bool(resolution.dodged)
+    if resolution.hit and resolution.ambush and context.perception_runtime is not None:
+        context.perception_runtime.reveal_attacker_to_victim(
+            context=context,
+            victim=target,
+            attacker=source,
+            reason="revealed_by_ambush_damage",
+        )
+        target.ambush_cooldowns_until_tick[source.snapshot.combatant_id] = (
+            int(context.current_tick) + _AMBUSH_REUSE_GRACE_TICKS
+        )
 
     if resolution.hit:
         event_type = CombatV2EventType.DAMAGE
         cinematic_tags = list(hit_cinematic_tags or ["hit"])
         animation_hint = "hit_react"
+        if int(resolution.final_damage) > 0:
+            tid = str(source.snapshot.team_id).strip().lower()
+            if tid in ("a", "b"):
+                prev = int(context.team_damage_total.get(tid, 0))
+                context.team_damage_total[tid] = prev + int(resolution.final_damage)
+            if context.first_damage_tick_recorded is None:
+                context.first_damage_tick_recorded = int(context.current_tick)
     elif resolution.dodged:
         event_type = CombatV2EventType.DODGE
         cinematic_tags = ["dodge"]
@@ -319,6 +468,34 @@ def emit_damage_resolution_event(
         cinematic_tags=cinematic_tags,
         presentation_hints=presentation_hints,
     )
+    if context.dodge_ledger is not None and attack_type == "basic":
+        context.dodge_ledger.resolved(attack_seq=source.attack_start_seq,event=context.events[-1],
+            source=source,target=target,resolution=resolution)
+    if context.observation is not None and attack_type == "basic":
+        from app.services.combat_v2.rational_math import active
+        context.observation.resolved(attack_seq=source.attack_start_seq, event=context.events[-1],
+            source=source, target=target, resolution=resolution, rational=active(context))
+
+    if resolution.hit:
+        from app.services.combat_v2.vault_warden_defense_v2 import sync_after_damage
+        sync_after_damage(context, target)
+
+    if has_hit_reaction:
+        from app.services.combat_v2.impact_runtime import apply_hit_reaction
+        impact = apply_hit_reaction(context=context, source=source, target=target,
+                           attack_variant=str(payload.get("attack_variant", "skill" if skill_id else "basic_cross")),
+                           is_critical=resolution.is_critical, skill=impact_skill, defense=resolution.defense,
+                           hit_location=resolution.hit_location)
+    if resolution.hit_location is not None:
+        from app.services.combat_v2.hit_location_runtime import apply_localized_effect
+        apply_localized_effect(context=context, source=source, target=target, location=resolution.hit_location,
+                               outcome=resolution.outcome, damage=resolution.final_damage)
+        context.record_decision_trace(actor=source, target=target.snapshot.combatant_id,
+            reason="hit_location_resolution", raw_payload={**resolution.hit_location, "attack_variant": payload.get("attack_variant", "skill")})
+        from app.services.combat_v2.trauma_runtime import apply_trauma
+        apply_trauma(context=context, source=source, target=target, resolution=resolution,
+                     impact=impact, knocked_down=target.is_downed and not was_downed,
+                     variant=str(payload.get("attack_variant", "skill")))
 
 
 def _base_attack_payload(
@@ -363,11 +540,13 @@ def _attack_start_presentation_hints(
     source_kind: str | None,
     payload: dict[str, Any],
 ) -> dict[str, Any]:
-    animation_hint = "basic_attack" if attack_type == "basic" else "cast"
-    if source_kind == "projectile":
-        animation_hint = "projectile_cast"
+    animation_hint = str(payload.get("animation_hint") or "").strip()
+    if not animation_hint:
+        animation_hint = "projectile_cast" if source_kind == "projectile" else ("basic_attack" if attack_type == "basic" else "cast")
 
     hints: dict[str, Any] = {"animation_hint": animation_hint}
+    if "attack_variant" in payload:
+        hints["attack_variant"] = payload["attack_variant"]
     if "effective_attack_interval_ticks" in payload:
         hints["effective_attack_interval_ticks"] = int(payload["effective_attack_interval_ticks"])
     elif "attack_interval_ticks" in payload:
@@ -392,6 +571,9 @@ def _avoided_result(
     crit_chance: float,
     source: CombatantRuntime,
     target: CombatantRuntime,
+    target_backpedaling: bool = False,
+    backpedal_defense_bonus_applied: bool = False,
+    backpedal_evasion_bonus_applied: bool = False,
 ) -> DirectDamageResolution:
     return DirectDamageResolution(
         outcome=outcome,
@@ -414,6 +596,9 @@ def _avoided_result(
         evasion=evasion,
         critical_chance_pct=float(source.snapshot.critical_chance_pct),
         critical_resistance_pct=float(target.snapshot.critical_resistance_pct),
+        target_backpedaling=target_backpedaling,
+        backpedal_defense_bonus_applied=backpedal_defense_bonus_applied,
+        backpedal_evasion_bonus_applied=backpedal_evasion_bonus_applied,
     )
 
 
@@ -431,9 +616,41 @@ def _avoidance_chances(*, accuracy: int, evasion: int, avoidance_chance: float) 
 
 
 def _crit_chance(*, source: CombatantRuntime, target: CombatantRuntime) -> float:
+    from app.services.combat_v2 import rational_runtime as rr
+    if rr.active(source): return rr.crit_chance(source.snapshot,target.snapshot)
     return compute_effective_crit_chance(source.snapshot, target.snapshot)
 
 
+def _backpedal_bonus_active(target: CombatantRuntime) -> bool:
+    return bool(
+        target.is_backpedaling
+        and target.backpedal_bonus_active
+        and not target.backpedal_blocked
+        and target.state != "dead"
+        and int(target.hp) > 0
+    )
+
+
+def _ambush_allowed(
+    *,
+    context: SimulationContext,
+    source: CombatantRuntime,
+    target: CombatantRuntime,
+    attack_type: str,
+) -> bool:
+    if str(attack_type).strip().lower() in {"hazard", "environment", "periodic"}:
+        return False
+    if source.snapshot.team_id == target.snapshot.team_id:
+        return False
+    if context.perception_runtime is None:
+        return False
+    if context.perception_runtime.is_enemy_visible(actor=target, enemy=source):
+        return False
+    cooldown_until = int(target.ambush_cooldowns_until_tick.get(source.snapshot.combatant_id, -1))
+    return int(context.current_tick) >= cooldown_until
+
+
+@causal_producer
 def _deterministic_roll(
     *,
     context: SimulationContext,
@@ -458,6 +675,8 @@ def _deterministic_roll(
     )
     digest = hashlib.sha256("|".join(parts).encode("utf-8")).digest()
     value = int.from_bytes(digest[:8], byteorder="big", signed=False)
+    from app.services.combat_v2 import rational_runtime as rr
+    if rr.active(context): return rr.quantize(rr.F(value,1 << 64),12)
     return round(float(value) / float(1 << 64), 12)
 
 

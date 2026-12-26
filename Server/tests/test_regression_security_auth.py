@@ -9,7 +9,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.database.models.craft import CraftQueue, CraftRecipe
-from app.database.models.models import Item, ItemType, ItemInstance, InventorySlot
+from app.database.models.models import Item, ItemType, ItemInstance, InventorySlot, Stash
 from app.database.models.user import User
 from app.services.auction import AuctionService
 from app.utils.jwt import create_access_token
@@ -31,6 +31,8 @@ async def test_auction_filters_invalid_params_do_not_500(
     async_session.add(item)
     await async_session.commit()
     await async_session.refresh(item)
+    async_session.add(Stash(user_id=test_user.id, item_id=item.id, quantity=1))
+    await async_session.commit()
     await AuctionService(async_session).create_auction(
         seller_id=test_user.id,
         item_id=item.id,
@@ -39,12 +41,12 @@ async def test_auction_filters_invalid_params_do_not_500(
         quantity=1,
     )
 
-    ok = await test_client.get("/auctions", headers=_auth(test_user_token))
+    ok = await test_client.get("/auctions/", headers=_auth(test_user_token))
     assert ok.status_code == 200
 
     # Invalid filter params should reject predictably (400) and must not crash (500).
     bad = await test_client.get(
-        "/auctions",
+        "/auctions/",
         params={"stash_item_type": "not-a-real-type"},
         headers=_auth(test_user_token),
     )
@@ -165,6 +167,7 @@ async def test_live_battle_requires_auth_and_admin_for_mutations(
     test_client: AsyncClient,
     test_user,
     test_user_token,
+    async_session,
 ):
     noauth_list = await test_client.get("/live-battles/")
     assert noauth_list.status_code in (401, 403)
@@ -172,9 +175,7 @@ async def test_live_battle_requires_auth_and_admin_for_mutations(
     authed_list = await test_client.get("/live-battles/", headers=_auth(test_user_token))
     assert authed_list.status_code == 200
 
-    # Create a non-admin token (existing test_user) and an admin token.
     non_admin = test_user_token
-    admin = create_access_token({"sub": str(test_user.id), "role": "admin"})
 
     # Create battle requires admin.
     denied = await test_client.post(
@@ -184,11 +185,30 @@ async def test_live_battle_requires_auth_and_admin_for_mutations(
     )
     assert denied.status_code in (401, 403)
 
-    # Admin may succeed or may fail due to missing payload expectations; must not be auth-denied.
+    test_user.role = "admin"
+    await async_session.commit()
+    admin = create_access_token({"sub": str(test_user.id), "role": "admin"})
     admin_resp = await test_client.post(
         "/live-battles/create",
         json={"heroes_a": [{"id": 1, "user_id": test_user.id}], "heroes_b": [{"id": 2, "user_id": test_user.id}]},
         headers=_auth(admin),
     )
-    assert admin_resp.status_code != 401
-    assert admin_resp.status_code != 403
+    assert admin_resp.status_code == 410
+    test_user.role = "user"
+    await async_session.commit()
+    for path in ("/live-battles/create", "/live-battles/create?required_role=user"):
+        denied = await test_client.post(path, headers=_auth(admin), json={"heroes_a": [], "heroes_b": []})
+        assert denied.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_demoted_operator_cannot_mutate_markets(test_client, test_user, async_session):
+    test_user.role = "admin"
+    await async_session.commit()
+    admin = create_access_token({"sub": str(test_user.id), "role": "admin"})
+    test_user.role = "user"
+    await async_session.commit()
+    denied = await test_client.post("/betting/markets", headers=_auth(admin),
+                                    json={"match_type": "pvp", "match_id": "demoted"})
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["code"] == "CURRENT_OPERATOR_REQUIRED"

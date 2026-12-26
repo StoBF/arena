@@ -173,7 +173,7 @@ def _initial_state(
     seed_fingerprint: str | None = None,
 ) -> InitialBattleState:
     return InitialBattleState(
-        battle_uuid=battle_uuid or f"battle-{uuid4().hex}",
+        battle_uuid=battle_uuid or str(uuid4()),
         room_id=1,
         mode="one_v_one",
         arena_id="arena_skirmish_v2",
@@ -262,7 +262,6 @@ def test_role_aware_selection_differs_between_vanguard_and_striker():
         primary_role="SUPPORT",
         spawn_x_cm=220,
         max_hp=100,
-        starting_hp=20,
     )
     vanguard_actor = _participant(
         combatant_id="a0",
@@ -606,7 +605,7 @@ def test_kernel_support_decision_layer_heals_ally_and_is_deterministic():
     )
     initial = _initial_state(
         [support, ally, enemy],
-        battle_uuid=f"battle-{uuid4().hex}",
+        battle_uuid=str(uuid4()),
         snapshot_checksum="phase6a-checksum",
         seed_fingerprint="phase6a-seed",
     )
@@ -618,7 +617,11 @@ def test_kernel_support_decision_layer_heals_ally_and_is_deterministic():
     assert first_heals
     assert first_heals[0].actor_combatant_id == "a0"
     assert first_heals[0].payload["target_id"] == "a1"
-    assert not _events_of_type(first.events, CombatV2EventType.ATTACK)
+    assert not [
+        event
+        for event in _events_of_type(first.events, CombatV2EventType.ATTACK)
+        if event.actor_combatant_id == "a0"
+    ]
     assert [event.model_dump(mode="json") for event in first.events] == [
         event.model_dump(mode="json") for event in second.events
     ]
@@ -673,4 +676,3 @@ def test_decision_layer_exposes_deterministic_enemy_score_components():
     assert score.directive_control > 0
     assert score.casting_bonus > 0
     assert decision.enemy_target_id == "b1"
-

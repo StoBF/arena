@@ -13,6 +13,12 @@ class ChatMessageOut(BaseModel):
     created_at: datetime = Field(...)
     nickname: Optional[str] = Field(None, description="Sender display name when available")
     username: Optional[str] = Field(None, description="Sender login name when available")
+    delivery_id: Optional[int] = Field(None, description="Private unread receipt, visible only to its recipient")
+
+
+class PrivateReadRequest(BaseModel):
+    sender_id: int = Field(..., strict=True, gt=0)
+    through_delivery_id: int = Field(..., strict=True, gt=0)
 
 
 class OfflineMessageOut(BaseModel):

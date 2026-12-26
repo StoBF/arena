@@ -1,0 +1,23 @@
+{
+  "command": [
+    "D:\\git\\arena\\.codex-tools\\godot-4.5-stable\\Godot_v4.5-stable_win64_console.exe",
+    "--headless",
+    "--path",
+    "D:\\git\\arena\\client",
+    "--log-file",
+    "D:\\git\\arena\\artifacts\\stage3_1-20261219-1805\\lessons-contract-read-1366x768-1797703742544767800\\godot.log",
+    "res://tests/test_stage3_lesson.tscn"
+  ],
+  "mode": "contract",
+  "action": "read",
+  "size": "1366x768",
+  "exit": 0,
+  "ssl_store": [],
+  "errors": [],
+  "provider": "Godot Input.parse_input_event; headless, no native or visual proof",
+  "checks": 42,
+  "failures": [],
+  "geometry": [],
+  "observed": {},
+  "passed": true
+}

@@ -70,13 +70,34 @@ def compile_hero_skills(
     )
 
     for skill_row in skill_rows:
-        compiled, row_warnings = compile_hero_skill(
-            hero_skill=skill_row,
-            tick_rate=tick_rate,
-            hero_id=int(getattr(hero, "id", 0) or 0) or None,
-            passive_context=passive_context,
-            strict_metadata=strict_metadata,
-        )
+        if hasattr(skill_row, "is_active") and not bool(getattr(skill_row, "is_active")):
+            warnings.append(
+                SkillCompileWarning(
+                    code="inactive_skill",
+                    message="Skipping inactive HeroSkill row during Combat V2 skill compilation.",
+                    hero_id=int(getattr(hero, "id", 0) or 0) or None,
+                    skill_instance_id=int(getattr(skill_row, "id", 0) or 0) or None,
+                )
+            )
+            continue
+        try:
+            compiled, row_warnings = compile_hero_skill(
+                hero_skill=skill_row,
+                tick_rate=tick_rate,
+                hero_id=int(getattr(hero, "id", 0) or 0) or None,
+                passive_context=passive_context,
+                strict_metadata=strict_metadata,
+            )
+        except (TypeError, ValueError) as exc:
+            warnings.append(
+                SkillCompileWarning(
+                    code="skill_compile_error",
+                    message=str(exc),
+                    hero_id=int(getattr(hero, "id", 0) or 0) or None,
+                    skill_instance_id=int(getattr(skill_row, "id", 0) or 0) or None,
+                )
+            )
+            continue
         compiled_skills.append(compiled)
         warnings.extend(row_warnings)
 
@@ -176,14 +197,30 @@ def compile_hero_skill(
             effects.append(compiled_effect)
 
     if not raw_effects:
-        warnings.append(
-            SkillCompileWarning(
-                code="skill_missing_effect_rows",
-                message="Skill compiled without HeroSkillEffect rows; effects=[] retained intentionally.",
-                hero_id=hero_id,
-                skill_instance_id=skill_instance_id,
-            )
+        fallback_effect = _fallback_effect_from_catalog_power(
+            hero_skill=hero_skill,
+            catalog=catalog,
+            skill_instance_id=skill_instance_id,
         )
+        if fallback_effect is not None:
+            effects.append(fallback_effect)
+            warnings.append(
+                SkillCompileWarning(
+                    code="skill_missing_effect_rows",
+                    message="Skill had no HeroSkillEffect rows; derived damage:health effect from catalog/instance power.",
+                    hero_id=hero_id,
+                    skill_instance_id=skill_instance_id,
+                )
+            )
+        else:
+            warnings.append(
+                SkillCompileWarning(
+                    code="skill_missing_effect_rows",
+                    message="Skill compiled without HeroSkillEffect rows; effects=[] retained intentionally.",
+                    hero_id=hero_id,
+                    skill_instance_id=skill_instance_id,
+                )
+            )
     elif not effects:
         warnings.append(
             SkillCompileWarning(
@@ -437,6 +474,41 @@ def _parse_json_mapping(
         )
     )
     return {}
+
+
+def _fallback_effect_from_catalog_power(
+    *,
+    hero_skill: HeroSkill,
+    catalog,
+    skill_instance_id: int,
+) -> CompiledEffect | None:
+    target_team = _normalize_enum_text(getattr(catalog, "target_team", None), fallback="ENEMY")
+    target_type = _normalize_enum_text(getattr(catalog, "target_type", None), fallback="SINGLE")
+    family = _normalize_enum_text(getattr(catalog, "skill_family", None), fallback="COMBAT")
+    if target_team != "ENEMY" or target_type not in {"SINGLE", "AOE"}:
+        return None
+    if family not in {"COMBAT", "CONTROL", "DEBUFF"}:
+        return None
+    magnitude = _coerce_int(
+        _prefer_instance_value(
+            getattr(hero_skill, "power_value", None),
+            getattr(catalog, "power_base", None),
+        ),
+        default=0,
+    )
+    if magnitude <= 0:
+        return None
+    return CompiledEffect(
+        effect_row_id=None,
+        effect_type="damage",
+        effect_target="health",
+        magnitude=float(magnitude),
+        duration_ticks=0,
+        tick_interval_ticks=None,
+        max_stacks=1,
+        stack_policy="refresh",
+        payload={"derived_from": "catalog_power", "source_skill_id": int(skill_instance_id)},
+    )
 
 
 def _extract_passive_skill_overrides(

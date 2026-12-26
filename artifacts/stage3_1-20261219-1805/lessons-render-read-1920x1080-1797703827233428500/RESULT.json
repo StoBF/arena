@@ -1,0 +1,423 @@
+{
+  "command": [
+    "D:\\git\\arena\\.codex-tools\\godot-4.5-stable\\Godot_v4.5-stable_win64.exe",
+    "--windowed",
+    "--position",
+    "-12000,-12000",
+    "--resolution",
+    "256x192",
+    "--single-window",
+    "--disable-render-loop",
+    "--audio-driver",
+    "Dummy",
+    "--rendering-method",
+    "gl_compatibility",
+    "--path",
+    "D:\\git\\arena\\client",
+    "--log-file",
+    "D:\\git\\arena\\artifacts\\stage3_1-20261219-1805\\lessons-render-read-1920x1080-1797703827233428500\\godot.log",
+    "res://tests/test_stage3_lesson.tscn"
+  ],
+  "mode": "render",
+  "action": "read",
+  "size": "1920x1080",
+  "exit": 0,
+  "ssl_store": [],
+  "errors": [],
+  "provider": "Godot GL SubViewport, scripted press, controlled server replies; no desktop or physical input",
+  "checks": 350,
+  "failures": [],
+  "geometry": [
+    {
+      "controls": [
+        [
+          "LessonAccept",
+          590.0,
+          632.0,
+          181.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          1132.0,
+          632.0,
+          95.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1237.0,
+          632.0,
+          93.0,
+          44.0
+        ]
+      ],
+      "png": "uk-offer.png",
+      "state": "uk-offer",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonCancel",
+          590.0,
+          631.0,
+          143.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          1132.0,
+          631.0,
+          95.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1237.0,
+          631.0,
+          93.0,
+          44.0
+        ]
+      ],
+      "png": "uk-queue.png",
+      "state": "uk-queue",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonRevisions",
+          590.0,
+          739.0,
+          127.0,
+          44.0
+        ],
+        [
+          "LessonRestore",
+          727.0,
+          739.0,
+          169.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          1132.0,
+          739.0,
+          95.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1237.0,
+          739.0,
+          93.0,
+          44.0
+        ]
+      ],
+      "png": "uk-result.png",
+      "state": "uk-result",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonRefresh",
+          1132.0,
+          726.0,
+          95.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1237.0,
+          726.0,
+          93.0,
+          44.0
+        ]
+      ],
+      "png": "uk-retained.png",
+      "state": "uk-retained",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonAccept",
+          590.0,
+          632.0,
+          182.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          1137.0,
+          632.0,
+          93.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1240.0,
+          632.0,
+          90.0,
+          44.0
+        ]
+      ],
+      "png": "pl-offer.png",
+      "state": "pl-offer",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonCancel",
+          590.0,
+          631.0,
+          123.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          1137.0,
+          631.0,
+          93.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1240.0,
+          631.0,
+          90.0,
+          44.0
+        ]
+      ],
+      "png": "pl-queue.png",
+      "state": "pl-queue",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonRevisions",
+          590.0,
+          739.0,
+          133.0,
+          44.0
+        ],
+        [
+          "LessonRestore",
+          733.0,
+          739.0,
+          153.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          1137.0,
+          739.0,
+          93.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1240.0,
+          739.0,
+          90.0,
+          44.0
+        ]
+      ],
+      "png": "pl-result.png",
+      "state": "pl-result",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonRefresh",
+          1137.0,
+          726.0,
+          93.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1240.0,
+          726.0,
+          90.0,
+          44.0
+        ]
+      ],
+      "png": "pl-retained.png",
+      "state": "pl-retained",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonAccept",
+          590.0,
+          632.0,
+          149.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          1157.0,
+          632.0,
+          89.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1256.0,
+          632.0,
+          74.0,
+          44.0
+        ]
+      ],
+      "png": "en-offer.png",
+      "state": "en-offer",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonCancel",
+          590.0,
+          631.0,
+          131.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          1157.0,
+          631.0,
+          89.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1256.0,
+          631.0,
+          74.0,
+          44.0
+        ]
+      ],
+      "png": "en-queue.png",
+      "state": "en-queue",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonRevisions",
+          590.0,
+          739.0,
+          107.0,
+          44.0
+        ],
+        [
+          "LessonRestore",
+          707.0,
+          739.0,
+          130.0,
+          44.0
+        ],
+        [
+          "LessonRefresh",
+          1157.0,
+          739.0,
+          89.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1256.0,
+          739.0,
+          74.0,
+          44.0
+        ]
+      ],
+      "png": "en-result.png",
+      "state": "en-result",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    },
+    {
+      "controls": [
+        [
+          "LessonRefresh",
+          1157.0,
+          726.0,
+          89.0,
+          44.0
+        ],
+        [
+          "LessonClose",
+          1256.0,
+          726.0,
+          74.0,
+          44.0
+        ]
+      ],
+      "png": "en-retained.png",
+      "state": "en-retained",
+      "viewport": [
+        1920.0,
+        1080.0
+      ]
+    }
+  ],
+  "observed": {
+    "device": "Quadro K3000M",
+    "driver": "Windows"
+  },
+  "captures": [
+    "en-offer.png",
+    "en-queue.png",
+    "en-result.png",
+    "en-retained.png",
+    "pl-offer.png",
+    "pl-queue.png",
+    "pl-result.png",
+    "pl-retained.png",
+    "uk-offer.png",
+    "uk-queue.png",
+    "uk-result.png",
+    "uk-retained.png"
+  ],
+  "passed": true
+}

@@ -1,0 +1,126 @@
+{
+  "arena_id": "signal_ring_v1",
+  "arena_version": 1,
+  "checksum": "sha256:7c9431798a7ff7185044d045a8ab8a1ff3e495035032d231842fa126228aff2f",
+  "units": "cm",
+  "bounds": {
+    "min_x": -900,
+    "max_x": 900,
+    "min_z": -700,
+    "max_z": 700
+  },
+  "spawn_zones": [
+    {
+      "id": "team_a_spawn",
+      "shape": "rect",
+      "tags": [
+        "spawn",
+        "team_a"
+      ],
+      "metadata": {},
+      "min_x": -740,
+      "max_x": -560,
+      "min_z": -150,
+      "max_z": 150,
+      "team": "A",
+      "facing_deg": 0,
+      "slot_order": "center_out"
+    },
+    {
+      "id": "team_b_spawn",
+      "shape": "rect",
+      "tags": [
+        "spawn",
+        "team_b"
+      ],
+      "metadata": {},
+      "min_x": 560,
+      "max_x": 740,
+      "min_z": -150,
+      "max_z": 150,
+      "team": "B",
+      "facing_deg": 180,
+      "slot_order": "center_out"
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "northwest_low_block",
+      "shape": "rect",
+      "tags": [
+        "blocking",
+        "vision_blocking",
+        "projectile_blocking"
+      ],
+      "metadata": {},
+      "min_x": -380,
+      "max_x": -120,
+      "min_z": -420,
+      "max_z": -300
+    },
+    {
+      "id": "southeast_low_block",
+      "shape": "rect",
+      "tags": [
+        "blocking",
+        "vision_blocking",
+        "projectile_blocking"
+      ],
+      "metadata": {},
+      "min_x": 120,
+      "max_x": 380,
+      "min_z": 300,
+      "max_z": 420
+    }
+  ],
+  "terrain_zones": [],
+  "cover_zones": [],
+  "elevation_zones": [],
+  "water_zones": [],
+  "hazard_zones": [],
+  "jumpable_barriers": [
+    {
+      "id": "link_northwest",
+      "shape": "segment",
+      "tags": [
+        "barrier.jumpable",
+        "link.bidirectional",
+        "obstacle.northwest_low_block",
+        "jump.arc_height_cm.80",
+        "jump.height_cm.30"
+      ],
+      "metadata": {},
+      "x1": -250,
+      "z1": -520,
+      "x2": -250,
+      "z2": -200,
+      "thickness_cm": 1,
+      "difficulty": 1,
+      "stamina_cost": 5
+    },
+    {
+      "id": "link_southeast",
+      "shape": "segment",
+      "tags": [
+        "barrier.jumpable",
+        "link.bidirectional",
+        "obstacle.southeast_low_block",
+        "jump.arc_height_cm.80",
+        "jump.height_cm.30"
+      ],
+      "metadata": {},
+      "x1": 250,
+      "z1": 520,
+      "x2": 250,
+      "z2": 200,
+      "thickness_cm": 1,
+      "difficulty": 1,
+      "stamina_cost": 5
+    }
+  ],
+  "search_waypoints": [],
+  "client_metadata": {
+    "godot_scene": "res://scenes/combat/arenas/signal_ring_v1.tscn",
+    "authoring_source": "canonical_server_json"
+  }
+}

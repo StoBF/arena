@@ -1,7 +1,8 @@
 pydantic>=2.0
 fastapi
 uvicorn[standard]
-sqlalchemy
+sqlalchemy[asyncio]
+greenlet>=3.1,<4
 asyncpg
 python-jose
 passlib[bcrypt]
@@ -9,3 +10,4 @@ aiosqlite
 slowapi
 python-dotenv
 faker
+PyYAML>=6.0,<7

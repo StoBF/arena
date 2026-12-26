@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/presentation/interactive_replay_driver.gd" id="1_replay_driver"]
+
+[node name="Phase2FRaidReplayDriver" type="Node"]
+script = ExtResource("1_replay_driver")

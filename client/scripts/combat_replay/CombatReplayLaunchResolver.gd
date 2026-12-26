@@ -4,6 +4,7 @@ extends RefCounted
 ## preserving injected/result replay payloads. Debug fixture fallback is explicit.
 
 const USE_DEBUG_FIXTURE_FALLBACK := false
+const ReplayCompatibilityScript := preload("res://scripts/combat_replay/ReplayCompatibility.gd")
 
 var _manifest_fetcher: Callable
 var _events_fetcher: Callable
@@ -53,6 +54,14 @@ func resolve_launch_payload(
 		)
 
 	var battle_uuid: String = _extract_battle_uuid(manifest_response, manifest)
+	var expected_id := str(result_payload.get("battle_uuid", ""))
+	if expected_id.is_empty() and result_payload.get("execution") is Dictionary:
+		expected_id = str(result_payload.execution.get("battle_uuid", ""))
+	if (int(result_payload.get("room_id", room_id)) != room_id
+			or not _same_battle(manifest_response, room_id, battle_uuid)
+			or not _same_battle(manifest, room_id, battle_uuid)
+			or (not expected_id.is_empty() and expected_id != battle_uuid)):
+		return {"ok": false, "code": "REPLAY_IDENTITY_CHANGED"}
 	if battle_uuid == "":
 		return _apply_fallback_reason(
 			room_id,
@@ -60,7 +69,26 @@ func resolve_launch_payload(
 			"Replay manifest response was missing battle_uuid.",
 		)
 
+	# Compatibility is checked before requesting the potentially large event
+	# stream.  Minimal injected debug responses predate the version contract and
+	# are left to the loader's explicit bounded legacy adapter.
+	var compatibility: Dictionary = ReplayCompatibilityScript.new().evaluate_manifest(manifest)
+	var compatibility_code := str(compatibility.get("code", ""))
+	if not bool(compatibility.get("ok", false)) and compatibility_code != ReplayCompatibilityScript.VERSION_MISSING:
+		print("[CombatReplayLaunchResolver] Replay manifest rejected before event download code=%s error=%s" % [
+			compatibility_code,
+			str(compatibility.get("error", compatibility.get("message", "Replay compatibility failed."))),
+		])
+		return {
+			"ok": false,
+			"code": compatibility_code,
+			"error": str(compatibility.get("error", compatibility.get("message", "Replay compatibility failed."))),
+			"compatibility": compatibility,
+		}
+
 	var events_response: Dictionary = await _request_replay_events(battle_uuid)
+	if not _same_battle(events_response, room_id, battle_uuid):
+		return {"ok": false, "code": "REPLAY_IDENTITY_CHANGED"}
 	if not bool(events_response.get("ok", false)):
 		return _apply_fallback_reason(
 			room_id,
@@ -76,6 +104,8 @@ func resolve_launch_payload(
 
 	var checkpoints_payload: Variant = null
 	var checkpoints_response: Dictionary = await _request_replay_checkpoints(battle_uuid)
+	if not _same_battle(checkpoints_response, room_id, battle_uuid):
+		return {"ok": false, "code": "REPLAY_IDENTITY_CHANGED"}
 	if bool(checkpoints_response.get("ok", false)):
 		if _has_checkpoints_payload(checkpoints_response):
 			checkpoints_payload = checkpoints_response
@@ -98,6 +128,12 @@ func resolve_launch_payload(
 		events_response,
 		checkpoints_payload,
 	)
+
+
+static func _same_battle(packet: Dictionary, room_id: int, battle_uuid: String) -> bool:
+	if packet.has("battle_uuid") and str(packet.battle_uuid) != battle_uuid:
+		return false
+	return packet.get("room_id") == null or int(packet.room_id) == room_id
 
 
 func _request_room_replay_manifest(room_id: int) -> Dictionary:
@@ -182,7 +218,27 @@ func _request_or_invoke(fetcher: Callable, path: String, argument: Variant) -> D
 			"ok": false,
 			"error": "Injected replay fetcher did not return a Dictionary.",
 		}
-	return await NetworkManager.get_json(path)
+	var network_manager: Object = _get_network_manager()
+	if network_manager == null:
+		return {
+			"ok": false,
+			"error": "NetworkManager autoload is unavailable.",
+		}
+	var response: Variant = await network_manager.call("get_json", path)
+	if response is Dictionary:
+		return (response as Dictionary).duplicate(true)
+	return {
+		"ok": false,
+		"error": "NetworkManager.get_json did not return a Dictionary.",
+	}
+
+
+func _get_network_manager() -> Object:
+	var main_loop: MainLoop = Engine.get_main_loop()
+	var scene_tree: SceneTree = main_loop as SceneTree
+	if scene_tree == null or scene_tree.root == null:
+		return null
+	return scene_tree.root.get_node_or_null("NetworkManager")
 
 
 func _build_backend_launch_payload(
@@ -250,7 +306,7 @@ func _apply_fallback_reason(room_id: int, fallback_payload: Dictionary, failure_
 
 func _extract_manifest_dict(response: Dictionary) -> Dictionary:
 	var manifest_variant: Variant = response.get("manifest", {})
-	if manifest_variant is Dictionary:
+	if manifest_variant is Dictionary and not manifest_variant.is_empty():
 		return (manifest_variant as Dictionary).duplicate(true)
 	if response.has("battle_uuid") and response.has("summary"):
 		return response.duplicate(true)

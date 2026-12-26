@@ -1,5 +1,9 @@
 extends RefCounted
 
+const AnatomyContract := preload("res://scripts/combat_replay/ReplayAnatomyContract.gd")
+const CombatArenaRegistryScript := preload("res://scripts/combat_replay/CombatArenaRegistry.gd")
+const ReplayCompatibilityScript := preload("res://scripts/combat_replay/ReplayCompatibility.gd")
+
 ## Normalizes Combat V2 replay inputs for the debug viewer.
 
 
@@ -9,9 +13,57 @@ func load_replay_package(
 	checkpoint_input: Variant = null,
 ) -> Dictionary:
 	var manifest_raw: Variant = _parse_input(manifest_input, "manifest")
+	if manifest_raw is Dictionary:
+		var recovery_error := preload("res://scripts/combat_replay/ReplayRaidContract.gd").recovery_error(manifest_raw, _parse_input(event_chunk_input, "events"), _parse_input(checkpoint_input, "checkpoints", []))
+		if recovery_error != "":
+			return _rejected_package(manifest_raw, {}, ReplayCompatibilityScript.error("INVALID_TERMINAL_RECOVERY", recovery_error))
+		var profile_error := preload("res://scripts/combat_replay/ReplayRaidContract.gd").manifest_error(manifest_raw)
+		if profile_error != "":
+			return _rejected_package(manifest_raw, {}, ReplayCompatibilityScript.error("REPLAY_SCHEMA_UNSUPPORTED", profile_error))
+		if manifest_raw.get("combat_profile") in ["raid_full_hero_v2_precision_v1", "raid_full_hero_v2_precision_v2"]:
+			var numeric_contract = preload("res://scripts/combat_replay/ReplayRaidContract.gd")
+			if not numeric_contract.public_tree_safe(_parse_input(event_chunk_input, "events")) or not numeric_contract.public_tree_safe(_parse_input(checkpoint_input, "checkpoints")):
+				return _rejected_package(manifest_raw, {}, ReplayCompatibilityScript.error("UNSAFE_SERIALIZATION", "Unsafe precision replay number."))
+		var anatomy_error := AnatomyContract.manifest_error(manifest_raw)
+		if anatomy_error == "" and manifest_raw.get("anatomy_version", 1) == 2:
+			var roster: Array = []
+			for participant in manifest_raw.initial_state.participants:
+				roster.append(participant.combatant_id)
+			anatomy_error = AnatomyContract.rows_error(_parse_input(event_chunk_input, "events"), "events", roster)
+			if anatomy_error == "":
+				anatomy_error = AnatomyContract.rows_error(_parse_input(checkpoint_input, "checkpoints"), "checkpoints", roster)
+		if anatomy_error != "":
+			return _rejected_package(manifest_raw, {}, ReplayCompatibilityScript.error("MALFORMED_ANATOMY", anatomy_error))
 	var manifest: Dictionary = _normalize_manifest(manifest_raw)
 	var initial_state: Dictionary = _normalize_initial_state(manifest.get("initial_state", {}))
+	if manifest_raw is Dictionary and manifest_raw.get("terminal_recovery") != null:
+		manifest["terminal_recovery"] = manifest_raw.terminal_recovery.duplicate(true)
 	manifest["initial_state"] = initial_state
+	var compatibility: Dictionary = ReplayCompatibilityScript.new().evaluate_manifest(manifest)
+	if not bool(compatibility.get("ok", false)):
+		var compatibility_error: String = str(compatibility.get("error", compatibility.get("message", "Replay compatibility validation failed.")))
+		push_error("[CombatReplayLoader] %s code=%s" % [compatibility_error, str(compatibility.get("code", "UNKNOWN"))])
+		return _rejected_package(manifest, initial_state, compatibility)
+	for warning in compatibility.get("warnings", []):
+		push_warning("[CombatReplayLoader] %s" % str(warning))
+	var arena_contract: Dictionary = CombatArenaRegistryScript.new().validate_replay_arena(
+		str(manifest.get("arena_id", initial_state.get("arena_id", ""))),
+		int(manifest.get("arena_version", initial_state.get("arena_version", 0))),
+		str(manifest.get("arena_checksum", initial_state.get("arena_checksum", ""))),
+	)
+	if not bool(arena_contract.get("ok", false)):
+		var contract_error: String = str(arena_contract.get("error", "Replay arena contract validation failed."))
+		push_error("[CombatReplayLoader] %s" % contract_error)
+		var contract_code := ReplayCompatibilityScript.ARENA_CHECKSUM_MISMATCH
+		if int(manifest.get("arena_schema_version", 1)) != ReplayCompatibilityScript.CURRENT_ARENA_SCHEMA_VERSION:
+			contract_code = ReplayCompatibilityScript.ARENA_SCHEMA_UNSUPPORTED
+		return _rejected_package(manifest, initial_state, ReplayCompatibilityScript.error(contract_code, contract_error, "arena_checksum"))
+	var raw_initial: Dictionary = _first_dict(_as_dictionary(manifest_raw), ["initial_state", "initialState"], {})
+	var identity_contract: Dictionary = CombatArenaRegistryScript.new().validate_manifest_initial_identity(manifest, raw_initial)
+	if not bool(identity_contract.get("ok", false)):
+		var identity_error := str(identity_contract.get("error", "Replay arena identity mismatch."))
+		push_error("[CombatReplayLoader] %s" % identity_error)
+		return _rejected_package(manifest, initial_state, ReplayCompatibilityScript.error(ReplayCompatibilityScript.ARENA_CHECKSUM_MISMATCH, identity_error, "arena_id"))
 
 	var summary: Dictionary = _normalize_summary(manifest.get("summary", {}))
 	manifest["summary"] = summary
@@ -27,6 +79,19 @@ func load_replay_package(
 		_parse_input(checkpoint_input, "checkpoint payload", []),
 		battle_uuid,
 	)
+	var traversal_enabled := bool(compatibility.get("arena_traversal_v1", false))
+	var event_compatibility: Dictionary = ReplayCompatibilityScript.new().validate_events(events, int(manifest.get("event_schema_version", 1)), traversal_enabled)
+	if not bool(event_compatibility.get("ok", false)):
+		push_error("[CombatReplayLoader] %s" % str(event_compatibility.get("error", "Replay event validation failed.")))
+		return _rejected_package(manifest, initial_state, event_compatibility)
+	var checkpoint_compatibility: Dictionary = ReplayCompatibilityScript.new().validate_checkpoints(checkpoints, compatibility)
+	if not bool(checkpoint_compatibility.get("ok", false)):
+		push_error("[CombatReplayLoader] %s" % str(checkpoint_compatibility.get("error", "Replay checkpoint validation failed.")))
+		return _rejected_package(manifest, initial_state, checkpoint_compatibility)
+	if traversal_enabled:
+		var traversal_validation: Dictionary = preload("res://scripts/combat_replay/ReplayTraversalContract.gd").new().validate_candidate(manifest, events, checkpoints, arena_contract)
+		if not bool(traversal_validation.get("ok", false)):
+			return _rejected_package(manifest, initial_state, ReplayCompatibilityScript.error(ReplayCompatibilityScript.MALFORMED_EVENT_PAYLOAD, str(traversal_validation.get("error", "Invalid traversal replay."))))
 
 	if summary.get("battle_uuid", "") == "":
 		summary["battle_uuid"] = battle_uuid
@@ -63,6 +128,7 @@ func load_replay_package(
 		push_warning("[CombatReplayLoader] %s" % warning)
 
 	return {
+		"ok": true,
 		"manifest": manifest,
 		"initial_state": initial_state,
 		"summary": summary,
@@ -70,6 +136,22 @@ func load_replay_package(
 		"checkpoints": checkpoints,
 		"world_bounds_cm": _derive_world_bounds_cm(initial_state, events, checkpoints),
 		"warnings": warnings,
+		"arena_contract": arena_contract,
+		"compatibility": compatibility,
+	}
+
+
+func _rejected_package(manifest: Dictionary, initial_state: Dictionary, failure: Dictionary) -> Dictionary:
+	return {
+		"ok": false,
+		"error": str(failure.get("error", failure.get("message", "Replay compatibility validation failed."))),
+		"code": str(failure.get("code", "REPLAY_UNSUPPORTED")),
+		"compatibility": failure.duplicate(true),
+		"manifest": manifest,
+		"initial_state": initial_state,
+		"events": [],
+		"checkpoints": [],
+		"warnings": [],
 	}
 
 
@@ -121,8 +203,14 @@ func _normalize_manifest(raw_manifest: Variant) -> Dictionary:
 	var arena_version: int = max(1, _first_int(source, ["arena_version", "arenaVersion"], int(initial_state.get("arena_version", 1))))
 	var arena_checksum: String = _first_string(source, ["arena_checksum", "arenaChecksum"], initial_state.get("arena_checksum", ""))
 	var tick_rate: int = max(1, _first_int(source, ["tick_rate", "tickRate"], int(initial_state.get("tick_rate", 1))))
+	var version_presence := {
+		"replay_schema_version": source.has("replay_schema_version") or source.has("replaySchemaVersion"),
+		"event_schema_version": source.has("event_schema_version") or source.has("eventSchemaVersion"),
+		"checkpoint_schema_version": source.has("checkpoint_schema_version") or source.has("checkpointSchemaVersion"),
+		"arena_schema_version": source.has("arena_schema_version") or source.has("arenaSchemaVersion"),
+	}
 
-	return {
+	var result: Dictionary = {
 		"schema_version": max(1, _first_int(source, ["schema_version", "schemaVersion"], 1)),
 		"battle_uuid": battle_uuid,
 		"room_id": _first_nullable_int(source, ["room_id", "roomId"], initial_state.get("room_id", null)),
@@ -131,7 +219,11 @@ func _normalize_manifest(raw_manifest: Variant) -> Dictionary:
 		"arena_version": arena_version,
 		"arena_checksum": arena_checksum,
 		"sim_version": _first_string(source, ["sim_version", "simVersion"], initial_state.get("sim_version", "combat_v2_debug")),
+		"engine_version": _first_string(source, ["engine_version", "engineVersion"], initial_state.get("engine_version", "")),
 		"event_schema_version": max(1, _first_int(source, ["event_schema_version", "eventSchemaVersion"], int(initial_state.get("event_schema_version", 1)))),
+		"replay_schema_version": max(1, _first_int(source, ["replay_schema_version", "replaySchemaVersion"], int(initial_state.get("replay_schema_version", 1)))),
+		"checkpoint_schema_version": _first_int(source, ["checkpoint_schema_version", "checkpointSchemaVersion"], int(initial_state.get("checkpoint_schema_version", 1))),
+		"arena_schema_version": max(1, _first_int(source, ["arena_schema_version", "arenaSchemaVersion"], int(initial_state.get("arena_schema_version", arena_version)))),
 		"tick_rate": tick_rate,
 		"seed_fingerprint": _first_string(source, ["seed_fingerprint", "seedFingerprint"], initial_state.get("seed_fingerprint", "debug-seed")),
 		"snapshot_checksum": _first_string(source, ["snapshot_checksum", "snapshotChecksum"], initial_state.get("snapshot_checksum", "debug-snapshot")),
@@ -140,7 +232,12 @@ func _normalize_manifest(raw_manifest: Variant) -> Dictionary:
 		"event_count": max(0, _first_int(source, ["event_count", "eventCount"], 0)),
 		"checkpoint_ticks": _to_int_array(source.get("checkpoint_ticks", [])),
 		"presentation_defaults": _first_dict(source, ["presentation_defaults", "presentationDefaults"], {}),
+		"_version_presence": version_presence,
 	}
+	for key in ["anatomy_version", "zone_order", "combat_profile", "required_capabilities"]:
+		if source.has(key):
+			result[key] = source[key]
+	return result
 
 
 func _normalize_initial_state(raw_state: Variant) -> Dictionary:
@@ -166,15 +263,22 @@ func _normalize_initial_state(raw_state: Variant) -> Dictionary:
 			"spawn_z_cm": _first_int(participant, ["spawn_z_cm", "spawnZCm", "position_z_cm", "positionZcm"], 0),
 			"spawn_facing_deg": _first_int(participant, ["spawn_facing_deg", "spawnFacingDeg", "facing_deg", "facingDeg"], 0),
 			"skills": _first_array(participant, ["skills"], []),
+			# Client-only diagnostics are already persisted as part of the immutable
+			# Combat V2 participant snapshot. Preserve them for visual resolvers;
+			# they do not participate in compatibility, state, or event authority.
+			"snapshot_diagnostics": _first_dict(participant, ["snapshot_diagnostics", "snapshotDiagnostics"], {}),
 		}
 		if normalized["display_name"] == "":
 			normalized["display_name"] = "%s/%s" % [
 				str(normalized["combatant_id"]),
 				str(normalized["hero_id"]),
 			]
+		for key in ["anatomy_version", "zone_order", "zone_trauma", "injuries", "hero_stat_contract", "health_base", "stamina_base", "defense_base", "vision_base", "speed_base", "agility_base", "luck_base", "willpower_base", "equipment_bonus", "perk_bonus"]:
+			if participant.has(key):
+				normalized[key] = participant[key]
 		participants.append(normalized)
 
-	return {
+	var result: Dictionary = {
 		"schema_version": max(1, _first_int(source, ["schema_version", "schemaVersion"], 1)),
 		"battle_uuid": _first_string(source, ["battle_uuid", "battleUuid"], ""),
 		"room_id": _first_nullable_int(source, ["room_id", "roomId"], null),
@@ -184,8 +288,11 @@ func _normalize_initial_state(raw_state: Variant) -> Dictionary:
 		"arena_checksum": _first_string(source, ["arena_checksum", "arenaChecksum"], ""),
 		"tick_rate": max(1, _first_int(source, ["tick_rate", "tickRate"], 1)),
 		"sim_version": _first_string(source, ["sim_version", "simVersion"], "combat_v2_debug"),
+		"engine_version": _first_string(source, ["engine_version", "engineVersion"], ""),
 		"event_schema_version": max(1, _first_int(source, ["event_schema_version", "eventSchemaVersion"], 1)),
 		"replay_schema_version": max(1, _first_int(source, ["replay_schema_version", "replaySchemaVersion"], 1)),
+		"checkpoint_schema_version": _first_int(source, ["checkpoint_schema_version", "checkpointSchemaVersion"], 1),
+		"arena_schema_version": max(1, _first_int(source, ["arena_schema_version", "arenaSchemaVersion"], int(source.get("arena_version", 1)))),
 		"snapshot_checksum": _first_string(source, ["snapshot_checksum", "snapshotChecksum"], "debug-snapshot"),
 		"seed_fingerprint": _first_string(source, ["seed_fingerprint", "seedFingerprint"], "debug-seed"),
 		"team_a_user_ids": _to_int_array(source.get("team_a_user_ids", [])),
@@ -194,6 +301,10 @@ func _normalize_initial_state(raw_state: Variant) -> Dictionary:
 		"participants": participants,
 		"build_warnings": _to_string_array(source.get("build_warnings", [])),
 	}
+	for key in ["anatomy_version", "zone_order", "combat_profile", "required_capabilities"]:
+		if source.has(key):
+			result[key] = source[key]
+	return result
 
 
 func _normalize_summary(raw_summary: Variant) -> Dictionary:
@@ -202,7 +313,7 @@ func _normalize_summary(raw_summary: Variant) -> Dictionary:
 		"schema_version": max(1, _first_int(source, ["schema_version", "schemaVersion"], 1)),
 		"battle_uuid": _first_string(source, ["battle_uuid", "battleUuid"], ""),
 		"status": _first_string(source, ["status"], "completed"),
-		"winner_team": _first_string(source, ["winner_team", "winnerTeam"], ""),
+		"winner_team": source.get("winner_team") if _first_int(source, ["schema_version"], 1) == 3 else _first_string(source, ["winner_team", "winnerTeam"], ""),
 		"total_ticks": max(0, _first_int(source, ["total_ticks", "totalTicks"], 0)),
 		"total_events": max(0, _first_int(source, ["total_events", "totalEvents"], 0)),
 		"team_a_survivor_ids": _to_string_array(source.get("team_a_survivor_ids", [])),
@@ -243,13 +354,17 @@ func _normalize_events(
 		if not (raw_event is Dictionary):
 			continue
 		var event_dict: Dictionary = raw_event
-		var payload: Dictionary = _first_dict(event_dict, ["payload", "data"], {})
+		# The canonical Raid HTTP projection serializes SQLAlchemy JSON columns
+		# with their durable *_json names.  Accept those names here while keeping
+		# the normalized Replay contract stable for every caller.
+		var payload: Dictionary = _first_dict(event_dict, ["payload", "payload_json", "data"], {})
 		var tick: int = max(0, _first_int(event_dict, ["tick"], 0))
 		var event_time_ms: int = _first_int(event_dict, ["time_ms", "timeMs"], tick * 1000 / max(1, tick_rate))
 		var target_ids: Array[String] = _extract_target_ids(event_dict, payload)
 		var actor_id: String = _extract_actor_id(event_dict)
 		var normalized_event: Dictionary = {
-			"schema_version": max(1, _first_int(event_dict, ["schema_version", "schemaVersion"], 1)),
+			"schema_version": max(1, _first_int(event_dict, ["schema_version", "event_schema_version", "schemaVersion"], 1)),
+			"critical": bool(event_dict.get("critical", false)),
 			"battle_uuid": _first_string(event_dict, ["battle_uuid", "battleUuid"], default_battle_uuid),
 			"seq": max(0, _first_int(event_dict, ["seq"], fallback_seq)),
 			"tick": tick,
@@ -262,8 +377,8 @@ func _normalize_events(
 			"position_z_cm": _extract_position_component(event_dict, payload, "z"),
 			"facing_deg": _first_nullable_int(event_dict, ["facing_deg", "facingDeg"], _first_nullable_int(payload, ["facing_deg", "facingDeg"], null)),
 			"importance": max(0, _first_int(event_dict, ["importance"], 0)),
-			"cinematic_tags": _to_string_array(event_dict.get("cinematic_tags", [])),
-			"presentation_hints": _first_dict(event_dict, ["presentation_hints", "presentationHints"], {}),
+			"cinematic_tags": _to_string_array(event_dict.get("cinematic_tags", event_dict.get("cinematic_tags_json", []))),
+			"presentation_hints": _first_dict(event_dict, ["presentation_hints", "presentation_hints_json", "presentationHints"], {}),
 			"payload": payload,
 			"raw": event_dict.duplicate(true),
 		}
@@ -292,13 +407,14 @@ func _normalize_checkpoints(raw_checkpoints: Variant, default_battle_uuid: Strin
 		var checkpoint: Dictionary = raw_checkpoint
 		normalized.append(
 			{
-				"schema_version": max(1, _first_int(checkpoint, ["schema_version", "schemaVersion"], 1)),
+				"schema_version": max(1, _first_int(checkpoint, ["schema_version", "checkpoint_schema_version", "schemaVersion"], 1)),
+				"checkpoint_schema_version": _first_int(checkpoint, ["checkpoint_schema_version", "checkpointSchemaVersion"], 1),
 				"battle_uuid": _first_string(checkpoint, ["battle_uuid", "battleUuid"], default_battle_uuid),
 				"tick": max(0, _first_int(checkpoint, ["tick"], 0)),
 				"seq_after": max(0, _first_int(checkpoint, ["seq_after", "seqAfter"], 0)),
 				"combatant_states": _extract_checkpoint_states(checkpoint),
-				"arena_state": _first_dict(checkpoint, ["arena_state", "arenaState"], {}),
-				"metadata": _first_dict(checkpoint, ["metadata"], {}),
+				"arena_state": _first_dict(checkpoint, ["arena_state", "arena_state_json", "arenaState"], {}),
+				"metadata": _first_dict(checkpoint, ["metadata", "metadata_json"], {}),
 			}
 		)
 
@@ -308,7 +424,7 @@ func _normalize_checkpoints(raw_checkpoints: Variant, default_battle_uuid: Strin
 
 func _extract_checkpoint_states(checkpoint: Dictionary) -> Array[Dictionary]:
 	var states: Array[Dictionary] = []
-	var raw_states: Array = _first_array(checkpoint, ["combatant_states", "combatantStates"], [])
+	var raw_states: Array = _first_array(checkpoint, ["combatant_states", "combatant_states_json", "combatantStates"], [])
 	for raw_state in raw_states:
 		if raw_state is Dictionary:
 			states.append(raw_state)
@@ -435,7 +551,7 @@ func _payload_positions(payload: Dictionary) -> Array[Vector2]:
 
 func _extract_target_ids(event_dict: Dictionary, payload: Dictionary) -> Array[String]:
 	var target_ids: Array[String] = []
-	for raw_target in _first_array(event_dict, ["target_ids", "targets"], []):
+	for raw_target in _first_array(event_dict, ["target_ids", "target_ids_json", "targets"], []):
 		var target_id: String = ""
 		if raw_target is Dictionary:
 			var target_dict: Dictionary = raw_target

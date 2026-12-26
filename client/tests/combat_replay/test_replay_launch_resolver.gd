@@ -15,7 +15,7 @@ func _run_tests() -> void:
 	var exit_code: int = 0
 	if not await _test_prefers_real_backend_payload():
 		exit_code = 1
-	elif not await _test_falls_back_to_fixture_when_manifest_request_fails():
+	elif not await _test_reports_unavailable_when_manifest_request_fails_and_fixture_fallback_disabled():
 		exit_code = 1
 	elif not await _test_preserves_non_fixture_fallback_when_backend_requests_fail():
 		exit_code = 1
@@ -85,7 +85,7 @@ func _test_prefers_real_backend_payload() -> bool:
 	return true
 
 
-func _test_falls_back_to_fixture_when_manifest_request_fails() -> bool:
+func _test_reports_unavailable_when_manifest_request_fails_and_fixture_fallback_disabled() -> bool:
 	_manifest_response = {
 		"ok": false,
 		"_status_code": 404,
@@ -111,9 +111,7 @@ func _test_falls_back_to_fixture_when_manifest_request_fails() -> bool:
 		{"room_id": 42, "winner_team": "b"},
 		fallback_payload,
 	)
-	if not _expect(str(payload.get("data_source", "")) == "debug_fixture_fallback", "Expected debug fixture fallback when manifest request fails."):
-		return false
-	if not _expect(str(payload.get("debug_reason", "")).find("Replay manifest request failed.") >= 0, "Expected manifest failure reason to be preserved in debug fallback payload."):
+	if not _expect(payload.is_empty(), "Expected no launch payload when backend replay fails and debug fixture fallback is disabled."):
 		return false
 	return true
 

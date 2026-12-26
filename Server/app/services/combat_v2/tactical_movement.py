@@ -2,11 +2,24 @@
 
 from __future__ import annotations
 
+from app.services.combat_v2.causal_trace import producer as causal_producer
+
+from app.services.combat_v2.qualified_contract import active as qualified
+from app.services.combat_v2 import qualified_geometry as qg
+from app.services.combat_v2 import qualified_ai as qa
+
 import math
+from fractions import Fraction as F
+from app.services.combat_v2.tactical_contract import active as tactical
+from app.services.combat_v2 import tactical_navigation as tn
 from dataclasses import dataclass, field
 from typing import Any, Literal, Mapping
 
 from app.services.combat_v2.arena.pathfinding_runtime import PathfindingOptions
+from app.services.combat_v2.backpedal_engagement import (
+    should_force_reengage_approach,
+    should_pressure_chase_target,
+)
 from app.services.combat_v2.effect_runtime import current_basic_attack_range_cm
 from app.services.combat_v2.runtime_models import CombatantRuntime
 from app.services.combat_v2.simulation_context import SimulationContext
@@ -14,8 +27,12 @@ from app.services.combat_v2.terrain_utility import evaluate_position_terrain_uti
 from app.services.combat_v2.threat_runtime import threat_against_combatant
 
 
+RETREAT_ENTRY_HP_PCT = 0.35
+RETREAT_BURST_THREAT_FLOOR = 12
+
 MovementIntentType = Literal[
     "approach",
+    "pressure",
     "maintain_range",
     "retreat",
     "kite",
@@ -82,6 +99,19 @@ class TacticalMovementRuntime:
                 avoid_hazards=True,
             )
         if role == "controller":
+            if best_skill_range <= max(basic_range + 80, 0):
+                preferred = min(250, max(120, basic_range or int(combatant.snapshot.preferred_range_cm) or 180))
+                return TacticalMovementProfile(
+                    combatant_id=combatant.snapshot.combatant_id,
+                    role=role,
+                    preferred_range_cm=preferred,
+                    min_comfort_range_cm=80,
+                    max_comfort_range_cm=max(basic_range, preferred) + 30,
+                    retreat_hp_pct=0.24,
+                    kite_enabled=False,
+                    regroup_enabled=False,
+                    avoid_hazards=True,
+                )
             preferred = max(best_skill_range, basic_range, int(combatant.snapshot.preferred_range_cm), 550)
             return TacticalMovementProfile(
                 combatant_id=combatant.snapshot.combatant_id,
@@ -95,6 +125,19 @@ class TacticalMovementRuntime:
                 avoid_hazards=True,
             )
         if role == "support":
+            if best_skill_range <= max(basic_range + 80, 0):
+                preferred = min(250, max(120, basic_range or int(combatant.snapshot.preferred_range_cm) or 180))
+                return TacticalMovementProfile(
+                    combatant_id=combatant.snapshot.combatant_id,
+                    role=role,
+                    preferred_range_cm=preferred,
+                    min_comfort_range_cm=80,
+                    max_comfort_range_cm=max(basic_range, preferred) + 30,
+                    retreat_hp_pct=0.28,
+                    kite_enabled=False,
+                    regroup_enabled=True,
+                    avoid_hazards=True,
+                )
             preferred = max(best_skill_range, basic_range, int(combatant.snapshot.preferred_range_cm), 650)
             return TacticalMovementProfile(
                 combatant_id=combatant.snapshot.combatant_id,
@@ -135,6 +178,7 @@ class TacticalMovementRuntime:
             avoid_hazards=True,
         )
 
+    @causal_producer
     def select_intent(
         self,
         *,
@@ -142,6 +186,8 @@ class TacticalMovementRuntime:
         combatant: CombatantRuntime,
         target: CombatantRuntime | None,
     ) -> TacticalMovementDecision:
+        from app.services.combat_v2.qualified_evidence import note
+        note(context,combatant,'tactical_movement.select_intent','Retreat thresholds, position preferences and terrain utility composition remain partially qualified')
         profile = self.profile_for(combatant)
         distance = _distance_cm(combatant, target) if target is not None else None
 
@@ -154,6 +200,47 @@ class TacticalMovementRuntime:
             if protect_intent is not None:
                 return self._apply_hysteresis(context=context, combatant=combatant, profile=profile, intent=protect_intent, distance=distance)
 
+            if int(combatant.forced_reengage_until_tick) > int(context.current_tick):
+                assert distance is not None
+                attack_range = max(0, int(current_basic_attack_range_cm(combatant)))
+                if distance <= attack_range:
+                    return self._apply_hysteresis(
+                        context=context,
+                        combatant=combatant,
+                        profile=profile,
+                        intent=MovementIntent(
+                            intent_type="hold",
+                            target_combatant_id=target.snapshot.combatant_id,
+                            desired_range_cm=profile.preferred_range_cm,
+                            reason="forced_reengage_lockout",
+                            priority=0,
+                            debug_score={"forced_reengage_until_tick": int(combatant.forced_reengage_until_tick)},
+                        ),
+                        distance=distance,
+                    )
+                point = _position_at_range(
+                    combatant=combatant,
+                    target=target,
+                    desired_range_cm=min(profile.preferred_range_cm, attack_range),
+                    context=context,
+                )
+                return self._apply_hysteresis(
+                    context=context,
+                    combatant=combatant,
+                    profile=profile,
+                    intent=MovementIntent(
+                        intent_type="approach",
+                        target_combatant_id=target.snapshot.combatant_id,
+                        desired_position_cm=point,
+                        desired_range_cm=profile.preferred_range_cm,
+                        reason="forced_reengage_lockout",
+                        priority=96,
+                        path_options=PathfindingOptions(avoid_hazards=True),
+                        debug_score={"forced_reengage_until_tick": int(combatant.forced_reengage_until_tick)},
+                    ),
+                    distance=distance,
+                )
+
             recent_damage_intent = self._recent_damage_reposition_intent(
                 context=context,
                 combatant=combatant,
@@ -162,6 +249,29 @@ class TacticalMovementRuntime:
             )
             if recent_damage_intent is not None:
                 return self._apply_hysteresis(context=context, combatant=combatant, profile=profile, intent=recent_damage_intent, distance=distance)
+
+            forced, freason = should_force_reengage_approach(combatant=combatant, target=target)
+            if forced and distance is not None:
+                point = _position_at_range(
+                    combatant=combatant,
+                    target=target,
+                    desired_range_cm=min(
+                        profile.preferred_range_cm,
+                        max(0, int(current_basic_attack_range_cm(combatant))),
+                    ),
+                    context=context,
+                )
+                intent = MovementIntent(
+                    intent_type="approach",
+                    target_combatant_id=target.snapshot.combatant_id,
+                    desired_position_cm=point,
+                    desired_range_cm=profile.preferred_range_cm,
+                    reason=str(freason or "reengage_after_retreat_budget"),
+                    priority=95,
+                    path_options=PathfindingOptions(avoid_hazards=True),
+                    debug_score={"distance_cm": distance, "reengage": True},
+                )
+                return self._apply_hysteresis(context=context, combatant=combatant, profile=profile, intent=intent, distance=distance)
 
             retreat_intent = self._retreat_intent(context=context, combatant=combatant, target=target, profile=profile)
             if retreat_intent is not None:
@@ -173,30 +283,57 @@ class TacticalMovementRuntime:
 
             assert distance is not None
             if distance > max(0, int(current_basic_attack_range_cm(combatant))) and not profile.kite_enabled:
+                use_pressure = should_pressure_chase_target(combatant=combatant, target=target)
+                intent_type: MovementIntentType = "pressure" if use_pressure else "approach"
+                pressure_stall = bool(use_pressure and not bool(target.is_backpedaling))
                 intent = MovementIntent(
-                    intent_type="approach",
+                    intent_type=intent_type,
                     target_combatant_id=target.snapshot.combatant_id,
-                    desired_position_cm=_position_at_range(combatant=combatant, target=target, desired_range_cm=min(profile.preferred_range_cm, max(0, int(current_basic_attack_range_cm(combatant)))), context=context),
+                    desired_position_cm=_position_at_range(
+                        combatant=combatant,
+                        target=target,
+                        desired_range_cm=min(
+                            profile.preferred_range_cm,
+                            max(0, int(current_basic_attack_range_cm(combatant))),
+                        ),
+                        context=context,
+                    ),
                     desired_range_cm=profile.preferred_range_cm,
-                    reason="outside_attack_range",
-                    priority=55,
+                    reason=(
+                        "pressure_anti_stall_no_damage"
+                        if pressure_stall
+                        else ("pressure_backpedaling_target" if use_pressure else "outside_attack_range")
+                    ),
+                    priority=58 if use_pressure else 55,
                     path_options=PathfindingOptions(avoid_hazards=True),
-                    debug_score={"distance_cm": distance},
+                    debug_score={"distance_cm": distance, "pressure": use_pressure},
                 )
                 return self._apply_hysteresis(context=context, combatant=combatant, profile=profile, intent=intent, distance=distance)
             if distance < profile.min_comfort_range_cm:
                 intent = self._maintain_or_kite_intent(context=context, combatant=combatant, target=target, profile=profile)
                 return self._apply_hysteresis(context=context, combatant=combatant, profile=profile, intent=intent, distance=distance)
             if distance > profile.max_comfort_range_cm:
+                use_pressure = should_pressure_chase_target(combatant=combatant, target=target)
+                intent_type = "pressure" if use_pressure else "approach"
+                pressure_stall = bool(use_pressure and not bool(target.is_backpedaling))
                 intent = MovementIntent(
-                    intent_type="approach",
+                    intent_type=intent_type,
                     target_combatant_id=target.snapshot.combatant_id,
-                    desired_position_cm=_position_at_range(combatant=combatant, target=target, desired_range_cm=profile.preferred_range_cm, context=context),
+                    desired_position_cm=_position_at_range(
+                        combatant=combatant,
+                        target=target,
+                        desired_range_cm=profile.preferred_range_cm,
+                        context=context,
+                    ),
                     desired_range_cm=profile.preferred_range_cm,
-                    reason="target_outside_comfort_range",
-                    priority=50,
+                    reason=(
+                        "pressure_anti_stall_no_damage"
+                        if pressure_stall
+                        else ("pressure_backpedaling_target" if use_pressure else "target_outside_comfort_range")
+                    ),
+                    priority=53 if use_pressure else 50,
                     path_options=PathfindingOptions(avoid_hazards=True),
-                    debug_score={"distance_cm": distance},
+                    debug_score={"distance_cm": distance, "pressure": use_pressure},
                 )
                 return self._apply_hysteresis(context=context, combatant=combatant, profile=profile, intent=intent, distance=distance)
             return self._apply_hysteresis(
@@ -258,13 +395,19 @@ class TacticalMovementRuntime:
         profile: TacticalMovementProfile,
     ) -> MovementIntent | None:
         max_hp = max(1, int(combatant.snapshot.max_hp))
-        hp_pct = float(combatant.hp) / float(max_hp)
+        hp_pct = qa.hp_ratio(combatant) if qualified(combatant) else float(combatant.hp) / float(max_hp)
         distance = _distance_cm(combatant, target)
         immediate_melee_threat = distance <= max(220, int(target.snapshot.basic_attack_range_cm) + 80)
         incoming_threat = threat_against_combatant(target=combatant, source_combatant_id=target.snapshot.combatant_id)
         if profile.role == "vanguard":
             return None
-        if hp_pct > profile.retreat_hp_pct and not (immediate_melee_threat and incoming_threat >= max(8, max_hp // 8)):
+        if int(combatant.forced_reengage_until_tick) > int(context.current_tick):
+            return None
+        if not bool(combatant.retreat_mode_active) and int(combatant.retreat_cooldown_until_tick) > int(context.current_tick):
+            return None
+        hp_trigger = hp_pct <= (min(F('.35'),max(tn.threshold(profile.retreat_hp_pct),F('.22'))) if tactical() else min(RETREAT_ENTRY_HP_PCT, max(float(profile.retreat_hp_pct), 0.22)))
+        burst_trigger = hp_pct <= (F('.35') if tactical() else RETREAT_ENTRY_HP_PCT) and immediate_melee_threat and incoming_threat >= max(RETREAT_BURST_THREAT_FLOOR, max_hp // 10)
+        if not bool(combatant.retreat_mode_active) and not (hp_trigger or burst_trigger):
             return None
         point = _retreat_point(context=context, combatant=combatant, threat=target, profile=profile)
         raw_safe_z = -1600 if combatant.snapshot.team_id == "a" else 1600
@@ -279,7 +422,7 @@ class TacticalMovementRuntime:
             debug_score={
                 "hp_pct": round(hp_pct, 4),
                 "incoming_threat": incoming_threat,
-                "safe_point": {"x": int(round(float(combatant.position_x_cm) * 0.5)), "z": raw_safe_z},
+                "safe_point": {"x": round(F(combatant.position_x_cm,2)) if tactical() else int(round(float(combatant.position_x_cm) * 0.5)), "z": raw_safe_z},
             },
         )
 
@@ -351,8 +494,18 @@ class TacticalMovementRuntime:
             return None
         if not source_id:
             return None
+        if bool(combatant.retreat_mode_active):
+            return None
+        if int(combatant.retreat_cooldown_until_tick) > int(context.current_tick):
+            return None
+        if int(combatant.forced_reengage_until_tick) > int(context.current_tick):
+            return None
         threat = threat_against_combatant(target=combatant, source_combatant_id=source_id)
         if threat < 8:
+            return None
+        max_hp = max(1, int(combatant.snapshot.max_hp))
+        hp_pct = qa.hp_ratio(combatant) if qualified(combatant) else float(combatant.hp) / float(max_hp)
+        if hp_pct > (F('.35') if tactical() else RETREAT_ENTRY_HP_PCT) and threat < max(RETREAT_BURST_THREAT_FLOOR, max_hp // 10):
             return None
         source = context.combatants_by_id.get(source_id)
         if source is None or source.snapshot.team_id == combatant.snapshot.team_id:
@@ -406,6 +559,9 @@ class TacticalMovementRuntime:
             if allies:
                 x = int(round(sum(int(ally.position_x_cm) for ally in allies) / float(len(allies))))
                 z = int(round(sum(int(ally.position_z_cm) for ally in allies) / float(len(allies))))
+                if tactical():
+                    x=round(F(sum(ally.position_x_cm for ally in allies),len(allies)))
+                    z=round(F(sum(ally.position_z_cm for ally in allies),len(allies)))
                 point = _safe_or_clamped(context, {"x": x, "z": z})
                 return MovementIntent(
                     intent_type="regroup",
@@ -428,8 +584,8 @@ class TacticalMovementRuntime:
         locked_type = combatant.last_movement_intent
         lock_until = int(combatant.movement_intent_lock_until_tick or 0)
         if (
-            locked_type in {"approach", "maintain_range", "kite", "retreat"}
-            and intent.intent_type in {"approach", "maintain_range", "kite", "hold"}
+            locked_type in {"approach", "pressure", "maintain_range", "kite", "retreat"}
+            and intent.intent_type in {"approach", "maintain_range", "kite", "hold", "pressure"}
             and int(context.current_tick) < lock_until
             and _locked_intent_still_reasonable(locked_type, intent.intent_type, profile, distance)
         ):
@@ -443,6 +599,20 @@ class TacticalMovementRuntime:
             if locked_intent is not None:
                 intent = locked_intent
 
+        if combatant.injuries:
+            from app.services.combat_v2.injury_ai_runtime import prefer_movement_hold, comparison
+            target=context.combatants_by_id.get(intent.target_combatant_id)
+            clear=target is not None and (context.arena_runtime is None or context.arena_runtime.has_melee_line_or_contact(_position(combatant),_position(target)))
+            baseline=intent.intent_type
+            held=prefer_movement_hold(context,combatant,intent=intent,distance=distance,
+                reach=current_basic_attack_range_cm(combatant),line_clear=clear)
+            if held:
+                combatant.injury_movement_hold_tick=context.current_tick
+                intent=MovementIntent(intent_type="hold",target_combatant_id=intent.target_combatant_id,
+                    desired_range_cm=intent.desired_range_cm,reason="injury_avoid_extended_chase",priority=0)
+            diagnostic=comparison(combatant,"movement",baseline,intent.intent_type,"injury_avoid_extended_chase")
+            context.record_decision_trace(actor=combatant,target=intent.target_combatant_id,
+                reason="injury_ai_decision",raw_payload=diagnostic)
         if intent.intent_type != "hold" and intent.intent_type != combatant.last_movement_intent:
             combatant.last_movement_intent = intent.intent_type
             combatant.movement_intent_lock_until_tick = int(context.current_tick) + self.intent_lock_ticks
@@ -535,12 +705,12 @@ def _retreat_point(
             allies.sort(key=lambda ally: (_distance_cm(combatant, ally), ally.snapshot.combatant_id))
             ally = allies[0]
             midpoint = {
-                "x": int(round((int(ally.position_x_cm) + int(combatant.position_x_cm)) / 2.0)),
-                "z": int(round((int(ally.position_z_cm) + int(combatant.position_z_cm)) / 2.0)),
+                "x": round(F(ally.position_x_cm+combatant.position_x_cm,2)) if tactical() else int(round((int(ally.position_x_cm) + int(combatant.position_x_cm)) / 2.0)),
+                "z": round(F(ally.position_z_cm+combatant.position_z_cm,2)) if tactical() else int(round((int(ally.position_z_cm) + int(combatant.position_z_cm)) / 2.0)),
             }
             return _safe_or_clamped(context, midpoint)
     safe_z = -1600 if combatant.snapshot.team_id == "a" else 1600
-    safe_anchor = {"x": int(round(float(combatant.position_x_cm) * 0.5)), "z": safe_z}
+    safe_anchor = {"x": round(F(combatant.position_x_cm,2)) if tactical() else int(round(float(combatant.position_x_cm) * 0.5)), "z": safe_z}
     if context.arena_runtime is None:
         return safe_anchor
     return _safe_or_clamped(context, safe_anchor)
@@ -558,6 +728,8 @@ def _away_point(
     dz = int(combatant.position_z_cm) - int(threat.position_z_cm)
     if dx == 0 and dz == 0:
         dz = -1 if combatant.snapshot.team_id == "a" else 1
+    if tactical():
+        return _safe_or_clamped(context,tn.offset(combatant.position_x_cm,combatant.position_z_cm,dx,dz,dist,distance_cm))
     point = {
         "x": int(round(float(combatant.position_x_cm) + (float(dx) / float(dist)) * float(distance_cm))),
         "z": int(round(float(combatant.position_z_cm) + (float(dz) / float(dist)) * float(distance_cm))),
@@ -575,6 +747,8 @@ def _position_at_range(
     distance = max(1, _distance_cm(combatant, target))
     dx = int(target.position_x_cm) - int(combatant.position_x_cm)
     dz = int(target.position_z_cm) - int(combatant.position_z_cm)
+    if tactical():
+        return _safe_or_clamped(context,tn.offset(target.position_x_cm,target.position_z_cm,-dx,-dz,distance,desired_range_cm))
     point = {
         "x": int(round(float(target.position_x_cm) - (float(dx) / float(distance)) * float(desired_range_cm))),
         "z": int(round(float(target.position_z_cm) - (float(dz) / float(distance)) * float(desired_range_cm))),
@@ -624,6 +798,8 @@ def _guard_position(
     distance = max(1, _distance_cm(protected, threat))
     dx = int(threat.position_x_cm) - int(protected.position_x_cm)
     dz = int(threat.position_z_cm) - int(protected.position_z_cm)
+    if tactical():
+        return _safe_or_clamped(context,tn.offset(protected.position_x_cm,protected.position_z_cm,dx,dz,distance,guard_distance))
     return _safe_or_clamped(
         context,
         {
@@ -652,7 +828,7 @@ def _locked_intent_still_reasonable(
 ) -> bool:
     if distance is None:
         return False
-    if locked_type == "approach":
+    if locked_type == "approach" or locked_type == "pressure":
         return distance > profile.preferred_range_cm
     if locked_type in {"kite", "maintain_range"}:
         return distance < profile.preferred_range_cm
@@ -673,7 +849,7 @@ def _intent_from_locked_type(
     target = context.combatants_by_id.get(target_id) if target_id else None
     if target is None:
         return None
-    if locked_type == "approach":
+    if locked_type == "approach" or locked_type == "pressure":
         point = _position_at_range(combatant=combatant, target=target, desired_range_cm=profile.preferred_range_cm, context=context)
     else:
         point = _away_point(context=context, combatant=combatant, threat=target, distance_cm=max(120, profile.preferred_range_cm // 2))
@@ -702,7 +878,7 @@ def _distance_cm(source: CombatantRuntime, target: CombatantRuntime | None) -> i
 def _distance_points(a: Mapping[str, int], b: Mapping[str, int]) -> int:
     dx = int(b["x"]) - int(a["x"])
     dz = int(b["z"]) - int(a["z"])
-    return int(round(math.sqrt(float(dx * dx + dz * dz))))
+    return qg.round_sqrt(qg.norm2(dx,dz)) if qualified() else int(round(math.sqrt(float(dx * dx + dz * dz))))
 
 
 __all__ = [

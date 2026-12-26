@@ -1,7 +1,7 @@
 """Alembic environment configuration for Hero Manager API.
 
 Key features:
-- Loads DATABASE_URL from app/.env (same source the application uses)
+- Loads DATABASE_URL from the application's canonical installation config
 - Converts async driver (asyncpg / aiosqlite) → sync driver (psycopg2 / sqlite)
 - Imports ALL SQLAlchemy models so autogenerate sees every table
 - Safety filter: never emits DROP TABLE, DROP COLUMN, DROP INDEX, etc.
@@ -11,7 +11,6 @@ import os
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 
 from alembic import context
@@ -25,10 +24,9 @@ _server_root = str(Path(__file__).resolve().parents[1])
 if _server_root not in sys.path:
     sys.path.insert(0, _server_root)
 
-# Load .env from app/.env (same file the FastAPI application reads)
-_env_path = Path(_server_root) / "app" / ".env"
-load_dotenv(_env_path)
-_default_sqlite_path = (Path(_server_root) / "data" / "hero_manager.db").resolve()
+# The application's loader already chose and loaded its configuration. Reuse
+# settings rather than requiring launcher-added helpers or loading dotenv twice.
+from app.core.config import settings
 
 # ---------------------------------------------------------------------------
 # Database URL – convert async → sync driver for Alembic
@@ -55,9 +53,7 @@ config = context.config
 #      (e.g. _run_alembic_upgrade in main.py).  We detect this by checking
 #      whether the current value is the placeholder written in alembic.ini.
 #      If it is NOT the placeholder, a real URL was injected — keep it.
-#   2. DATABASE_URL environment variable (Docker / production env).
-#   3. Value from Server/app/.env loaded via python-dotenv.
-#   4. Fallback to on-disk SQLite (development only).
+#   2. Actual application settings (environment and the application loader).
 #
 # This design prevents the "silent SQLite fallback" failure where Alembic
 # applies the migration to SQLite while the FastAPI app uses PostgreSQL.
@@ -70,7 +66,7 @@ if _current_ini_url and _current_ini_url != _PLACEHOLDER:
     SYNC_DATABASE_URL = _current_ini_url
 else:
     # CLI path: resolve from environment / .env file.
-    _raw_url = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///%s" % _default_sqlite_path.as_posix())
+    _raw_url = settings.DATABASE_URL
     SYNC_DATABASE_URL = _to_sync_url(_raw_url)
     config.set_main_option("sqlalchemy.url", SYNC_DATABASE_URL)
 
@@ -85,7 +81,7 @@ import app.database.models  # noqa: F401 – side effect: registers all tables
 from app.database.base import Base
 
 # Set up Python logging from alembic.ini [loggers] section
-if config.config_file_name is not None:
+if config.config_file_name is not None and not config.attributes.get("control_center_managed"):
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
@@ -134,6 +130,25 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode (live DB connection)."""
+    supplied_connection = config.attributes.get("connection")
+    if supplied_connection is not None:
+        # The managed launcher owns one authenticated connection, advisory
+        # lock and outer transaction through backup/upgrade/verification. Never
+        # open a second connection or commit that owner's transaction here.
+        config.attributes["control_center_connection_protocol"] = 1
+        context.configure(
+            connection=supplied_connection,
+            target_metadata=target_metadata,
+            include_object=include_object,
+            compare_type=False,
+            compare_server_default=False,
+            render_as_batch=True,
+            on_version_apply=config.attributes.get("on_version_apply"),
+            dont_mutate=bool(config.attributes.get("control_center_capability_probe", False)),
+        )
+        with context.begin_transaction():
+            context.run_migrations()
+        return
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",

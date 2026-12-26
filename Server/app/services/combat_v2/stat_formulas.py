@@ -25,6 +25,12 @@ MOVE_SPEED_MIN_CM_PER_TICK = 15
 MOVE_SPEED_MAX_CM_PER_TICK = 80
 BASIC_ATTACK_INTERVAL_MIN_TICKS = 6
 BASIC_ATTACK_INTERVAL_MAX_TICKS = 22
+BASIC_MELEE_ATTACK_RANGE_CM = 130
+MELEE_ENGAGE_SAFETY_MARGIN_CM = 20
+MELEE_ENGAGE_DISTANCE_CM = BASIC_MELEE_ATTACK_RANGE_CM - MELEE_ENGAGE_SAFETY_MARGIN_CM
+AMBUSH_DAMAGE_MULTIPLIER = 5.0
+BACKPEDAL_DEFENSE_MULTIPLIER = 2.0
+BACKPEDAL_EVASION_MULTIPLIER = 2.0
 
 
 def compute_move_speed_cm_per_tick(snapshot: CombatantSnapshot | None = None, **stats: Any) -> int:
@@ -53,12 +59,17 @@ def compute_hit_chance(
     attacker_snapshot: CombatantSnapshot,
     target_snapshot: CombatantSnapshot,
     skill_hit_bonus: float = 0.0,
+    target_evasion_multiplier: float = 1.0,
 ) -> float:
     """Return direct-hit probability after accuracy/evasion."""
+    from app.services.combat_v2 import rational_runtime as rr
+    if rr.active(attacker_snapshot):
+        return rr.hit_chance(attacker_snapshot,target_snapshot,target_evasion_multiplier,skill_hit_bonus)
 
+    effective_evasion = float(target_snapshot.evasion) * max(0.0, float(target_evasion_multiplier))
     raw = (
         0.65
-        + (float(attacker_snapshot.accuracy) - float(target_snapshot.evasion)) / 200.0
+        + (float(attacker_snapshot.accuracy) - effective_evasion) / 200.0
         + float(skill_hit_bonus)
     )
     return round(_clamp_float(raw, 0.10, 0.95), 6)
@@ -69,6 +80,7 @@ def compute_damage_after_defense(
     attacker_snapshot: CombatantSnapshot,
     target_snapshot: CombatantSnapshot,
     armor_penetration_pct: float = 0.0,
+    target_defense_multiplier: float = 1.0,
 ) -> int:
     """Return final direct damage after defense and armor mitigation."""
 
@@ -77,6 +89,7 @@ def compute_damage_after_defense(
     mitigation = compute_effective_mitigation_pct(
         target_snapshot=target_snapshot,
         armor_penetration_pct=armor_penetration_pct,
+        defense_multiplier=target_defense_multiplier,
     )
     return max(1, int(math.floor(float(raw) * (1.0 - mitigation))))
 
@@ -85,10 +98,11 @@ def compute_effective_mitigation_pct(
     *,
     target_snapshot: CombatantSnapshot,
     armor_penetration_pct: float = 0.0,
+    defense_multiplier: float = 1.0,
 ) -> float:
     """Return capped mitigation from defense and armor efficiency."""
 
-    defense = max(0.0, float(target_snapshot.defense_base))
+    defense = max(0.0, float(target_snapshot.defense_base) * max(0.0, float(defense_multiplier)))
     defense_mitigation = defense / (defense + 120.0) if defense > 0.0 else 0.0
     armor = _clamp_float(float(target_snapshot.armor_efficiency), 0.0, 0.85)
     penetration = _clamp_float(float(armor_penetration_pct), 0.0, 1.0)
@@ -102,6 +116,9 @@ def compute_effective_crit_chance(
     skill_crit_bonus: float = 0.0,
 ) -> float:
     """Return effective critical hit probability."""
+    from app.services.combat_v2 import rational_runtime as rr
+    if rr.active(attacker_snapshot):
+        return rr.crit_chance(attacker_snapshot,target_snapshot,skill_crit_bonus)
 
     effective_pct = (
         float(attacker_snapshot.critical_chance_pct)
@@ -142,6 +159,10 @@ def compute_projectile_speed_cm_per_tick(
         willpower = _stat_total(attacker_snapshot, "willpower")
         agility = _stat_total(attacker_snapshot, "agility")
 
+    from app.services.combat_v2 import rational_runtime as rr
+    if rr.active(attacker_snapshot):
+        factor=rr.clamp(1+willpower*rr.C('projectile.willpower')+agility*rr.C('projectile.agility'),rr.C('projectile.minimum'),rr.C('projectile.maximum'))
+        return rr.rounded_integer(base*factor,'projectile.speed',minimum=1)
     modifier = _clamp_float(1.0 + float(willpower) * 0.01 + float(agility) * 0.005, 0.75, 1.75)
     return max(1, int(round(float(base) * modifier)))
 
@@ -201,8 +222,14 @@ def _clamp_float(value: float, minimum: float, maximum: float) -> float:
 
 
 __all__ = [
+    "AMBUSH_DAMAGE_MULTIPLIER",
+    "BACKPEDAL_DEFENSE_MULTIPLIER",
+    "BACKPEDAL_EVASION_MULTIPLIER",
     "BASIC_ATTACK_INTERVAL_MAX_TICKS",
     "BASIC_ATTACK_INTERVAL_MIN_TICKS",
+    "BASIC_MELEE_ATTACK_RANGE_CM",
+    "MELEE_ENGAGE_DISTANCE_CM",
+    "MELEE_ENGAGE_SAFETY_MARGIN_CM",
     "MOVE_SPEED_MAX_CM_PER_TICK",
     "MOVE_SPEED_MIN_CM_PER_TICK",
     "compute_attack_power",

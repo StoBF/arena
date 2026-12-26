@@ -4,11 +4,12 @@ import sqlalchemy as sa
 from sqlalchemy import text
 from app.database.session import AsyncSessionLocal
 from app.services.auction import AuctionService
+from app.services.auction_outbox import deliver_auction_outbox_once
 
 
 # Stable advisory lock ID for global auction sweeps (must fit signed bigint range)
 AUCTION_SWEEP_LOCK_ID = 941337001
-REQUIRED_AUCTION_MIGRATION = "0001"
+REQUIRED_AUCTION_MIGRATION = "0029_canonical_auction_settlement"
 
 _schema_warning_logged = False
 
@@ -18,8 +19,10 @@ def _inspect_required_auction_schema(sync_session) -> dict:
     inspector = sa.inspect(connection)
     missing: list[str] = []
     required_columns = {
-        "auctions": ("status", "end_time"),
+        "auctions": ("status", "end_time", "item_instance_id", "version"),
         "auction_lots": ("status", "end_time"),
+        "auction_settlements": ("auction_id", "status", "idempotency_key"),
+        "auction_outbox": ("business_key", "delivered_at"),
     }
 
     revision: str | None = None
@@ -115,6 +118,7 @@ async def close_expired_auctions_task():
                         logging.info("[AUCTION] Sweep completed")
                     else:
                         logging.info("[AUCTION] Sweep not executed")
+                await deliver_auction_outbox_once(session)
         except Exception:
             # log the stack trace but don't stop the loop
             logging.exception("[AUCTION] background sweep failed")

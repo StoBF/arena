@@ -1,0 +1,28 @@
+{
+  "checks": 49,
+  "failures": [],
+  "files": [
+    {
+      "actor_count": 2,
+      "battle_uuid": "6eef5516-90be-533f-8ad0-63c2efa144cb",
+      "checkpoints": 2,
+      "event_order_sha256": "d6cef5cb0ec4396e807e7bd41932a6bdcc180daa1bf36929454c82c28e5e8fc2",
+      "events": 373,
+      "file_sha256": "0212456cfd403287b3f4affe3ec3ea1c2bfef04dfa46552e2517f0ad9e1b68a1",
+      "final_sha256": "056a0141115a5f27cec2d713a8088f49e7c62d535b5c122ff85766eaf271432e",
+      "fixture": "baseline-replay.json",
+      "mode": "one_v_one"
+    },
+    {
+      "actor_count": 2,
+      "battle_uuid": "189828fa-3d20-59db-a490-87d3cc420bd5",
+      "checkpoints": 2,
+      "event_order_sha256": "fb643b0b62dc82be26e48ebc12be275a4868679b792a23c2873473e8a013db5c",
+      "events": 590,
+      "file_sha256": "b447e27391c802020fc394d176dfac26b832635c986a565736a9848aea818ebf",
+      "final_sha256": "3038fcf982f3ff0cb7a50cbcb769bad2259a34c457d9fc32fe2d142166af712c",
+      "fixture": "old-replay.json",
+      "mode": "one_v_one"
+    }
+  ]
+}

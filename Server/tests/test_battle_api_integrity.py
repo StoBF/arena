@@ -111,7 +111,7 @@ async def test_duplicate_submit_prevention(test_client: AsyncClient, test_user, 
     )
 
     assert first.status_code == 200
-    assert second.status_code == 409
+    assert second.status_code == 400
 
 
 @pytest.mark.asyncio
@@ -128,7 +128,7 @@ async def test_concurrent_submit_same_hero_single_winner(test_client: AsyncClien
     resp1, resp2 = await asyncio.gather(submit_once(), submit_once())
 
     statuses = sorted([resp1.status_code, resp2.status_code])
-    assert statuses == [200, 409]
+    assert statuses == [200, 400]
 
 
 @pytest.mark.asyncio
@@ -157,15 +157,11 @@ async def test_bet_placement_atomicity_updates_reserved_once(
         headers=_auth_headers(test_user_token),
     )
 
-    assert response.status_code == 200
-
+    assert response.status_code == 410
+    assert "/betting/markets" in response.json()["detail"]
     fresh_user = await _get_fresh_user(async_session, test_user_id)
-    assert Decimal(fresh_user.reserved) == Decimal("123.45")
-
-    bets = await async_session.execute(
-        select(BattleBet).where(BattleBet.bettor_id == test_user_id, BattleBet.hero_id == hero_id)
-    )
-    assert len(bets.scalars().all()) == 1
+    assert Decimal(fresh_user.reserved) == Decimal("0.00")
+    assert await _count_bets(async_session, test_user_id, hero_id) == 0
 
 
 @pytest.mark.asyncio
@@ -181,8 +177,8 @@ async def test_bet_exceeding_balance_rejected(
     test_user_id = test_user.id
     hero = await _create_hero(async_session, other_user.id, "BetTargetLowBalance")
 
-    test_user.balance = Decimal("50.00")
-    test_user.reserved = Decimal("0.00")
+    from app.services.wallet import Wallet
+    await Wallet(async_session).spend(test_user_id, "fixture", "low_balance", 95000)
     await async_session.commit()
 
     await test_client.post(
@@ -197,8 +193,8 @@ async def test_bet_exceeding_balance_rejected(
         headers=_auth_headers(test_user_token),
     )
 
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Insufficient funds"
+    assert response.status_code == 410
+    assert "/betting/markets" in response.json()["detail"]
 
     fresh_user = await _get_fresh_user(async_session, test_user_id)
     assert Decimal(fresh_user.reserved) == Decimal("0.00")
@@ -307,7 +303,8 @@ async def test_concurrent_double_bet_prevented(
     resp1, resp2 = await asyncio.gather(place_bet_once(), place_bet_once())
 
     statuses = sorted([resp1.status_code, resp2.status_code])
-    assert statuses == [200, 409]
+    assert statuses == [410, 410]
+    assert await _count_bets(async_session, test_user.id, hero.id) == 0
 
 
 @pytest.mark.asyncio

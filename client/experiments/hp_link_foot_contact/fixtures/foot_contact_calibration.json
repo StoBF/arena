@@ -1,0 +1,104 @@
+{
+  "calibration_version": "native_midpoint_contact_calibration_v1",
+  "clip_name": "combat/move",
+  "period_seconds": 1.1666666269302368,
+  "source_asset": {
+    "path": "client/3d_models/Character/Idle_fwd_Loop/exported-model.glb",
+    "sha256": "a08fcb76047c930f6ba88902a3fac9fe5b3fed294e349182125589f49b71c83d"
+  },
+  "rig_rest_fingerprint": "3c8d1a6a16e137bf154177f6d05e07d2e137cd494e0e2b57e3d8ae7d7ca2dd17",
+  "bone_count": 66,
+  "native_sample_step_seconds": 0.01,
+  "cycles_observed": 2,
+  "support_definition": "midpoint_of_ball_and_ball_leaf_world_origins",
+  "flat_floor_y_m": 0.0,
+  "thresholds": {
+    "enter_height_above_native_min_m": 0.03,
+    "enter_abs_vertical_speed_max_m_s": 0.5,
+    "retain_height_above_native_min_m": 0.04,
+    "retain_abs_vertical_speed_max_m_s": 0.75
+  },
+  "feet": {
+    "left": {
+      "support_bones": [
+        "ball_l",
+        "ball_leaf_l"
+      ],
+      "chain": [
+        "thigh_l",
+        "calf_l",
+        "foot_l"
+      ],
+      "chain_indices": [
+        56,
+        57,
+        58
+      ],
+      "native_min_support_height_m": -0.012315588537603617,
+      "upper_leg_length_m": 0.40005493813994486,
+      "lower_leg_length_m": 0.4261940423127655,
+      "enter_phase_bands": [
+        [
+          0.05142857318021819,
+          0.060000002043587894
+        ],
+        [
+          0.0685714309069576,
+          0.14571429067728486
+        ],
+        [
+          0.15428571954065456,
+          0.17142857726739397
+        ]
+      ],
+      "retain_phase_bands": [
+        [
+          0.04285714431684849,
+          0.17142857726739397
+        ]
+      ]
+    },
+    "right": {
+      "support_bones": [
+        "ball_r",
+        "ball_leaf_r"
+      ],
+      "chain": [
+        "thigh_r",
+        "calf_r",
+        "foot_r"
+      ],
+      "chain_indices": [
+        61,
+        62,
+        63
+      ],
+      "native_min_support_height_m": -0.01500974828377366,
+      "upper_leg_length_m": 0.40005491262419945,
+      "lower_leg_length_m": 0.4261940236930666,
+      "enter_phase_bands": [
+        [
+          0.5485714472556608,
+          0.6685714513428365
+        ]
+      ],
+      "retain_phase_bands": [
+        [
+          0.5485714472556608,
+          0.6685714513428365
+        ]
+      ]
+    }
+  },
+  "evidence": {
+    "path": "artifacts/hero-synergy-a1-8/native-midpoint-calibration-evidence.json",
+    "sha256": "abd2780aff5a97c48aab70e61d7a25964818f4aaf9a868bf8cf5a650b18e18d4",
+    "provenance": "synthetic_native_actual_rig_control_not_authoritative_encounter",
+    "actual_world_reconstruction_max_error_m": 1.576669019057061e-07
+  },
+  "limitations": [
+    "Native phase bands infer visual support, not physical ground contact.",
+    "Correction must preserve original support height; floor projection is not calibrated.",
+    "Historical A1.7 candidate rule remains separate and unchanged for comparison."
+  ]
+}

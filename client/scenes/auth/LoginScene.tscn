@@ -68,7 +68,7 @@ text = "LOGIN"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
-placeholder_text = "Email or username"
+placeholder_text = "Email or nickname"
 
 [node name="PasswordLabel" type="Label" parent="CenterContainer/Panel/MarginContainer/VBox"]
 unique_name_in_owner = true

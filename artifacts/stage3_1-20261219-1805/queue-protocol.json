@@ -1,0 +1,102 @@
+{
+  "host": "Windows-10-10.0.19045-SP0",
+  "utc": "2026-12-19T17:12:59.079825+00:00",
+  "db": "arena_stage31_1219_queue_test",
+  "probe": "Stage 3 exact unmodified test; first idle then cold; SQL times; controlled cancellation after heartbeat",
+  "flows": [
+    {
+      "state": "TECHNICAL_CANCELLED",
+      "attempt_count": 1,
+      "generation": 1,
+      "source_sha256": "ab3a6e4e9b27dbf6a176dfe78cc1debd6ea43808982636f73fc651ada9b4dedb",
+      "match_window_s": 19.98846,
+      "lease_wait_s": 3.556756,
+      "lease_to_start_s": 4.650558,
+      "eligible_to_start_s": 8.207314,
+      "queue_to_cancel_s": 30.797999,
+      "queued_at": "2026-12-19 18:09:54.335449+01:00",
+      "eligible_at": "2026-12-19 18:10:14.323909+01:00",
+      "lease": "2026-12-19 18:10:17.880665+01:00",
+      "started_at": "2026-12-19 18:10:22.531223+01:00",
+      "finished_at": "2026-12-19 18:10:25.133448+01:00"
+    },
+    {
+      "state": "TECHNICAL_CANCELLED",
+      "attempt_count": 1,
+      "generation": 1,
+      "source_sha256": "ab3a6e4e9b27dbf6a176dfe78cc1debd6ea43808982636f73fc651ada9b4dedb",
+      "match_window_s": 19.993776,
+      "lease_wait_s": 15.747811,
+      "lease_to_start_s": 1.829749,
+      "eligible_to_start_s": 17.57756,
+      "queue_to_cancel_s": 38.57121,
+      "queued_at": "2026-12-19 18:10:36.472926+01:00",
+      "eligible_at": "2026-12-19 18:10:56.466702+01:00",
+      "lease": "2026-12-19 18:11:12.214513+01:00",
+      "started_at": "2026-12-19 18:11:14.044262+01:00",
+      "finished_at": "2026-12-19 18:11:15.044136+01:00"
+    }
+  ],
+  "first_practice": {
+    "start": "2026-12-19 18:10:57.294504+01:00",
+    "checkpoint": "2026-12-19 18:11:08.959115+01:00",
+    "duration_s": 11.664611,
+    "compressed": 3720,
+    "outcome": "FAILED",
+    "quota": "RELEASED"
+  },
+  "zero_effects": [
+    0,
+    0,
+    0
+  ],
+  "checks": {
+    "training_reconciliation": 0,
+    "hero_progress_reconciliation": 0,
+    "wallet_reconciliation": 0,
+    "service_delivery_reconciliation": 0,
+    "hero_activity_reconciliation": 0,
+    "fatal_case_reconciliation": 0
+  },
+  "limits": {
+    "scope": "Matched ready-to-committed-START on the real ExecutionStore, excluding native combat worker boot; independently report end-to-end child elapsed, do not mix cohorts.",
+    "rationale": "The previous two controls were 5.11/5.75 seconds with four profile requests. Provisional two-second marginal allowance (about one warm block) and ratio <=1.40, absolute median <=9s near 1.5x previous slow control; no sample above 13s. Native boot is measured separately; same paired +2s/40% regression gate, absolute median <=35s including signed interpreter bootstrap. A failed bound remains visible.",
+    "paired_statistic": "median of mixed, median of idle, separately cold and warm; no tail percentile; one match per cell per repetition",
+    "count_per_cell": 2,
+    "order": [
+      "idle-cold",
+      "mixed-cold",
+      "mixed-warm",
+      "idle-warm",
+      "idle-warm",
+      "mixed-warm",
+      "mixed-cold",
+      "idle-cold"
+    ],
+    "gate": {
+      "direct_median_s": 9,
+      "direct_max_s": 13,
+      "delta_s": 2,
+      "ratio": 1.4,
+      "native_median_s": 35
+    },
+    "fairness": "No new practice block while a match is ready except existing priority after 30s and 3 starts. One heavy process.",
+    "prior": [
+      {
+        "baseline": 5110.5,
+        "mixed": 28036.36
+      },
+      {
+        "baseline": 5751.81,
+        "mixed": 22052.08
+      }
+    ]
+  },
+  "files": {
+    "Server/app/services/battle_execution/training_worker.py": "44f216eeae1ac7fe2e50134a9859c9d00f5f582653da2206ddb060a63b470a22",
+    "Server/app/services/battle_execution/training_compute.py": "8a70240e0ca1d230a1a4d54bf3a22f66c2f5bf1c960ecbf483af4fbd82f4c3ed",
+    "Server/app/services/battle_execution/dispatcher.py": "ee7e4fb958f9779a51a1b72e345ee987afebd8606a5a643c6fcc695c480be189",
+    "Server/app/services/battle_execution/store.py": "61a85f7c5e39d4991133c87c9b42ded3a57f95fa66437e55883576f089518056",
+    "Server/tests/test_stage3_worker.py": "bc69a096e36dd951693aebdb8d6f66c640cd94273ca4f939520766044e945642"
+  }
+}

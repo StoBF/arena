@@ -15,6 +15,8 @@ from app.database.models.raid_v2 import (
     RaidDropEntry, RaidRewardRoll, RaidBattleLog,
     DropOwnership, DropRarity,
 )
+from app.core.reward_config import RAID_BOSS_REWARDS
+from app.services.raid_gate import require_compat_encounter_enabled
 
 
 # ── Condition evaluators ──────────────────────────────────────────────────────
@@ -38,7 +40,7 @@ def _eval_condition(cond: Dict, ctx: Dict) -> float:
 def _adjusted_chance(entry: RaidDropEntry, ctx: Dict) -> float:
     base  = entry.base_chance
     bonus = sum(_eval_condition(c, ctx) for c in (entry.bonus_conditions or []))
-    return min(base + bonus, 1.0)
+    return min(base + bonus, float(RAID_BOSS_REWARDS["max_adjusted_drop_chance"]))
 
 
 # ── Main service ──────────────────────────────────────────────────────────────
@@ -58,6 +60,7 @@ class RaidRewardService:
         Roll all rewards after a raid victory and persist them.
         ctx: optional context for condition evaluation (boss_level, no_deaths, …)
         """
+        require_compat_encounter_enabled()
         ctx = ctx or {}
 
         spawn    = await self.db.get(RaidBossSpawn, battle_log.spawn_id)
@@ -103,7 +106,12 @@ class RaidRewardService:
             if entry.ownership == DropOwnership.personal:
                 # Each participant rolls independently
                 for c in contributions:
-                    contrib_factor = min(1.0 + c.get("pct", 0) * 0.5, 1.5)
+                    contrib_factor = min(
+                        1.0
+                        + c.get("pct", 0)
+                        * float(RAID_BOSS_REWARDS["personal_contribution_multiplier_scale"]),
+                        float(RAID_BOSS_REWARDS["personal_contribution_multiplier_max"]),
+                    )
                     if random.random() < chance * contrib_factor:
                         qty = random.randint(entry.min_qty, entry.max_qty)
                         rolls.append(self._make_roll(

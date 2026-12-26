@@ -1,0 +1,96 @@
+{
+  "documented_path": "Server\\test-results\\phase3-replay-versioning",
+  "exists": false,
+  "prior": [
+    {
+      "cmd": [
+        "git",
+        "--no-optional-locks",
+        "log",
+        "-1",
+        "--oneline",
+        "--",
+        "Server/test-results/phase3-replay-versioning"
+      ],
+      "exit": 0,
+      "result": "",
+      "errors": ""
+    },
+    {
+      "cmd": [
+        "rg",
+        "--files",
+        "--hidden",
+        "--no-ignore",
+        "-g",
+        "*phase3-replay-versioning*",
+        "-g",
+        "**/phase3-replay-versioning/**",
+        "-g",
+        "!.git",
+        "-g",
+        "!node_modules"
+      ],
+      "exit": 2,
+      "result": "",
+      "errors": "rg: ./Server\\pytest-of-Dell: Access is denied. (os error 5)\n"
+    },
+    {
+      "cmd": [
+        "rg",
+        "-n",
+        "phase3-replay-versioning",
+        "Server/docs",
+        "Server/tests",
+        "Server/scripts",
+        "client/tests"
+      ],
+      "exit": 0,
+      "result": "Server/tests\\test_replay_versioning_contract.py:19:FIXTURE_ROOT = Path(__file__).resolve().parents[1] / \"test-results\" / \"phase3-replay-versioning\"\n",
+      "errors": ""
+    }
+  ],
+  "current": [
+    {
+      "cmd": [
+        "git",
+        "--no-optional-locks",
+        "log",
+        "--all",
+        "-1",
+        "--oneline",
+        "--",
+        "Server/test-results/phase3-replay-versioning"
+      ],
+      "exit": 0,
+      "result": "",
+      "errors": ""
+    },
+    {
+      "cmd": [
+        "git",
+        "--no-optional-locks",
+        "ls-files",
+        "*phase3-replay-versioning*",
+        "*fixture-index.json"
+      ],
+      "exit": 0,
+      "result": "",
+      "errors": ""
+    },
+    {
+      "cmd": [
+        "rg",
+        "-n",
+        "phase3-replay-versioning",
+        "Server/docs",
+        "Server/tests",
+        "Server/scripts",
+        "client/tests"
+      ],
+      "exit": 0,
+      "result": "Server/tests\\test_replay_versioning_contract.py:19:FIXTURE_ROOT = Path(__file__).resolve().parents[1] / \"test-results\" / \"phase3-replay-versioning\"\n",
+      "errors": ""
+    }
+  ]
+}
