@@ -39,6 +39,8 @@ func perform(command: Dictionary) -> Dictionary:
 			return await click_control(find_control(str(command.name)))
 		"row":
 			return await click_row(find_control(str(command.name)), command)
+		"drag":
+			return await drag(find_control(str(command.name)), find_control(str(command.to)))
 		"shot":
 			await process_frame
 			await RenderingServer.frame_post_draw
@@ -100,6 +102,51 @@ func mouse(control: Control, local: Vector2) -> Dictionary:
 		await process_frame
 	return {"ok": reached, "why": "" if reached else "covered by " + hit_name, "at": str(at)}
 
+## Press on one control, move with the button held, release over the other.
+func drag(source: Control, target: Control) -> Dictionary:
+	for control in [source, target]:
+		if control == null or not control.is_visible_in_tree():
+			return {"ok": false, "why": "not visible"}
+		if control is BaseButton and control.disabled:
+			return {"ok": false, "why": "disabled", "text": control.get("text"), "tip": control.tooltip_text}
+	var parent := source.get_parent()
+	while parent != null:
+		if parent is ScrollContainer:
+			parent.ensure_control_visible(source)
+		parent = parent.get_parent()
+	await process_frame
+	await process_frame
+	if not is_instance_valid(source) or not is_instance_valid(target):
+		return {"ok": false, "why": "replaced while dragging"}
+	var from: Vector2 = source.get_global_transform_with_canvas() * (source.size / 2.0)
+	var to: Vector2 = target.get_global_transform_with_canvas() * (target.size / 2.0)
+	await pointer(from, false)
+	await button(from, true)
+	for step in range(1, 9):
+		await pointer(from.lerp(to, step / 8.0), true)
+	var dragging := root.gui_is_dragging()
+	await button(to, false)
+	return {"ok": dragging and root.gui_is_drag_successful(), "why": "" if dragging else "the drag never started"}
+
+func pointer(at: Vector2, held: bool) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	motion.relative = Vector2(8, 8)
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
+	root.push_input(motion, true)
+	await process_frame
+
+func button(at: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	event.position = at
+	event.global_position = at
+	root.push_input(event, true)
+	await process_frame
+
 func snapshot() -> Dictionary:
 	var out := {"ok": true, "scene": str(ui.get("_current_scene_name")), "user": app.user_id()}
 	if not scene_is("Arena"):
@@ -108,7 +155,7 @@ func snapshot() -> Dictionary:
 	out["state"] = arena.call("_state_name", arena.get("_current_state"))
 	out["room"] = int(arena.get("_selected_room_id"))
 	var room: Dictionary = arena.get("_current_room")
-	for key in ["status", "team_a_ids", "team_b_ids", "team_a_hero_ids", "team_b_hero_ids"]:
+	for key in ["status", "team_a_ids", "team_b_ids", "team_a_hero_ids", "team_b_hero_ids", "ready_a", "ready_b"]:
 		out[key] = room.get(key)
 	out["selected"] = arena.call("_selected_room_hero_ids")
 	var feedback: Label = arena.get("_arena_feedback")

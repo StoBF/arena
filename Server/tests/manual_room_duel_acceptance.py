@@ -25,7 +25,7 @@ GODOT = ROOT / ".codex-tools/godot-4.5-stable/Godot_v4.5-stable_win64.exe"
 
 
 class Client:
-    def __init__(self, player, side, out):
+    def __init__(self, player, side, out, mode="one_v_one"):
         self.player, self.side, self.out, self.serial = player, side, out, 1
         folder = f.private / "clients" / player.alias
         folder.mkdir(parents=True, exist_ok=True)
@@ -38,12 +38,12 @@ class Client:
         config.write_text(json.dumps(dict(profile="custom", ip="127.0.0.1", http_port=player.port,
                                           ws_port=player.port, use_https=False)))
         env.update(ARENA_DEMO_CONFIG=str(config), ARENA_LOCAL_PORT=str(player.port),
-                   ARENA_LOCAL_ACCOUNT=str(player.path), ARENA_LOCAL_MODE="one_v_one",
+                   ARENA_LOCAL_ACCOUNT=str(player.path), ARENA_LOCAL_MODE=mode,
                    ARENA_CAPTURE_DIR=str(out), ARENA_SIDE=side)
         self.process = subprocess.Popen(
             [str(GODOT), "--path", str(ROOT / "client"), "--windowed", "--resolution", "1366x768",
              "--rendering-method", "gl_compatibility", "--audio-driver", "Dummy", "--max-fps", "30",
-             "--position", "40,40" if side == "A" else "160,90", "--log-file", str(out / f"{side}.log"),
+             "--position", {"A": "40,40", "B": "160,90"}.get(side, "280,140"), "--log-file", str(out / f"{side}.log"),
              "--script", "res://tests/manual_room_duel.gd"],
             cwd=ROOT / "client", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, env=env)

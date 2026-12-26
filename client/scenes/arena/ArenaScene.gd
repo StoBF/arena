@@ -734,9 +734,9 @@ func _on_canonical_planning(value: Dictionary) -> void:
 	_apply_room_snapshot(value, "canonical_planning")
 
 
-func _show_arena_feedback(key: String) -> void:
+func _show_arena_feedback(key: String, values: Dictionary = {}) -> void:
 	if _arena_feedback != null:
-		_arena_feedback.text = ArenaText.text(key)
+		_arena_feedback.text = ArenaText.text(key, values)
 		_arena_feedback.set_meta("feedback_key", key)
 		_arena_feedback.visible = key != "" and key != "arena_http_sync"
 
@@ -3359,20 +3359,50 @@ func _on_leave_room_pressed() -> void:
 	var request_room := _selected_room_id
 	_room_action_in_progress = true
 	var path := ApiRoutes.BATTLE_ROOM_LEAVE % _selected_room_id
+	var leaving := true
 	if str(_current_room.get("execution",{}).get("state","")) in ["QUEUED","RETRY_PENDING","RECOVERY_BLOCKED"]:
 		path = "/battle/room/%d/cancel-execution" % _selected_room_id
-	var response: Dictionary = await NetworkManager.post_json(path, {})
+		leaving = false
+	var response: Dictionary = await _post_leave(path, _current_room if leaving else {})
 	if not _same_view(context) or request_room != _selected_room_id:
 		return
+	if leaving and str(_as_dictionary(response.get("detail", {})).get("code", "")) == "ROOM_LEAVE_STALE":
+		# The plan changed after the last poll. The player is still here and still wants to leave.
+		var fresh: Dictionary = await _get_room(request_room)
+		if not _same_view(context) or request_room != _selected_room_id:
+			return
+		response = await _post_leave(path, fresh)
+		if not _same_view(context) or request_room != _selected_room_id:
+			return
 	_room_action_in_progress = false
-	if not response.get("ok", false):
-		_show_arena_feedback("arena_plan_frozen")
+	if not response.get("ok", false) and not (leaving and int(response.get("_status_code", 0)) == 403):
+		_show_arena_feedback("arena_connection_retry" if _delivery_uncertain(response) else "arena_plan_frozen")
 		await _refresh_room_data()
-		return
-	ArenaText.remember_room(AppState.user_id(), 0)
+		if not _same_view(context) or request_room != _selected_room_id:
+			return
+		if not leaving or _room_sync_unconfirmed or not _viewer_team_code(_current_room).is_empty():
+			return
+		# The answer was lost, but the server no longer lists this player.
+	var closed := str(response.get("room_status", "")) == "cancelled"
+	_return_to_room_list("arena_you_closed" if closed else "arena_you_left" if leaving else "")
 
+
+func _post_leave(path: String, room: Dictionary) -> Dictionary:
+	# Names the visit being ended: a delayed copy must not end a later one.
+	var seat := int(room.get("seat_version", 0))
+	return await NetworkManager.post_json(path, {"seat_version": seat} if seat > 0 else {})
+
+
+func _get_room(room_id: int) -> Dictionary:
+	return await NetworkManager.get_json(ApiRoutes.BATTLE_ROOM_BY_ID % room_id)
+
+
+func _return_to_room_list(feedback: String) -> void:
+	var room_id := _selected_room_id
+	ArenaText.remember_room(AppState.user_id(), 0)
 	_reset_room_flow_state()
 	_set_state(ArenaState.ROOM_LIST)
+	_show_arena_feedback(feedback, {"room": room_id})
 	_fetch_arena_options()
 	_restore_arena_room()
 
@@ -3829,7 +3859,7 @@ func _handle_room_ws_event(payload: Dictionary) -> void:
 			_append_room_chat_message(payload, "ws")
 		"room_cancelled":
 			_refresh_room_data()
-		"player_joined", "roster_updated", "planning_locked", "plan_version_changed", "ready_stale", "order_updated", "directive_updated":
+		"player_joined", "player_left", "roster_updated", "planning_locked", "plan_version_changed", "ready_stale", "order_updated", "directive_updated":
 			_refresh_room_data()
 		_:
 			print("[TACTICAL_ROOM] Unhandled room event room_id=%d event=%s" % [_selected_room_id, event_type])
@@ -3969,6 +3999,7 @@ func _apply_room_snapshot(room: Dictionary, source: String) -> void:
 			return
 	if incoming_version > 0:
 		_room_versions[incoming_id] = incoming_version
+	var guest_was_here := int(_current_room.get("id", 0)) == snapshot_room_id and not _as_array(_current_room.get("team_b_ids", [])).is_empty()
 	_current_room = next_room
 	_room_sync_unconfirmed = false
 	var admission_error: Variant = room.get("execution_admission_error", _as_dictionary(room.get("room", {})).get("execution_admission_error", null))
@@ -4005,8 +4036,22 @@ func _apply_room_snapshot(room: Dictionary, source: String) -> void:
 		_handle_room_cancelled("room_status_%s" % source)
 		return
 
+	_note_guest_change(guest_was_here)
 	if _current_state == ArenaState.ROOM_VIEW:
 		_render_room_view()
+
+
+func _note_guest_change(guest_was_here: bool) -> void:
+	var guest_here := not _as_array(_current_room.get("team_b_ids", [])).is_empty()
+	if guest_here and _arena_feedback != null and str(_arena_feedback.get_meta("feedback_key", "")) == "arena_guest_left":
+		_show_arena_feedback("")
+	if guest_was_here and not guest_here and _viewer_team_code(_current_room) == "a" and _current_room_status() == "waiting":
+		# Orders were drafted against the departed lineup; the next guest starts planning anew.
+		if _planning != null:
+			_planning.reset()
+		if is_instance_valid(_tactics_toggle) and _tactics_toggle.button_pressed:
+			_tactics_toggle.button_pressed = false
+		_show_arena_feedback("arena_guest_left", {"room": _selected_room_id})
 
 
 func _sync_readiness_from_room(room: Dictionary) -> void:
@@ -4199,11 +4244,10 @@ func _handle_room_cancelled(trigger: String) -> void:
 		_refresh_execution_status()
 		return
 	print("[TACTICAL_ROOM] Room cancelled room_id=%d trigger=%s" % [_selected_room_id, trigger])
-	if _room_status_label:
-		_room_status_label.text = ArenaText.text("arena_room_cancelled")
-	_append_chat_line("System", "Room cancelled: no heroes selected or planning timeout")
-	_reset_room_flow_state()
-	_set_state(ArenaState.ROOM_LIST)
+	var side := _viewer_team_code(_current_room)
+	# A player who ends the room is removed from it; a timer keeps both teams listed.
+	var rival_left: bool = _current_room_status() == "cancelled" and not side.is_empty() and _as_array(_current_room.get("team_b_ids" if side == "a" else "team_a_ids", [])).is_empty()
+	_return_to_room_list(("arena_host_left" if side == "b" else "arena_rival_closed") if rival_left else "arena_room_closed")
 
 
 func _reset_room_completion_guards() -> void:

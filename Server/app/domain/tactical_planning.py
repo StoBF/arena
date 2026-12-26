@@ -68,6 +68,8 @@ class TacticalPlanningEvent:
     """Legacy: whole-room chat (all participants)."""
 
     PLAYER_JOINED = "player_joined"
+    PLAYER_LEFT = "player_left"
+    """A guest left before the battle; the room is open again for another one."""
     ROSTER_UPDATED = "roster_updated"
     BATTLE_COMPLETE = "battle_complete"
     ROOM_CANCELLED = "room_cancelled"

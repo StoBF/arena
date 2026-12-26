@@ -65,6 +65,18 @@ def unregister_ws_client(room_id: int, websocket: WebSocket) -> None:
     )
 
 
+async def drop_ws_user(room_id: int, user_id: int) -> None:
+    """Forget and close a departed player's sockets, so they hear no later guest."""
+    conns = _room_ws_clients.get(int(room_id), [])
+    gone = [entry for entry in conns if entry["user_id"] == int(user_id)]
+    conns[:] = [entry for entry in conns if entry not in gone]
+    for entry in gone:
+        try:
+            await entry["ws"].close(code=1000)
+        except Exception as error:
+            log.debug("departed socket close failed: %s", error)
+
+
 def room_ws_registry_summary(room_id: int) -> dict[str, Any]:
     """Return a token-free registry summary for lifecycle diagnostics."""
 

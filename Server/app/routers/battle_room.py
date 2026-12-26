@@ -140,6 +140,7 @@ from app.services.betting_service import BettingService
 from app.services.tactical_room_realtime import (
     broadcast_room,
     broadcast_team,
+    drop_ws_user,
     emit_room_chat_event,
     emit_planning_session_started,
     emit_planning_sync_for_socket,
@@ -890,6 +891,11 @@ class JoinRoomIn(BaseModel):
     expected_owner_epochs: dict[int, int] = Field(default_factory=dict)
 
 
+class LeaveRoomIn(BaseModel):
+    seat_version: StrictInt | None = Field(default=None, gt=0)
+    """The ``seat_version`` of the visit being ended. Omitted by older clients."""
+
+
 class RoomChatMessageIn(BaseModel):
     text: str = Field(..., min_length=1, max_length=500)
 
@@ -1060,6 +1066,7 @@ async def _enriched_room_payload(db: AsyncSession, room: BattleRoom, viewer_id: 
     }
     payload.pop("team_b_directives" if own_team == "a" else "team_a_directives", None)
     payload["consent_token"] = await arena_token(db, room, viewer_id)
+    payload["seat_version"] = active_plan_version(room, own_team)
     execution = await execution_planning.room_execution(db, room, viewer_id)
     if execution is not None:
         payload["execution"] = execution
@@ -2761,11 +2768,14 @@ async def get_team_planning_chat_history(
     limit = max(1, min(limit, 200))
     offset = max(0, offset)
 
+    # The seat may have had an earlier guest: their private plans are not shared.
+    members = [int(x) for x in getattr(room, f"team_{team_norm}_ids") or []]
     q = (
         select(TeamPlanningChatMessage)
         .where(
             TeamPlanningChatMessage.room_id == room_id,
             TeamPlanningChatMessage.team == team_norm,
+            TeamPlanningChatMessage.user_id.in_(members),
         )
         .order_by(TeamPlanningChatMessage.created_at.asc(), TeamPlanningChatMessage.id.asc())
         .offset(offset)
@@ -2777,6 +2787,7 @@ async def get_team_planning_chat_history(
             select(func.count(TeamPlanningChatMessage.id)).where(
                 TeamPlanningChatMessage.room_id == room_id,
                 TeamPlanningChatMessage.team == team_norm,
+                TeamPlanningChatMessage.user_id.in_(members),
             )
         )
     ).scalar_one()
@@ -3058,17 +3069,60 @@ async def cancel_room(
     return {"ok": True}
 
 
+def _is_matchmade(room: BattleRoom) -> bool:
+    """Matchmaking opens a duel for one exact pair and assigns no captains; /create always does."""
+    return room.mode == BattleRoomMode.one_v_one and room.team_a_captain_user_id is None
+
+
+def _without_heroes(directive: Optional[Dict[str, Any]], gone: set[str]) -> Dict[str, Any]:
+    """Drop references to departed heroes from a team plan; keep everything else."""
+    plan = {k: v for k, v in (directive or {}).items()
+            if k not in ("priority_target", "control_target") or str(v) not in gone}
+    markers = plan.get("board_markers")
+    if isinstance(markers, dict):
+        markers = {k: v for k, v in markers.items() if not k.endswith("_hero_id") or str(v) not in gone}
+        if isinstance(markers.get("arrows"), list):
+            markers["arrows"] = [arrow for arrow in markers["arrows"] if not isinstance(arrow, dict)
+                                 or not {str(arrow.get("from_hero_id")), str(arrow.get("to_hero_id"))} & gone]
+        plan["board_markers"] = markers
+    return plan
+
+
+async def _reopen_after_guest(db: AsyncSession, room: BattleRoom) -> None:
+    """Free the guest seat under the room lock. The hero claims follow the roster by trigger."""
+    gone = {str(int(x)) for x in room.team_b_hero_ids or []}
+    room.team_b_ids = []
+    room.team_b_hero_ids = []
+    room.team_b_captain_user_id = None
+    room.team_b_directives = {}
+    room.team_b_directive_proposal = None
+    room.team_a_directives = _without_heroes(room.team_a_directives, gone)
+    # Consent was given against this opponent. New plan versions also make every
+    # delayed Ready, and a delayed leave of this visit, stale for good.
+    for side in ("a", "b"):
+        bump_active_plan_version_and_clear_ready(room, side)
+    room.planning_ends_at = None
+    room.status = BattleRoomStatus.waiting
+    if gone:
+        await db.execute(delete(HeroOrder).where(
+            HeroOrder.room_id == room.id, HeroOrder.hero_id.in_([int(x) for x in gone])))
+        await db.execute(update(HeroOrder).where(
+            HeroOrder.room_id == room.id, HeroOrder.primary_target.in_(sorted(gone))).values(primary_target=None))
+
+
 @router.post("/{room_id}/leave", summary="Leave a battle room (per-player)")
 async def leave_room(
     room_id: int,
     db: AsyncSession = Depends(get_session),
     user=Depends(get_current_user_info),
+    body: LeaveRoomIn | None = None,
 ):
     """
-    Per-player leave. Removes the caller from their team, clears their roster + ready flag,
-    and releases orders for heroes that are no longer in the room roster.
+    Per-player leave, before the battle starts.
 
-    IMPORTANT: Must never mutate room.mode. Empty rooms are cancelled.
+    A guest of a manually created room frees only their own seat: the room, its number
+    and the host's heroes stay, and it is listed again. The host's leave, and any leave
+    from a matchmaking pair, cancels the room. IMPORTANT: Must never mutate room.mode.
     """
     user_id = int(user["user_id"])
     room = await execution_planning.lock_room(db, room_id)
@@ -3086,6 +3140,18 @@ async def leave_room(
     if room.status == BattleRoomStatus.completed:
         # Completed rooms retain participants for GET /result; leaving is a client-dismissal only.
         return {"ok": True, "dismissed": True, "room_status": room.status.value}
+
+    if user_id in (room.team_b_ids or []) and not _is_matchmade(room):
+        seat = body.seat_version if body else None
+        if seat is not None and seat != active_plan_version(room, "b"):
+            raise HTTPException(409, detail={"code": "ROOM_LEAVE_STALE",
+                                             "message": "This request belongs to an earlier visit or plan."})
+        await _reopen_after_guest(db, room)
+        await db.commit()
+        _tactical_log("guest_left", room_id=room_id, user_id=user_id)
+        await drop_ws_user(room_id, user_id)
+        await broadcast_room(room_id, {"event": TacticalPlanningEvent.PLAYER_LEFT, "room_id": room_id, "user_id": user_id})
+        return {"ok": True, "room_status": BattleRoomStatus.waiting.value}
 
     left = False
     if user_id in (room.team_a_ids or []):
@@ -3124,7 +3190,7 @@ async def leave_room(
     await db.commit()
     await db.refresh(room)
     await broadcast_room(room_id, {"event": TacticalPlanningEvent.ROOM_CANCELLED, "room_id": room_id})
-    return {"ok": True}
+    return {"ok": True, "room_status": room.status.value}
 
 
 # ── WebSocket ─────────────────────────────────────────────────────────────────
@@ -3162,9 +3228,13 @@ async def battle_room_ws(room_id: int, websocket: WebSocket):
 
     async with AsyncSessionLocal() as db_snap:
         room_snap = await db_snap.get(BattleRoom, room_id)
-        if room_snap:
-            planning_snap = await _planning_view_for_user(db_snap, room_snap, int(user_id))
-            await emit_planning_sync_for_socket(room_id, websocket, planning_snap)
+        if room_snap is None or viewer_team(room_snap, int(user_id)) != team_letter:
+            # The player left while this socket was opening.
+            unregister_ws_client(room_id, websocket)
+            await websocket.close(code=1000)
+            return
+        planning_snap = await _planning_view_for_user(db_snap, room_snap, int(user_id))
+        await emit_planning_sync_for_socket(room_id, websocket, planning_snap)
 
     try:
         while True:
