@@ -1,0 +1,415 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scenes/debug/CombatReplayScene.gd" id="1_scene"]
+[ext_resource type="Script" path="res://scripts/combat_replay/CombatReplayController.gd" id="2_controller"]
+[ext_resource type="Script" path="res://scripts/combat_replay/CombatReplayDebugPanel.gd" id="3_debug_panel"]
+[ext_resource type="Script" path="res://scripts/combat_replay/CombatProjectileLayer.gd" id="4_projectile_layer"]
+[ext_resource type="Script" path="res://scripts/combat_replay/CombatAoeLayer.gd" id="5_aoe_layer"]
+[ext_resource type="PackedScene" path="res://scenes/combat/arenas/Arena_Skirmish_V2.tscn" id="6_arena_scene"]
+
+[node name="CombatReplayScene" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_scene")
+
+[node name="BG" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.01, 0.016, 0.03, 1)
+
+[node name="MainMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="MainRow" type="HBoxContainer" parent="MainMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ArenaPanel" type="PanelContainer" parent="MainMargin/MainRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ArenaMargin" type="MarginContainer" parent="MainMargin/MainRow/ArenaPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="ArenaSurface" type="Control" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(900, 620)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+clip_contents = true
+
+[node name="ArenaBackdrop" type="ColorRect" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin/ArenaSurface"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.024, 0.032, 0.05, 1)
+
+[node name="ArenaViewportContainer" type="SubViewportContainer" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin/ArenaSurface"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = true
+
+[node name="ArenaViewport" type="SubViewport" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin/ArenaSurface/ArenaViewportContainer"]
+unique_name_in_owner = true
+size = Vector2i(900, 620)
+handle_input_locally = false
+render_target_update_mode = 4
+
+[node name="Arena3D" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin/ArenaSurface/ArenaViewportContainer/ArenaViewport" instance=ExtResource("6_arena_scene")]
+unique_name_in_owner = true
+
+[node name="ArenaStripeA" type="ColorRect" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin/ArenaSurface"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.05
+anchor_top = 0.18
+anchor_right = 0.95
+anchor_bottom = 0.22
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.08, 0.12, 0.7)
+
+[node name="ArenaStripeB" type="ColorRect" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin/ArenaSurface"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.05
+anchor_top = 0.78
+anchor_right = 0.95
+anchor_bottom = 0.82
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.08, 0.12, 0.7)
+
+[node name="ArenaTitle" type="Label" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin/ArenaSurface"]
+layout_mode = 1
+offset_left = 18.0
+offset_top = 16.0
+offset_right = 400.0
+offset_bottom = 38.0
+text = "Authority Arena"
+
+[node name="ArenaSubtitle" type="Label" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin/ArenaSurface"]
+layout_mode = 1
+offset_left = 18.0
+offset_top = 40.0
+offset_right = 520.0
+offset_bottom = 64.0
+text = "Server events drive all visible state. Placeholder visuals only."
+
+[node name="AoeLayer" type="Control" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin/ArenaSurface"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("5_aoe_layer")
+
+[node name="CombatantContainer" type="Control" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin/ArenaSurface"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ProjectileLayer" type="Control" parent="MainMargin/MainRow/ArenaPanel/ArenaMargin/ArenaSurface"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("4_projectile_layer")
+
+[node name="SidebarPanel" type="PanelContainer" parent="MainMargin/MainRow"]
+custom_minimum_size = Vector2(430, 0)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SidebarMargin" type="MarginContainer" parent="MainMargin/MainRow/SidebarPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="DebugPanel" type="VBoxContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+script = ExtResource("3_debug_panel")
+
+[node name="HeaderLabel" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Combat V2 Replay Debug Viewer"
+horizontal_alignment = 1
+
+[node name="ExitReplayBtn" type="Button" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Повернутись у кабінет гравця"
+text = "Вийти"
+
+[node name="MetaLabel" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "No replay loaded."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="PlaybackPanel" type="PanelContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel"]
+layout_mode = 2
+
+[node name="PlaybackMargin" type="MarginContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="PlaybackVBox" type="VBoxContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="StatusLabel" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "state=paused | phase=READY"
+
+[node name="TickLabel" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "tick 0 / 0"
+
+[node name="EventIndexLabel" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "event -1 / -1 | speed x1.00"
+
+[node name="ControlsRow" type="HBoxContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PlayPauseBtn" type="Button" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox/ControlsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Play"
+
+[node name="NextEventBtn" type="Button" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox/ControlsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Next Event"
+
+[node name="NextTickBtn" type="Button" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox/ControlsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Next Tick"
+
+[node name="ResetBtn" type="Button" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox/ControlsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Reset"
+
+[node name="SpeedRow" type="HBoxContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SpeedText" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox/SpeedRow"]
+layout_mode = 2
+text = "Replay speed"
+
+[node name="SpeedOption" type="OptionButton" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox/SpeedRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CameraRow" type="HBoxContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CameraZoomInBtn" type="Button" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox/CameraRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Zoom +"
+
+[node name="CameraZoomOutBtn" type="Button" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox/CameraRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Zoom -"
+
+[node name="CameraResetBtn" type="Button" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox/CameraRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Reset Cam"
+
+[node name="CameraFollowSelectedBtn" type="Button" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/PlaybackPanel/PlaybackMargin/PlaybackVBox/CameraRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Follow: Off"
+
+[node name="SelectedPanel" type="PanelContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel"]
+layout_mode = 2
+
+[node name="SelectedMargin" type="MarginContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/SelectedPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="SelectedVBox" type="VBoxContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/SelectedPanel/SelectedMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SelectedTitle" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/SelectedPanel/SelectedMargin/SelectedVBox"]
+layout_mode = 2
+text = "Selected Combatant"
+
+[node name="SelectedCombatantText" type="RichTextLabel" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/SelectedPanel/SelectedMargin/SelectedVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 180)
+scroll_active = true
+
+[node name="LastEventPanel" type="PanelContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel"]
+layout_mode = 2
+
+[node name="LastEventMargin" type="MarginContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LastEventPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="LastEventVBox" type="VBoxContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LastEventPanel/LastEventMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="LastEventTitle" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LastEventPanel/LastEventMargin/LastEventVBox"]
+layout_mode = 2
+text = "Last Event Payload"
+
+[node name="LastEventText" type="RichTextLabel" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LastEventPanel/LastEventMargin/LastEventVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 120)
+scroll_active = true
+
+[node name="LastProjectileTitle" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LastEventPanel/LastEventMargin/LastEventVBox"]
+layout_mode = 2
+text = "Last Projectile Event"
+
+[node name="LastProjectileText" type="RichTextLabel" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LastEventPanel/LastEventMargin/LastEventVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 74)
+scroll_active = true
+
+[node name="LastAoeTitle" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LastEventPanel/LastEventMargin/LastEventVBox"]
+layout_mode = 2
+text = "Last AoE Event"
+
+[node name="LastAoeText" type="RichTextLabel" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LastEventPanel/LastEventMargin/LastEventVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 74)
+scroll_active = true
+
+[node name="LogPanel" type="PanelContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel"]
+layout_mode = 2
+
+[node name="LogMargin" type="MarginContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LogPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="LogVBox" type="VBoxContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LogPanel/LogMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="LogTitle" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LogPanel/LogMargin/LogVBox"]
+layout_mode = 2
+text = "Replay Log"
+
+[node name="DebugLogText" type="RichTextLabel" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/LogPanel/LogMargin/LogVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 100)
+scroll_following = true
+
+[node name="EventListPanel" type="PanelContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="EventListMargin" type="MarginContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/EventListPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="EventListVBox" type="VBoxContainer" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/EventListPanel/EventListMargin"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="EventListTitle" type="Label" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/EventListPanel/EventListMargin/EventListVBox"]
+layout_mode = 2
+text = "Event List"
+
+[node name="EventList" type="ItemList" parent="MainMargin/MainRow/SidebarPanel/SidebarMargin/DebugPanel/EventListPanel/EventListMargin/EventListVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ReplayController" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_controller")

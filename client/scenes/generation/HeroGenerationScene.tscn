@@ -1,0 +1,358 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/generation/HeroGenerationScene.gd" id="1_generation"]
+
+[sub_resource type="ButtonGroup" id="chat_tabs_group"]
+
+[node name="HeroGenerationScene" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_generation")
+
+[node name="BG" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.012, 0.016, 0.028, 1)
+
+[node name="MainLayout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 2
+
+[node name="TopBar" type="PanelContainer" parent="MainLayout"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+
+[node name="TopBarContent" type="HBoxContainer" parent="MainLayout/TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SettingsBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Settings"
+
+[node name="AuctionBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Auction"
+
+[node name="GenerateBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Generate"
+
+[node name="ArenaBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Arena"
+
+[node name="HeroBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Hero"
+
+[node name="WarehouseBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Warehouse"
+
+[node name="TopSpacer" type="Control" parent="MainLayout/TopBar/TopBarContent"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="MoneyLabel" type="Label" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "◈ ---"
+
+[node name="LogoutBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Logout"
+
+[node name="ExitBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Exit"
+
+[node name="ContentArea" type="HBoxContainer" parent="MainLayout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 2
+
+[node name="CenterArea" type="PanelContainer" parent="MainLayout/ContentArea"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="CenterMargin" type="MarginContainer" parent="MainLayout/ContentArea/CenterArea"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 20
+
+[node name="CenterVBox" type="VBoxContainer" parent="MainLayout/ContentArea/CenterArea/CenterMargin"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="ConsoleTitle" type="Label" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "GENERATION TERMINAL"
+horizontal_alignment = 1
+
+[node name="BoostDisplay" type="LineEdit" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 40)
+layout_mode = 2
+horizontal_alignment = 2
+text = "0"
+max_length = 9
+
+[node name="PadGrid" type="GridContainer" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox"]
+layout_mode = 2
+columns = 3
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+
+[node name="Num7Btn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "7"
+
+[node name="Num8Btn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "8"
+
+[node name="Num9Btn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "9"
+
+[node name="Num4Btn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "4"
+
+[node name="Num5Btn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "5"
+
+[node name="Num6Btn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "6"
+
+[node name="Num1Btn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "1"
+
+[node name="Num2Btn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "2"
+
+[node name="Num3Btn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "3"
+
+[node name="ClearBtn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "Clear"
+
+[node name="Num0Btn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "0"
+
+[node name="AllBtn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+text = "All"
+
+[node name="GenerateActionBtn" type="Button" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 52)
+layout_mode = 2
+text = "Generate"
+
+[node name="StatusLabel" type="Label" parent="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = ""
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="RightArea" type="VBoxContainer" parent="MainLayout/ContentArea"]
+layout_mode = 2
+custom_minimum_size = Vector2(360, 0)
+theme_override_constants/separation = 2
+
+[node name="BackPanel" type="PanelContainer" parent="MainLayout/ContentArea/RightArea"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 90)
+
+[node name="BackMargin" type="MarginContainer" parent="MainLayout/ContentArea/RightArea/BackPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="BackBtn" type="Button" parent="MainLayout/ContentArea/RightArea/BackPanel/BackMargin"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 8
+text = "Back"
+
+[node name="ChatPanel" type="PanelContainer" parent="MainLayout/ContentArea/RightArea"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ChatMargin" type="MarginContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
+
+[node name="ChatContent" type="VBoxContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ChatTabs" type="HBoxContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="GeneralTabBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("chat_tabs_group")
+text = "General"
+
+[node name="TradeTabBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("chat_tabs_group")
+text = "Auction"
+
+[node name="PrivateTabBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("chat_tabs_group")
+text = "Private"
+
+[node name="ChatMessages" type="RichTextLabel" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+scroll_following = true
+
+[node name="ChatInputRow" type="HBoxContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ChatInput" type="LineEdit" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Type message..."
+
+[node name="SendBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Send"
+
+[node name="BottomStrip" type="PanelContainer" parent="MainLayout"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 96)
+
+[node name="BottomMargin" type="MarginContainer" parent="MainLayout/BottomStrip"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="BottomContent" type="VBoxContainer" parent="MainLayout/BottomStrip/BottomMargin"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="StripTitle" type="Label" parent="MainLayout/BottomStrip/BottomMargin/BottomContent"]
+layout_mode = 2
+text = "HERO DOCK"
+
+[node name="HeroStripScroll" type="ScrollContainer" parent="MainLayout/BottomStrip/BottomMargin/BottomContent"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 1
+vertical_scroll_mode = 0
+
+[node name="HeroStripRow" type="HBoxContainer" parent="MainLayout/BottomStrip/BottomMargin/BottomContent/HeroStripScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="EmptyStripLabel" type="Label" parent="MainLayout/BottomStrip/BottomMargin/BottomContent/HeroStripScroll/HeroStripRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "No heroes detected. Generate your first hero."
+
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/Num7Btn" to="." method="_on_num_pressed" binds= [7]]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/Num8Btn" to="." method="_on_num_pressed" binds= [8]]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/Num9Btn" to="." method="_on_num_pressed" binds= [9]]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/Num4Btn" to="." method="_on_num_pressed" binds= [4]]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/Num5Btn" to="." method="_on_num_pressed" binds= [5]]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/Num6Btn" to="." method="_on_num_pressed" binds= [6]]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/Num1Btn" to="." method="_on_num_pressed" binds= [1]]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/Num2Btn" to="." method="_on_num_pressed" binds= [2]]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/Num3Btn" to="." method="_on_num_pressed" binds= [3]]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/Num0Btn" to="." method="_on_num_pressed" binds= [0]]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/ClearBtn" to="." method="_on_clear_pressed"]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/PadGrid/AllBtn" to="." method="_on_all_pressed"]
+[connection signal="text_changed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/BoostDisplay" to="." method="_on_display_changed"]
+[connection signal="pressed" from="MainLayout/ContentArea/CenterArea/CenterMargin/CenterVBox/GenerateActionBtn" to="." method="_on_generate_pressed"]
+[connection signal="pressed" from="MainLayout/ContentArea/RightArea/BackPanel/BackMargin/BackBtn" to="." method="_on_back_pressed"]
+[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs/GeneralTabBtn" to="." method="_on_general_tab"]
+[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs/TradeTabBtn" to="." method="_on_trade_tab"]
+[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs/PrivateTabBtn" to="." method="_on_private_tab"]
+[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow/SendBtn" to="." method="_on_send_chat"]
+[connection signal="text_submitted" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow/ChatInput" to="." method="_on_chat_submitted"]

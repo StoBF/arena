@@ -1,0 +1,96 @@
+[
+	{
+		"schema_version": 1,
+		"battle_uuid": "debug-battle-001",
+		"tick": 0,
+		"seq_after": 0,
+		"combatant_states": [
+			{
+				"combatant_id": "a0",
+				"hero_id": 101,
+				"team_id": "a",
+				"hp": 60,
+				"stamina": 50,
+				"state": "active",
+				"position_x_cm": 100,
+				"position_z_cm": 220,
+				"facing_deg": 0,
+				"current_target_id": "",
+				"cooldowns_until_tick": {},
+				"control_state": "none",
+				"active_effects": []
+			},
+			{
+				"combatant_id": "b0",
+				"hero_id": 102,
+				"team_id": "b",
+				"hp": 60,
+				"stamina": 50,
+				"state": "active",
+				"position_x_cm": 900,
+				"position_z_cm": 220,
+				"facing_deg": 180,
+				"current_target_id": "",
+				"cooldowns_until_tick": {},
+				"control_state": "none",
+				"active_effects": []
+			}
+		],
+		"arena_state": {
+			"phase": "OPENING"
+		},
+		"metadata": {
+			"checkpoint_kind": "initial"
+		}
+	},
+	{
+		"schema_version": 1,
+		"battle_uuid": "debug-battle-001",
+		"tick": 7,
+		"seq_after": 46,
+		"combatant_states": [
+			{
+				"combatant_id": "a0",
+				"hero_id": 101,
+				"team_id": "a",
+				"hp": 58,
+				"stamina": 38,
+				"state": "active",
+				"position_x_cm": 280,
+				"position_z_cm": 220,
+				"facing_deg": 0,
+				"current_target_id": "",
+				"cooldowns_until_tick": {
+					"2": 8
+				},
+				"control_state": "none",
+				"active_effects": []
+			},
+			{
+				"combatant_id": "b0",
+				"hero_id": 102,
+				"team_id": "b",
+				"hp": 0,
+				"stamina": 32,
+				"state": "dead",
+				"position_x_cm": 720,
+				"position_z_cm": 220,
+				"facing_deg": 180,
+				"current_target_id": "",
+				"cooldowns_until_tick": {
+					"6": 9
+				},
+				"control_state": "none",
+				"active_effects": []
+			}
+		],
+		"arena_state": {
+			"phase": "ENDED",
+			"winner_team": "a",
+			"end_reason": "elimination"
+		},
+		"metadata": {
+			"checkpoint_kind": "final"
+		}
+	}
+]

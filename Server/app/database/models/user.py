@@ -13,6 +13,8 @@ class User(Base):
     hashed_password = Column(String, nullable=True)
     is_active = Column(Boolean, default=True)
     is_google_account = Column(Boolean, default=False)
+    # nickname: player-facing display name, unique but nullable for legacy accounts
+    nickname = Column(String(64), unique=True, index=True, nullable=True)
     balance = Column(Numeric(12, 2), default=0, nullable=False)  # User's available balance
     reserved = Column(Numeric(12, 2), default=0, nullable=False)  # Funds reserved for bids
     role = Column(String, default="user", nullable=False)  # user, admin, moderator

@@ -13,7 +13,7 @@ from .hero import (
     SkillSourceType, HeroCondition, BodyPartStatus,
 )
 from .user import User
-from .perk import Perk
+from .perk import Perk, HeroPerk
 from .resource import GameResource
 from .craft import CraftRecipe, CraftRecipeResource, CraftedItem, CraftQueue
 from .pve import MobTemplate, RaidArenaInstance, PvEBattleLog
@@ -25,12 +25,25 @@ from .battle import BattleQueueEntry, BattleBet
 from .models import (
     Item, Auction, AuctionLot, AutoBid, Bid, Announcement,
     ChatMessage, OfflineMessage, Equipment, Stash,
+    ItemInstance, InventorySlot,
     PvPMatch, PvPBattleLog, LeaderboardEntry,
 )
 from .armor import ArmorItem, ArmorSetBonus, PlayerArmorInventory, ArmorSlot, ArmorSetType
 from .battle_room import (
     BattleRoom, HeroOrder, BattleResult, PlayerResourceInventory,
+    TeamPlanningChatMessage, TacticalRoomChatMessage, HeroPairTrust,
     BattleRoomStatus, HeroStance,
+)
+from .battle_room_lobby import (
+    BattleRoomLobby, BattleRoomParticipant, BattleRoomChatMessage,
+    BattleRoomMode, BattleRoomLifecycle, BattleTeam,
+)
+from .combat_v2 import (
+    CombatV2Battle,
+    CombatV2BattleParticipant,
+    CombatV2BattleEvent,
+    CombatV2BattleCheckpoint,
+    CombatV2ReplayManifest,
 )
 from .clan import (
     Clan, ClanMember, ClanApplication, ClanActivityLog,

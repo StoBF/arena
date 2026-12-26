@@ -3,7 +3,7 @@
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Generic, TypeVar, List
 
-from app.schemas.hero import HeroRead
+from app.schemas.hero import HeroRead, DeletedHeroOut
 
 T = TypeVar('T')
 
@@ -39,6 +39,16 @@ class HeroesPaginatedResponse(BaseModel):
     total: int = Field(..., description="Total number of heroes")
     limit: int = Field(..., description="Heroes per page")
     offset: int = Field(..., description="Number of heroes skipped")
+
+
+class DeletedHeroesPaginatedResponse(BaseModel):
+    """Paginated response for deleted heroes list."""
+    model_config = ConfigDict(from_attributes=True)
+
+    items: List[DeletedHeroOut] = Field(..., description="List of deleted heroes")
+    total: int = Field(..., description="Total number of deleted heroes")
+    limit: int = Field(..., description="Deleted heroes per page")
+    offset: int = Field(..., description="Number of deleted heroes skipped")
 
 
 class AuctionsPaginatedResponse(BaseModel):

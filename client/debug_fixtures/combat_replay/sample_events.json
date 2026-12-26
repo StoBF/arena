@@ -1,0 +1,926 @@
+[
+	{
+		"seq": 0,
+		"tick": 0,
+		"time_ms": 0,
+		"phase": "OPENING",
+		"event_type": "BATTLE_STARTED",
+		"actor_combatant_id": "",
+		"target_ids": [],
+		"payload": {
+			"mode": "one_v_one",
+			"arena_id": "debug_authority_arena",
+			"tick_rate": 4
+		}
+	},
+	{
+		"seq": 1,
+		"tick": 0,
+		"time_ms": 0,
+		"phase": "OPENING",
+		"event_type": "SPAWN",
+		"actor_combatant_id": "a0",
+		"target_ids": [],
+		"position_x_cm": 100,
+		"position_z_cm": 220,
+		"facing_deg": 0,
+		"payload": {
+			"hero_id": 101,
+			"team_id": "a",
+			"hp": 60,
+			"max_hp": 60,
+			"stamina": 50
+		}
+	},
+	{
+		"seq": 2,
+		"tick": 0,
+		"time_ms": 0,
+		"phase": "OPENING",
+		"event_type": "SPAWN",
+		"actor_combatant_id": "b0",
+		"target_ids": [],
+		"position_x_cm": 900,
+		"position_z_cm": 220,
+		"facing_deg": 180,
+		"payload": {
+			"hero_id": 102,
+			"team_id": "b",
+			"hp": 60,
+			"max_hp": 60,
+			"stamina": 50
+		}
+	},
+	{
+		"seq": 3,
+		"tick": 1,
+		"time_ms": 250,
+		"phase": "ENGAGEMENT",
+		"event_type": "TARGET_LOCKED",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"payload": {
+			"previous_target_id": "",
+			"target_id": "b0"
+		}
+	},
+	{
+		"seq": 4,
+		"tick": 1,
+		"time_ms": 250,
+		"phase": "ENGAGEMENT",
+		"event_type": "TARGET_LOCKED",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"payload": {
+			"previous_target_id": "",
+			"target_id": "a0"
+		}
+	},
+	{
+		"seq": 5,
+		"tick": 1,
+		"time_ms": 250,
+		"phase": "ENGAGEMENT",
+		"event_type": "MOVE",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"position_x_cm": 280,
+		"position_z_cm": 220,
+		"facing_deg": 0,
+		"payload": {
+			"from": {
+				"x": 100,
+				"z": 220
+			},
+			"to": {
+				"x": 280,
+				"z": 220
+			},
+			"target_id": "b0"
+		}
+	},
+	{
+		"seq": 6,
+		"tick": 1,
+		"time_ms": 250,
+		"phase": "ENGAGEMENT",
+		"event_type": "MOVE",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"position_x_cm": 720,
+		"position_z_cm": 220,
+		"facing_deg": 180,
+		"payload": {
+			"from": {
+				"x": 900,
+				"z": 220
+			},
+			"to": {
+				"x": 720,
+				"z": 220
+			},
+			"target_id": "a0"
+		}
+	},
+	{
+		"seq": 7,
+		"tick": 1,
+		"time_ms": 250,
+		"phase": "ENGAGEMENT",
+		"event_type": "BUFF_APPLIED",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"a0"
+		],
+		"payload": {
+			"effect_instance_id": "buff_a0_attack_1",
+			"skill_id": 1,
+			"skill_code": "battle_cry",
+			"target_id": "a0",
+			"source_id": "a0",
+			"effect_type": "buff",
+			"effect_target": "attack_power",
+			"effect_category": "buff",
+			"duration_ticks": 6,
+			"expires_at_tick": 7,
+			"stat_key": "attack_power",
+			"magnitude": 5
+		}
+	},
+	{
+		"seq": 8,
+		"tick": 2,
+		"time_ms": 500,
+		"phase": "ENGAGEMENT",
+		"event_type": "ATTACK",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"payload": {
+			"attack_type": "basic",
+			"target_id": "b0",
+			"damage": 8
+		}
+	},
+	{
+		"seq": 9,
+		"tick": 2,
+		"time_ms": 500,
+		"phase": "ENGAGEMENT",
+		"event_type": "DAMAGE",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"position_x_cm": 720,
+		"position_z_cm": 220,
+		"facing_deg": 180,
+		"payload": {
+			"attack_type": "basic",
+			"amount": 8,
+			"remaining_hp": 52,
+			"target_id": "b0"
+		}
+	},
+	{
+		"seq": 10,
+		"tick": 2,
+		"time_ms": 500,
+		"phase": "ENGAGEMENT",
+		"event_type": "SKILL_CAST_START",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"position_x_cm": 720,
+		"position_z_cm": 220,
+		"facing_deg": 180,
+		"payload": {
+			"skill_id": 4,
+			"skill_code": "charged_bolt",
+			"skill_kind": "offensive_single_target",
+			"cast_time_ticks": 1,
+			"target_id": "a0"
+		}
+	},
+	{
+		"seq": 11,
+		"tick": 2,
+		"time_ms": 500,
+		"phase": "ENGAGEMENT",
+		"event_type": "CONTROL_APPLIED",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"payload": {
+			"effect_instance_id": "control_b0_stun_1",
+			"skill_id": 7,
+			"skill_code": "shield_bash",
+			"target_id": "b0",
+			"source_id": "a0",
+			"effect_type": "stun",
+			"effect_target": "control",
+			"effect_category": "control",
+			"duration_ticks": 1,
+			"expires_at_tick": 3,
+			"control_state": "stun"
+		}
+	},
+	{
+		"seq": 12,
+		"tick": 2,
+		"time_ms": 500,
+		"phase": "ENGAGEMENT",
+		"event_type": "SKILL_INTERRUPTED",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"payload": {
+			"skill_id": 4,
+			"skill_code": "charged_bolt",
+			"target_id": "a0",
+			"reason": "interrupted",
+			"interrupted_by_control": "stun"
+		}
+	},
+	{
+		"seq": 13,
+		"tick": 3,
+		"time_ms": 750,
+		"phase": "ENGAGEMENT",
+		"event_type": "CONTROL_EXPIRED",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"payload": {
+			"effect_instance_id": "control_b0_stun_1",
+			"target_id": "b0",
+			"source_id": "a0",
+			"effect_type": "stun",
+			"effect_target": "control",
+			"effect_category": "control",
+			"control_state": "stun"
+		}
+	},
+	{
+		"seq": 14,
+		"tick": 3,
+		"time_ms": 750,
+		"phase": "ENGAGEMENT",
+		"event_type": "SKILL_CAST_START",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"position_x_cm": 720,
+		"position_z_cm": 220,
+		"facing_deg": 180,
+		"payload": {
+			"skill_id": 5,
+			"skill_code": "line_breaker",
+			"skill_kind": "offensive_line",
+			"target_id": "a0"
+		}
+	},
+	{
+		"seq": 15,
+		"tick": 3,
+		"time_ms": 750,
+		"phase": "ENGAGEMENT",
+		"event_type": "STAMINA_SPENT",
+		"actor_combatant_id": "b0",
+		"target_ids": [],
+		"payload": {
+			"skill_id": 5,
+			"skill_code": "line_breaker",
+			"amount": 8,
+			"remaining_stamina": 42
+		}
+	},
+	{
+		"seq": 16,
+		"tick": 3,
+		"time_ms": 750,
+		"phase": "ENGAGEMENT",
+		"event_type": "COOLDOWN_STARTED",
+		"actor_combatant_id": "b0",
+		"target_ids": [],
+		"payload": {
+			"skill_id": 5,
+			"skill_code": "line_breaker",
+			"cooldown_ticks": 4,
+			"ready_at_tick": 7
+		}
+	},
+	{
+		"seq": 17,
+		"tick": 3,
+		"time_ms": 750,
+		"phase": "ENGAGEMENT",
+		"event_type": "SKILL_CAST_COMMIT",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"position_x_cm": 720,
+		"position_z_cm": 220,
+		"facing_deg": 180,
+		"payload": {
+			"skill_id": 5,
+			"skill_code": "line_breaker",
+			"skill_kind": "offensive_line",
+			"target_id": "a0",
+			"aoe_shape": "line",
+			"affected_target_ids": [
+				"a0"
+			],
+			"total_affected": 1
+		}
+	},
+	{
+		"seq": 18,
+		"tick": 3,
+		"time_ms": 750,
+		"phase": "ENGAGEMENT",
+		"event_type": "DAMAGE",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"position_x_cm": 280,
+		"position_z_cm": 220,
+		"facing_deg": 0,
+		"payload": {
+			"skill_id": 5,
+			"skill_code": "line_breaker",
+			"source_kind": "skill",
+			"source_skill_id": 5,
+			"source_skill_code": "line_breaker",
+			"attack_type": "skill",
+			"aoe_shape": "line",
+			"amount": 6,
+			"remaining_hp": 54,
+			"target_id": "a0"
+		}
+	},
+	{
+		"seq": 19,
+		"tick": 3,
+		"time_ms": 750,
+		"phase": "ENGAGEMENT",
+		"event_type": "SKILL_CAST_END",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"payload": {
+			"skill_id": 5,
+			"skill_code": "line_breaker",
+			"target_id": "a0",
+			"success": true,
+			"skill_kind": "offensive_line",
+			"aoe_shape": "line",
+			"total_affected": 1
+		}
+	},
+	{
+		"seq": 20,
+		"tick": 4,
+		"time_ms": 1000,
+		"phase": "ENGAGEMENT",
+		"event_type": "SKILL_CAST_START",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"position_x_cm": 280,
+		"position_z_cm": 220,
+		"facing_deg": 0,
+		"payload": {
+			"skill_id": 2,
+			"skill_code": "meteor_orb",
+			"skill_kind": "offensive_burst",
+			"target_id": "b0"
+		}
+	},
+	{
+		"seq": 21,
+		"tick": 4,
+		"time_ms": 1000,
+		"phase": "ENGAGEMENT",
+		"event_type": "STAMINA_SPENT",
+		"actor_combatant_id": "a0",
+		"target_ids": [],
+		"payload": {
+			"skill_id": 2,
+			"skill_code": "meteor_orb",
+			"amount": 12,
+			"remaining_stamina": 38
+		}
+	},
+	{
+		"seq": 22,
+		"tick": 4,
+		"time_ms": 1000,
+		"phase": "ENGAGEMENT",
+		"event_type": "COOLDOWN_STARTED",
+		"actor_combatant_id": "a0",
+		"target_ids": [],
+		"payload": {
+			"skill_id": 2,
+			"skill_code": "meteor_orb",
+			"cooldown_ticks": 4,
+			"ready_at_tick": 8
+		}
+	},
+	{
+		"seq": 23,
+		"tick": 4,
+		"time_ms": 1000,
+		"phase": "ENGAGEMENT",
+		"event_type": "SKILL_CAST_COMMIT",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"position_x_cm": 280,
+		"position_z_cm": 220,
+		"facing_deg": 0,
+		"payload": {
+			"skill_id": 2,
+			"skill_code": "meteor_orb",
+			"skill_kind": "offensive_burst",
+			"target_id": "b0",
+			"aoe_shape": "circle",
+			"uses_projectile": true
+		}
+	},
+	{
+		"seq": 24,
+		"tick": 4,
+		"time_ms": 1000,
+		"phase": "ENGAGEMENT",
+		"event_type": "PROJECTILE_SPAWNED",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"position_x_cm": 280,
+		"position_z_cm": 220,
+		"facing_deg": 0,
+		"payload": {
+			"projectile_id": "proj_a0_4_6",
+			"source_kind": "projectile",
+			"source_skill_id": 2,
+			"source_skill_code": "meteor_orb",
+			"source_combatant_id": "a0",
+			"target_id": "b0",
+			"spawn_position": {
+				"x": 280,
+				"z": 220
+			},
+			"impact_position": {
+				"x": 720,
+				"z": 220
+			},
+			"impact_tick": 6,
+			"projectile_speed_cm_per_tick": 220,
+			"impact_anchor": "target"
+		}
+	},
+	{
+		"seq": 25,
+		"tick": 4,
+		"time_ms": 1000,
+		"phase": "ENGAGEMENT",
+		"event_type": "SKILL_CAST_END",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"payload": {
+			"skill_id": 2,
+			"skill_code": "meteor_orb",
+			"target_id": "b0",
+			"success": true,
+			"skill_kind": "offensive_burst",
+			"aoe_shape": "circle",
+			"uses_projectile": true
+		}
+	},
+	{
+		"seq": 26,
+		"tick": 5,
+		"time_ms": 1250,
+		"phase": "ENGAGEMENT",
+		"event_type": "TARGET_LOST",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"payload": {
+			"previous_target_id": "a0",
+			"target_id": "a0"
+		}
+	},
+	{
+		"seq": 27,
+		"tick": 5,
+		"time_ms": 1250,
+		"phase": "ENGAGEMENT",
+		"event_type": "TARGET_LOCKED",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"payload": {
+			"previous_target_id": "",
+			"target_id": "a0"
+		}
+	},
+	{
+		"seq": 28,
+		"tick": 5,
+		"time_ms": 1250,
+		"phase": "ENGAGEMENT",
+		"event_type": "SKILL_CAST_START",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"position_x_cm": 720,
+		"position_z_cm": 220,
+		"facing_deg": 180,
+		"payload": {
+			"skill_id": 6,
+			"skill_code": "fear_wave",
+			"skill_kind": "control_cone",
+			"target_id": "a0"
+		}
+	},
+	{
+		"seq": 29,
+		"tick": 5,
+		"time_ms": 1250,
+		"phase": "ENGAGEMENT",
+		"event_type": "STAMINA_SPENT",
+		"actor_combatant_id": "b0",
+		"target_ids": [],
+		"payload": {
+			"skill_id": 6,
+			"skill_code": "fear_wave",
+			"amount": 10,
+			"remaining_stamina": 32
+		}
+	},
+	{
+		"seq": 30,
+		"tick": 5,
+		"time_ms": 1250,
+		"phase": "ENGAGEMENT",
+		"event_type": "COOLDOWN_STARTED",
+		"actor_combatant_id": "b0",
+		"target_ids": [],
+		"payload": {
+			"skill_id": 6,
+			"skill_code": "fear_wave",
+			"cooldown_ticks": 4,
+			"ready_at_tick": 9
+		}
+	},
+	{
+		"seq": 31,
+		"tick": 5,
+		"time_ms": 1250,
+		"phase": "ENGAGEMENT",
+		"event_type": "SKILL_CAST_COMMIT",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"position_x_cm": 720,
+		"position_z_cm": 220,
+		"facing_deg": 180,
+		"payload": {
+			"skill_id": 6,
+			"skill_code": "fear_wave",
+			"skill_kind": "control_cone",
+			"target_id": "a0",
+			"aoe_shape": "cone",
+			"affected_target_ids": [
+				"a0"
+			],
+			"total_affected": 1
+		}
+	},
+	{
+		"seq": 32,
+		"tick": 5,
+		"time_ms": 1250,
+		"phase": "ENGAGEMENT",
+		"event_type": "CONTROL_APPLIED",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"payload": {
+			"effect_instance_id": "control_a0_fear_1",
+			"skill_id": 6,
+			"skill_code": "fear_wave",
+			"target_id": "a0",
+			"source_id": "b0",
+			"effect_type": "fear",
+			"effect_target": "control",
+			"effect_category": "control",
+			"duration_ticks": 2,
+			"expires_at_tick": 7,
+			"control_state": "fear",
+			"aoe_shape": "cone"
+		}
+	},
+	{
+		"seq": 33,
+		"tick": 5,
+		"time_ms": 1250,
+		"phase": "ENGAGEMENT",
+		"event_type": "SKILL_CAST_END",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"payload": {
+			"skill_id": 6,
+			"skill_code": "fear_wave",
+			"target_id": "a0",
+			"success": true,
+			"skill_kind": "control_cone",
+			"aoe_shape": "cone",
+			"total_affected": 1
+		}
+	},
+	{
+		"seq": 34,
+		"tick": 6,
+		"time_ms": 1500,
+		"phase": "ENGAGEMENT",
+		"event_type": "PROJECTILE_IMPACT",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"position_x_cm": 720,
+		"position_z_cm": 220,
+		"facing_deg": 0,
+		"payload": {
+			"projectile_id": "proj_a0_4_6",
+			"source_kind": "projectile",
+			"source_skill_id": 2,
+			"source_skill_code": "meteor_orb",
+			"source_combatant_id": "a0",
+			"target_id": "b0",
+			"spawn_position": {
+				"x": 280,
+				"z": 220
+			},
+			"impact_position": {
+				"x": 720,
+				"z": 220
+			},
+			"impact_tick": 6,
+			"target_alive": true
+		}
+	},
+	{
+		"seq": 35,
+		"tick": 6,
+		"time_ms": 1500,
+		"phase": "ENGAGEMENT",
+		"event_type": "DAMAGE",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"position_x_cm": 720,
+		"position_z_cm": 220,
+		"facing_deg": 180,
+		"payload": {
+			"skill_id": 2,
+			"skill_code": "meteor_orb",
+			"attack_type": "skill",
+			"source_kind": "projectile",
+			"source_skill_id": 2,
+			"source_skill_code": "meteor_orb",
+			"projectile_id": "proj_a0_4_6",
+			"aoe_shape": "circle",
+			"amount": 20,
+			"remaining_hp": 32,
+			"target_id": "b0"
+		}
+	},
+	{
+		"seq": 36,
+		"tick": 6,
+		"time_ms": 1500,
+		"phase": "ENGAGEMENT",
+		"event_type": "DEBUFF_APPLIED",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"payload": {
+			"effect_instance_id": "burn_b0_1",
+			"skill_id": 2,
+			"skill_code": "meteor_orb",
+			"target_id": "b0",
+			"source_id": "a0",
+			"effect_type": "burn",
+			"effect_target": "health",
+			"effect_category": "debuff",
+			"duration_ticks": 2,
+			"expires_at_tick": 8,
+			"magnitude": 4,
+			"source_kind": "projectile",
+			"source_skill_id": 2,
+			"source_skill_code": "meteor_orb",
+			"projectile_id": "proj_a0_4_6",
+			"aoe_shape": "circle"
+		}
+	},
+	{
+		"seq": 37,
+		"tick": 7,
+		"time_ms": 1750,
+		"phase": "ENGAGEMENT",
+		"event_type": "CONTROL_EXPIRED",
+		"actor_combatant_id": "b0",
+		"target_ids": [
+			"a0"
+		],
+		"payload": {
+			"effect_instance_id": "control_a0_fear_1",
+			"target_id": "a0",
+			"source_id": "b0",
+			"effect_type": "fear",
+			"effect_target": "control",
+			"effect_category": "control",
+			"control_state": "fear"
+		}
+	},
+	{
+		"seq": 38,
+		"tick": 7,
+		"time_ms": 1750,
+		"phase": "ENGAGEMENT",
+		"event_type": "HEAL",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"a0"
+		],
+		"position_x_cm": 280,
+		"position_z_cm": 220,
+		"facing_deg": 0,
+		"payload": {
+			"skill_id": 3,
+			"skill_code": "renew",
+			"amount": 4,
+			"resulting_hp": 58,
+			"target_id": "a0"
+		}
+	},
+	{
+		"seq": 39,
+		"tick": 7,
+		"time_ms": 1750,
+		"phase": "ENGAGEMENT",
+		"event_type": "BUFF_EXPIRED",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"a0"
+		],
+		"payload": {
+			"effect_instance_id": "buff_a0_attack_1",
+			"skill_id": 1,
+			"target_id": "a0",
+			"source_id": "a0",
+			"effect_type": "buff",
+			"effect_target": "attack_power",
+			"effect_category": "buff",
+			"stat_key": "attack_power",
+			"magnitude": 5
+		}
+	},
+	{
+		"seq": 40,
+		"tick": 7,
+		"time_ms": 1750,
+		"phase": "ENGAGEMENT",
+		"event_type": "ATTACK",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"payload": {
+			"attack_type": "basic",
+			"target_id": "b0",
+			"damage": 32
+		}
+	},
+	{
+		"seq": 41,
+		"tick": 7,
+		"time_ms": 1750,
+		"phase": "ENGAGEMENT",
+		"event_type": "DAMAGE",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"position_x_cm": 720,
+		"position_z_cm": 220,
+		"facing_deg": 180,
+		"payload": {
+			"attack_type": "basic",
+			"amount": 32,
+			"remaining_hp": 0,
+			"target_id": "b0"
+		}
+	},
+	{
+		"seq": 42,
+		"tick": 7,
+		"time_ms": 1750,
+		"phase": "ENGAGEMENT",
+		"event_type": "DEATH",
+		"actor_combatant_id": "b0",
+		"target_ids": [],
+		"position_x_cm": 720,
+		"position_z_cm": 220,
+		"facing_deg": 180,
+		"payload": {
+			"killer_id": "a0",
+			"remaining_hp": 0
+		}
+	},
+	{
+		"seq": 43,
+		"tick": 7,
+		"time_ms": 1750,
+		"phase": "ENGAGEMENT",
+		"event_type": "KILL",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"payload": {
+			"victim_id": "b0"
+		}
+	},
+	{
+		"seq": 44,
+		"tick": 7,
+		"time_ms": 1750,
+		"phase": "ENGAGEMENT",
+		"event_type": "TARGET_LOST",
+		"actor_combatant_id": "a0",
+		"target_ids": [
+			"b0"
+		],
+		"payload": {
+			"previous_target_id": "b0",
+			"target_id": "b0"
+		}
+	},
+	{
+		"seq": 45,
+		"tick": 7,
+		"time_ms": 1750,
+		"phase": "ENDED",
+		"event_type": "BATTLE_ENDED",
+		"actor_combatant_id": "",
+		"target_ids": [],
+		"payload": {
+			"winner_team": "a",
+			"end_reason": "elimination",
+			"total_ticks": 7,
+			"survivors": {
+				"a": [
+					"a0"
+				],
+				"b": []
+			}
+		}
+	}
+]

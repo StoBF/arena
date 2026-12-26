@@ -20,6 +20,7 @@ from app.database.models.hero import Hero
 from app.database.models.pve import MobTemplate, PvEBattleLog, RaidArenaInstance
 from app.database.models.raid_boss import RaidBoss
 from app.services.actions import resolve_action
+from app.services.hero_operational_state import validate_hero_for_combat_engagement
 from app.services.inventory import StashService
 
 # ── Inline defaults (no dependency on settings for these) ─────────
@@ -44,12 +45,16 @@ class RaidService:
 
         # 1. Validate ownership
         result = await self.db.execute(
-            select(Hero)
-            .where(Hero.id.in_(hero_ids), Hero.owner_id == user_id)
+            select(Hero).where(
+                Hero.id.in_(hero_ids),
+                Hero.owner_id == user_id,
+            )
         )
         heroes: List[Hero] = list(result.scalars().all())
         if len(heroes) != len(hero_ids):
             raise ValueError("Invalid hero selection or ownership")
+        for h in heroes:
+            await validate_hero_for_combat_engagement(self.db, h)
 
         # 2. Average generation level (replaces v1 avg_level)
         avg_gen = sum(

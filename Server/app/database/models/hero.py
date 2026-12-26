@@ -35,7 +35,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 from app.database.base import Base, SoftDeleteMixin
-from datetime import datetime
+from app.core.time import utcnow_naive as utcnow
 import enum
 
 
@@ -218,10 +218,10 @@ class Hero(SoftDeleteMixin, Base):
 
     # ── Meta ──────────────────────────────────────────────────────
     locale     = Column(String(5), nullable=False, default="en")
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(
         DateTime, nullable=False,
-        default=datetime.utcnow, onupdate=datetime.utcnow,
+        default=utcnow, onupdate=utcnow,
     )
 
     # ── Relationships ─────────────────────────────────────────────
@@ -237,6 +237,8 @@ class Hero(SoftDeleteMixin, Base):
     tags              = relationship("HeroTag", back_populates="hero",
                                      cascade="all, delete-orphan", lazy="selectin")
     skills            = relationship("HeroSkill", back_populates="hero",
+                                     cascade="all, delete-orphan", lazy="selectin")
+    perks             = relationship("HeroPerk", back_populates="hero",
                                      cascade="all, delete-orphan", lazy="selectin")
     hidden_traits     = relationship("HeroHiddenTrait", back_populates="hero",
                                      cascade="all, delete-orphan", lazy="noload")
@@ -501,7 +503,7 @@ class HeroBodyPart(Base):
         default=BodyPartStatus.HEALTHY,
     )
     updated_at = Column(DateTime, nullable=False,
-                        default=datetime.utcnow, onupdate=datetime.utcnow)
+                        default=utcnow, onupdate=utcnow)
 
     hero = relationship("Hero", back_populates="body_parts")
 
@@ -547,7 +549,7 @@ class HeroTitle(Base):
                         comment="Machine key, e.g. 'the_slayer'")
     title_name = Column(String(120), nullable=False,
                         comment="Display name, e.g. 'The Slayer'")
-    awarded_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    awarded_at = Column(DateTime, nullable=False, default=utcnow)
     source     = Column(String(120), nullable=True,
                         comment="How earned: 'kills:100', 'arena_wins:50', etc.")
 
@@ -571,7 +573,7 @@ class HeroResurrectionEvent(Base):
                            nullable=False, index=True)
     artifact_used = Column(String(120), nullable=False,
                            comment="e.g. 'phoenix_core', 'heart_of_reversal'")
-    revived_at    = Column(DateTime, nullable=False, default=datetime.utcnow)
+    revived_at    = Column(DateTime, nullable=False, default=utcnow)
     side_effects_json = Column(Text, nullable=True,
                                comment="JSON array of side effects applied")
     condition_before = Column(
@@ -607,7 +609,7 @@ class HeroHistory(Base):
                         comment="e.g. 'created','skill_gained','killed','absorbed'")
     event_data = Column(Text, nullable=True,
                         comment="JSON payload with event details")
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
 
     hero = relationship("Hero", back_populates="history_entries")
 

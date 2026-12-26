@@ -10,54 +10,31 @@ config_version=5
 
 [application]
 
-config/name="Arena_manager"
-run/main_scene="res://Main.tscn"
-config/use_custom_user_dir=true
-config/features=PackedStringArray("4.5", "C#", "Mobile")
+config/name="Arena — The Grid"
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.5", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [autoload]
 
-Network="*res://scripts/network/NetworkManager.gd"
-ApiClient="*res://scripts/network/ApiClient.gd"
-JsonData="*res://JSONData.gd"
-PlayerInventory="*res://PlayerInventory.gd"
-LocalizationManager="*res://autoload/LocalizationManager.gd"
-AppState="*res://autoload/AppState.gd"
 EventBus="*res://autoload/EventBus.gd"
-UIUtils="*res://autoload/UIUtils.gd"
+AppState="*res://autoload/AppState.gd"
+ThemeController="*res://autoload/ThemeController.gd"
+NetworkManager="*res://autoload/NetworkManager.gd"
 HeroManager="*res://autoload/HeroManager.gd"
-InventoryManager="*res://autoload/InventoryManager.gd"
-AuctionManager="*res://autoload/AuctionManager.gd"
-WebSocketManager="*res://autoload/WebSocketManager.gd"
-AuthManager="*res://autoload/AuthManager.gd"
-ServerStatusManager="*res://autoload/ServerStatusManager.gd"
-UIManager="*res://scripts/ui/controllers/UIManager.gd"
+ChatManager="*res://autoload/ChatManager.gd"
+UIManager="*res://autoload/UIManager.gd"
 
 [display]
 
-window/size/viewport_width=1920
-window/size/viewport_height=1080
-window/stretch/mode="canvas_items"
-window/stretch/aspect="expand"
+window/size/viewport_width=1440
+window/size/viewport_height=900
 
 [dotnet]
 
-project/assembly_name="Arena_manager"
-project/solution_directory="E:\\GOG Games\\arena\\client"
-
-[editor]
-
-version_control/autoload_on_startup=true
-
-[gui]
-
-theme/custom="res://themes/GameTheme.tres"
-
-[mono]
-
-project_type="c#"
+project/assembly_name="Arena — The Grid"
 
 [rendering]
 
-renderer/rendering_method="mobile"
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

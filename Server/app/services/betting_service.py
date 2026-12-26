@@ -79,6 +79,23 @@ class BettingService:
         if market.status != BetStatus.open:
             raise ValueError(f"Market is {market.status.value}, not accepting bets")
 
+        side_u = (side or "").strip().upper()
+        if side_u not in ("A", "B"):
+            raise ValueError("Invalid side (expected 'A' or 'B')")
+
+        # Arena-integrated policy: participants cannot bet on their own tactical room.
+        if market.match_type == "tactical_room":
+            try:
+                room_id = int(str(market.match_id))
+            except ValueError:
+                room_id = -1
+            if room_id > 0:
+                from app.database.models.battle_room import BattleRoom
+
+                room = await self.db.get(BattleRoom, room_id)
+                if room and bettor_id in (room.team_a_ids or []) + (room.team_b_ids or []):
+                    raise ValueError("Room participants cannot bet on their own match")
+
         # Check balance
         from app.database.models.user import User
         user = await self.db.get(User, bettor_id)
@@ -92,14 +109,14 @@ class BettingService:
         bet = MatchBet(
             market_id = market_id,
             bettor_id = bettor_id,
-            side      = side.upper(),
+            side      = side_u,
             amount    = amount,
         )
         self.db.add(bet)
 
         # Update market pools
         market.total_pool = market.total_pool + amount
-        if side.upper() == "A":
+        if side_u == "A":
             market.side_a_pool = market.side_a_pool + amount
         else:
             market.side_b_pool = market.side_b_pool + amount

@@ -2,6 +2,7 @@ from dotenv import load_dotenv
 load_dotenv()  # тепер os.getenv() підхоплює ваш .env
 
 import logging
+import os
 import urllib.parse
 import asyncpg
 import asyncio
@@ -10,10 +11,13 @@ from app.core.log_config import setup_logging
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from sqlalchemy.exc import SQLAlchemyError
+import time
+import json
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
@@ -25,6 +29,7 @@ from app.database.session import create_db_and_tables, AsyncSessionLocal, engine
 from app.routers import auth, hero, auction, bid, announcement, inventory, equipment, chat
 from app.tasks.cleanup import delete_old_heroes_task
 from app.tasks.auctions import close_expired_auctions_task, run_auction_sweep_once
+from app.services.tactical_room_cleanup import cleanup_stale_tactical_rooms
 from app.routers.health import router as health_router
 from app.routers.battle import router as battle_router
 from app.routers.raid import router as raid_router
@@ -35,11 +40,14 @@ from app.routers.events import router as events_router
 from app.routers.server import router as server_router
 from app.routers.auctions_ws import router as auctions_ws_router
 from app.routers.battle_room import router as battle_room_router
+from app.routers.battle_rooms import router as battle_rooms_router
 from app.routers.resources import router as resources_router
 from app.routers.armor import router as armor_router
 from app.routers.clan import router as clan_router
 from app.routers.clan_ws import router as clan_ws_router
 from app.routers.live_battle import router as live_battle_router
+from app.routers.internal_combat_v2 import router as internal_combat_v2_router
+from app.routers.combat_replays import router as combat_replays_router
 from app.routers.raid_boss import (
     router as raid_boss_router,
     rooms_router as raid_rooms_router,
@@ -65,11 +73,119 @@ tags_metadata = [
     {"name": "Health", "description": "Healthcheck and monitoring."},
 ]
 
+def _to_sync_db_url(async_url: str) -> str:
+    """Convert an asyncpg/aiosqlite URL to the matching sync driver URL for Alembic."""
+    return (
+        async_url
+        .replace("postgresql+asyncpg://", "postgresql+psycopg2://")
+        .replace("sqlite+aiosqlite://", "sqlite://")
+    )
+
+
+def _run_alembic_upgrade() -> None:
+    """Run ``alembic upgrade head`` synchronously.
+
+    Called from the async lifespan via ``run_in_executor`` so sync Alembic
+    code never blocks the event loop.
+
+    Critical: the Alembic config is given the *same* DATABASE_URL that the
+    FastAPI application uses (converted to a sync driver).  We do NOT rely on
+    env.py's own load_dotenv / os.getenv path because that path can silently
+    fall back to the SQLite default when the environment variable is scoped
+    only to the async worker threads.
+    """
+    from pathlib import Path
+    from alembic.config import Config as AlembicConfig
+    from alembic import command as alembic_command
+
+    # Locate alembic.ini relative to this file: Server/app/main.py → Server/alembic.ini
+    ini_path = Path(__file__).resolve().parents[1] / "alembic.ini"
+    if not ini_path.exists():
+        logging.warning("[ALEMBIC] alembic.ini not found at %s — skipping auto-upgrade", ini_path)
+        return
+
+    # Derive the sync URL from the *application's* DATABASE_URL so we are
+    # guaranteed to target the same database the FastAPI app connects to.
+    # This prevents the "migration runs against SQLite while app uses Postgres"
+    # split-brain failure that occurs when env.py falls back to its SQLite default.
+    sync_url = _to_sync_db_url(settings.DATABASE_URL)
+    logging.info("[ALEMBIC] running upgrade head against: %s",
+                 sync_url.split("@")[-1] if "@" in sync_url else sync_url)  # hide credentials
+
+    cfg = AlembicConfig(str(ini_path))
+    # Pin script_location to an absolute path so it resolves correctly
+    # regardless of the working directory at process start.
+    cfg.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "migrations"))
+    # *** Explicitly set the database URL on the config object ***
+    # env.py also calls config.set_main_option("sqlalchemy.url", ...) but that
+    # relies on os.getenv which can fail silently.  Setting it here first and
+    # marking it so env.py won't overwrite it ensures Alembic always uses the
+    # same URL as the application.
+    cfg.set_main_option("sqlalchemy.url", sync_url)
+
+    try:
+        alembic_command.upgrade(cfg, "head")
+        logging.info("[ALEMBIC] upgrade head completed successfully")
+    except Exception:
+        logging.exception("[ALEMBIC] upgrade head failed — server will continue but DB may be out of sync")
+
+
+def _combat_v2_replay_generation_status() -> str:
+    mode = str(settings.COMBAT_V2_AUTHORITY_MODE or "").strip().lower()
+    require_allowlist = bool(settings.COMBAT_V2_REQUIRE_ALLOWLIST_FOR_AUTHORITY)
+    allowlist = str(settings.COMBAT_V2_ROOM_ALLOWLIST or "").strip()
+    if mode in ("full_authority", "authority_with_legacy_fallback"):
+        if require_allowlist:
+            return "enabled_for_allowlisted_rooms" if allowlist else "disabled_by_empty_allowlist"
+        return "enabled"
+    if mode == "dual_run_compare":
+        if not settings.COMBAT_V2_DUAL_RUN_PERSIST_COMPLETED:
+            return "compare_only_no_completed_replay"
+        if require_allowlist:
+            return "dual_run_persist_for_allowlisted_rooms" if allowlist else "disabled_by_empty_allowlist"
+        return "dual_run_persist_enabled"
+    if mode == "prepare_only":
+        return "prepare_only_no_completed_replay"
+    return "disabled"
+
+
+def _log_combat_v2_config() -> None:
+    logging.info(
+        "combat_v2.config mode=%s require_allowlist=%s room_allowlist=%s replay_generation=%s app_env=%s",
+        settings.COMBAT_V2_AUTHORITY_MODE,
+        str(bool(settings.COMBAT_V2_REQUIRE_ALLOWLIST_FOR_AUTHORITY)).lower(),
+        settings.COMBAT_V2_ROOM_ALLOWLIST or "",
+        _combat_v2_replay_generation_status(),
+        settings.APP_ENV,
+    )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _log_combat_v2_config()
     await wait_for_postgres_ready()
     await create_database_if_not_exists()
     await create_db_and_tables()
+
+    # Apply any pending Alembic migrations before accepting traffic (optional).
+    # IMPORTANT: In production, migrations are typically run externally before Uvicorn starts.
+    # Running Alembic again here can hang startup due to locks or environment mismatch.
+    if settings.RUN_ALEMBIC_ON_STARTUP:
+        loop = asyncio.get_event_loop()
+        try:
+            await asyncio.wait_for(
+                loop.run_in_executor(None, _run_alembic_upgrade),
+                timeout=max(5.0, float(settings.ALEMBIC_STARTUP_TIMEOUT_SECONDS)),
+            )
+        except asyncio.TimeoutError:
+            logging.error(
+                "[ALEMBIC] startup upgrade timed out after %ss; continuing startup without waiting",
+                settings.ALEMBIC_STARTUP_TIMEOUT_SECONDS,
+            )
+        except Exception:
+            logging.exception("[ALEMBIC] startup upgrade failed; continuing startup")
+    else:
+        logging.info("[ALEMBIC] startup auto-upgrade disabled (RUN_ALEMBIC_ON_STARTUP=false)")
 
     # Seed reference data (resources, armor items, set bonuses)
     try:
@@ -90,6 +206,22 @@ async def lifespan(app: FastAPI):
                 await run_auction_sweep_once(session)
     except Exception:
         logging.exception("[AUCTION] startup sweep failed; continuing application startup")
+
+    try:
+        async with AsyncSessionLocal() as session:
+            async with session.begin():
+                result = await cleanup_stale_tactical_rooms(
+                    session,
+                    stale_minutes=settings.TACTICAL_ROOM_STALE_MINUTES,
+                )
+                logging.info(
+                    "[ROOM CLEANUP] startup stale tactical sweep cleaned=%s checked=%s threshold_minutes=%s",
+                    result.get("cleaned", 0),
+                    result.get("checked", 0),
+                    settings.TACTICAL_ROOM_STALE_MINUTES,
+                )
+    except Exception:
+        logging.exception("[ROOM CLEANUP] startup stale tactical sweep failed; continuing application startup")
 
     cleanup_task = asyncio.create_task(delete_old_heroes_task())
     auctions_task = asyncio.create_task(close_expired_auctions_task())
@@ -126,14 +258,121 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ── Diagnostic middleware: log EVERY incoming request ──
-@app.middleware("http")
-async def log_all_requests(request: Request, call_next):
-    logging.info("[INCOMING] %s %s  client=%s", request.method, request.url, request.client.host if request.client else "?")
-    response = await call_next(request)
-    # Keep ASCII-only marker to avoid cp1251 console encoding crashes on Windows.
-    logging.info("[RESPONSE] %s %s -> %d", request.method, request.url.path, response.status_code)
-    return response
+# ── Diagnostic middleware: log EVERY incoming request/response ──
+# Enabled via HTTP_TRACE=true to avoid noisy logs by default.
+if settings.HTTP_TRACE:
+    # NOTE: Redact auth cookies/headers; never log bodies unless HTTP_TRACE_BODIES=true.
+    _TRACE_HTTP_LIMIT = 4000
+    _SENSITIVE_HEADER_KEYS = {"authorization", "cookie", "set-cookie"}
+    _SENSITIVE_JSON_KEYS = {
+        "password",
+        "token",
+        "access_token",
+        "refresh_token",
+        "secret",
+        "jwt",
+        "jwt_secret",
+        "jwt_secret_key",
+    }
+
+    def _redact_headers(headers: dict) -> dict:
+        out = {}
+        for k, v in headers.items():
+            lk = str(k).lower()
+            if lk in _SENSITIVE_HEADER_KEYS:
+                out[k] = "<redacted>"
+            else:
+                out[k] = v
+        return out
+
+    def _redact_json(value):
+        if isinstance(value, dict):
+            out = {}
+            for k, v in value.items():
+                if str(k).lower() in _SENSITIVE_JSON_KEYS:
+                    out[k] = "<redacted>"
+                else:
+                    out[k] = _redact_json(v)
+            return out
+        if isinstance(value, list):
+            return [_redact_json(v) for v in value]
+        return value
+
+    @app.middleware("http")
+    async def trace_http(request: Request, call_next):
+        t0 = time.perf_counter()
+        # Metadata-only by default.
+        try:
+            body_bytes = b""
+            if settings.HTTP_TRACE_BODIES:
+                body_bytes = await request.body()
+
+                async def _receive():
+                    return {"type": "http.request", "body": body_bytes, "more_body": False}
+
+                request._receive = _receive  # type: ignore[attr-defined]
+
+            logging.info(
+                "[HTTP REQUEST] %s %s headers=%s",
+                request.method,
+                request.url.path,
+                _redact_headers(dict(request.headers)),
+            )
+            if settings.HTTP_TRACE_BODIES and body_bytes:
+                preview = body_bytes.decode("utf-8", errors="replace")
+                if len(preview) > _TRACE_HTTP_LIMIT:
+                    preview = preview[:_TRACE_HTTP_LIMIT] + "…"
+                # Best-effort JSON redaction
+                if request.headers.get("content-type", "").startswith("application/json"):
+                    try:
+                        preview_obj = json.loads(preview)
+                        preview = json.dumps(_redact_json(preview_obj), ensure_ascii=True)
+                    except Exception:
+                        pass
+                logging.info("[HTTP REQUEST BODY] %s", preview)
+
+            response = await call_next(request)
+            dt_ms = int((time.perf_counter() - t0) * 1000)
+            logging.info(
+                "[HTTP RESPONSE] %s %s -> %d (%dms) headers=%s",
+                request.method,
+                request.url.path,
+                response.status_code,
+                dt_ms,
+                _redact_headers(dict(response.headers)),
+            )
+
+            # Only capture and log bodies when explicitly enabled.
+            if not settings.HTTP_TRACE_BODIES:
+                return response
+
+            # Avoid breaking streaming behavior: only capture if we have a body iterator.
+            resp_body = b""
+            async for chunk in response.body_iterator:
+                resp_body += chunk
+
+            resp_preview = resp_body.decode("utf-8", errors="replace")
+            if len(resp_preview) > _TRACE_HTTP_LIMIT:
+                resp_preview = resp_preview[:_TRACE_HTTP_LIMIT] + "…"
+            ctype = (response.headers.get("content-type") or "").lower()
+            if "application/json" in ctype:
+                try:
+                    resp_obj = json.loads(resp_preview)
+                    resp_preview = json.dumps(_redact_json(resp_obj), ensure_ascii=True)
+                except Exception:
+                    pass
+            logging.info("[HTTP RESPONSE BODY] %s", resp_preview)
+
+            # Rebuild response because body_iterator was consumed
+            return Response(
+                content=resp_body,
+                status_code=response.status_code,
+                headers=dict(response.headers),
+                media_type=response.media_type,
+            )
+        except Exception:
+            logging.exception("[HTTP TRACE] middleware failed")
+            return await call_next(request)
 
 # Обробники виключень
 @app.exception_handler(StarletteHTTPException)
@@ -154,10 +393,13 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.exception_handler(SQLAlchemyError)
 async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
-    logging.error(f"Database error: {exc}")
+    # IMPORTANT: by default we do not leak DB details to clients.
+    # For debugging, set EXPOSE_SQL_ERRORS=true to include the exception text in the response.
+    logging.exception("Database error")
+    expose = str(os.getenv("EXPOSE_SQL_ERRORS", "false")).lower() in ("1", "true", "yes")
     return JSONResponse(
         status_code=500,
-        content={"detail": "Database error"},
+        content={"detail": "Database error", "error": str(exc)} if expose else {"detail": "Database error"},
     )
 
 @app.exception_handler(Exception)
@@ -266,11 +508,14 @@ app.include_router(events_router)
 app.include_router(server_router)
 app.include_router(auctions_ws_router, tags=["Auction WS"])
 app.include_router(battle_room_router)
+app.include_router(battle_rooms_router)
 app.include_router(resources_router)
 app.include_router(armor_router)
 app.include_router(clan_router)
 app.include_router(clan_ws_router)
 app.include_router(live_battle_router)
+app.include_router(internal_combat_v2_router)
+app.include_router(combat_replays_router)
 app.include_router(raid_boss_router)
 app.include_router(raid_rooms_router)
 app.include_router(raid_coalition_router)

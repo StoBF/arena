@@ -29,6 +29,20 @@ LAYER_SUCCESS_RATES: dict[int, float] = {
     10: 0.01,      #   1 %
 }
 
+# ═══════════════════════════════════════════════════════════════════
+# 1b. Generation boost (currency-to-quality mapping)
+# ═══════════════════════════════════════════════════════════════════
+#
+# Players may spend currency to improve generation quality.
+# Each BOOST_COST_PER_STEP coins spent adds BOOST_RATE_PER_STEP to
+# every layer's success probability.  Rates are capped at BOOST_MAX_RATE.
+# The maximum total boost a player may apply per generation is BOOST_MAX_SPEND.
+
+BOOST_COST_PER_STEP: int = 100          # coins per boost step
+BOOST_RATE_PER_STEP: float = 0.05       # +5 % per step to every layer
+BOOST_MAX_RATE: float = 0.90            # rate never exceeds 90 %
+BOOST_MAX_SPEND: int = 10_000           # hard cap on boost_amount per call
+
 # Algorithm version — bump whenever generation logic changes
 # so old heroes can be distinguished from new ones.
 GENERATION_VERSION: int = 2

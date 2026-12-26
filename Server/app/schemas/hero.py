@@ -12,6 +12,9 @@ from pydantic import BaseModel, Field, ConfigDict, computed_field
 from typing import Literal, List, Optional, Dict, Any
 from datetime import datetime
 
+from app.schemas.tactical_market_profile import TacticalMarketProfileOut
+from app.schemas.hero_tactical_biography import HeroTacticalBiographyOut
+
 from app.database.models.hero import (
     BodyPartStatus, HeroCondition, HeroRole,
     SkillFamily, CastType, TargetType, TargetTeam,
@@ -292,6 +295,16 @@ class HeroOut(BaseModel):
         """Placeholder for the future timed-healing mechanic."""
         return False
 
+    @computed_field
+    @property
+    def available_for_gameplay(self) -> bool:
+        """False when deleted, listed on auction, or dead."""
+        if self.is_deleted or self.is_on_auction or self.is_dead:
+            return False
+        if self.condition == HeroCondition.DEAD:
+            return False
+        return True
+
 
 
 # ─── Hero Read (with relationships + derived stats) ──────────────────────
@@ -304,6 +317,30 @@ class HeroRead(HeroOut):
     titles: List[HeroTitleOut] = Field(default_factory=list)
     history: List[HeroHistoryOut] = Field(default_factory=list)
     derived_stats: Optional[DerivedStatsOut] = None
+    tactical_market_profile: Optional[TacticalMarketProfileOut] = Field(
+        default=None,
+        description="Derived tactical/market reputation — not a price or stat substitute.",
+    )
+    tactical_biography: Optional[HeroTacticalBiographyOut] = Field(
+        default=None,
+        description="Readable tactical history & identity — complements (does not replace) market profile.",
+    )
+    tactical_biography_teaser: Optional[str] = Field(
+        default=None,
+        description="One-line hook for cards/lists — derived from career summary.",
+    )
+
+
+class DeletedHeroOut(BaseModel):
+    """Slim deleted-hero payload for restore UI."""
+    id: int
+    name: str
+    hero_generation_level: int = 1
+    primary_role: Optional[str] = None
+    condition: Optional[str] = None
+    deleted_at: Optional[datetime] = None
+    expires_at: Optional[datetime] = None
+    remaining_seconds: int = 0
 
 
 # ─── Hero Generate Request ───────────────────────────────────────────────
@@ -311,6 +348,16 @@ class HeroRead(HeroOut):
 class HeroGenerateRequest(BaseModel):
     locale: Literal["en", "pl", "uk"] = Field("en")
     seed: Optional[str] = Field(None, description="Hex seed for deterministic generation")
+    boost_amount: int = Field(
+        0,
+        ge=0,
+        le=10000,
+        description=(
+            "Currency spent to boost generation quality. "
+            "Each 100 coins adds ~5 % to every layer success rate (capped). "
+            "Deducted from player balance before generation."
+        ),
+    )
 
 
 # ─── Resurrection schemas ────────────────────────────────────────────────

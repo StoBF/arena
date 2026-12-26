@@ -38,6 +38,15 @@ def disable_real_hashing(monkeypatch):
     monkeypatch.setattr(auth.pwd_context, "verify", lambda pw, h: h == f"hashed-{pw}")
     yield
 
+
+@pytest.fixture(autouse=True)
+def silence_battle_room_background_timers(monkeypatch):
+    """Avoid asyncio.sleep-based planning deadline tasks leaking across async tests."""
+    import app.routers.battle_room as battle_room_router
+
+    monkeypatch.setattr(battle_room_router, "schedule_planning_deadline", lambda room_id: None)
+
+
 @pytest_asyncio.fixture
 async def async_session() -> AsyncGenerator[AsyncSession, None]:
     # Provide a fresh AsyncSession for each test

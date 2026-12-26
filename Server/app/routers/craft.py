@@ -1,13 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
+from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 
 from app.services.craft import CraftService
 from app.schemas.craft import (
     CraftRecipeOut, CraftStartIn, CraftFinishIn,
     CraftQueueOut, CraftedItemOut, DisenchantIn, DisenchantOut,
 )
-from app.database.models.craft import CraftQueue
+from app.database.models.craft import CraftQueue, CraftRecipe, CraftRecipeResource
 from app.database.session import get_session
 from app.auth import get_current_user_info
 
@@ -16,7 +18,16 @@ router = APIRouter(prefix="/craft", tags=["craft"])
 @router.get("/recipes", response_model=List[CraftRecipeOut])
 async def list_recipes(db: AsyncSession = Depends(get_session)):
     """Return all craft recipes."""
-    return await CraftService(db).get_recipes()
+    result = await db.execute(
+        select(CraftRecipe)
+        .options(
+            joinedload(CraftRecipe.result_item),
+            joinedload(CraftRecipe.resources).joinedload(CraftRecipeResource.resource),
+            joinedload(CraftRecipe.resources).joinedload(CraftRecipeResource.item_template),
+        )
+        .order_by(CraftRecipe.id.asc())
+    )
+    return result.unique().scalars().all()
 
 @router.post("/start", response_model=CraftQueueOut)
 async def start_craft(
@@ -38,7 +49,7 @@ async def finish_craft(
 ):
     """Complete a craft once ready."""
     try:
-        return await CraftService(db).finish_craft(payload.queue_id)
+        return await CraftService(db).finish_craft(current_user["user_id"], payload.queue_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -61,7 +72,16 @@ async def available_recipes(
 ):
     """List recipes the user currently has materials for."""
     service = CraftService(db)
-    recipes = await service.get_recipes()
+    result = await db.execute(
+        select(CraftRecipe)
+        .options(
+            joinedload(CraftRecipe.result_item),
+            joinedload(CraftRecipe.resources).joinedload(CraftRecipeResource.resource),
+            joinedload(CraftRecipe.resources).joinedload(CraftRecipeResource.item_template),
+        )
+        .order_by(CraftRecipe.id.asc())
+    )
+    recipes = result.unique().scalars().all()
     can_list = []
     uid = current_user["user_id"]
     for r in recipes:
@@ -76,5 +96,9 @@ async def get_craft_queue(
 ):
     """Get the user's current craft queue entries."""
     uid = current_user["user_id"]
-    result = await db.execute(CraftQueue.__table__.select().where(CraftQueue.user_id == uid))
+    result = await db.execute(
+        select(CraftQueue)
+        .where(CraftQueue.user_id == uid)
+        .order_by(CraftQueue.ready_at.asc())
+    )
     return result.scalars().all()

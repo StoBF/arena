@@ -1,196 +1,99 @@
-# Persistent settings
-var window_resolution: Vector2i = Vector2i(1920, 1080)
+extends Node
+## Global application state — token storage, user identity, hero selection.
 
-const SETTINGS_PATH := "user://settings.cfg"
-
-func save_settings() -> void:
-	var config = ConfigFile.new()
-	config.set_value("display", "resolution_x", window_resolution.x)
-	config.set_value("display", "resolution_y", window_resolution.y)
-	config.save(SETTINGS_PATH)
-
-func load_settings() -> void:
-	var config = ConfigFile.new()
-	var err = config.load(SETTINGS_PATH)
-	if err == OK:
-		var x = int(config.get_value("display", "resolution_x", 1920))
-		var y = int(config.get_value("display", "resolution_y", 1080))
-		window_resolution = Vector2i(x, y)
-# Autoload AppState.gd
+var _access_token: String = ""
+var _refresh_token: String = ""
+var _user: Dictionary = {}
+var _active_hero_id: int = 0
+var _pending_replay_launch_payload: Dictionary = {}
 
 
-signal battle_queue_updated(queue)
-signal battle_queue_error(message)
-signal battle_submit_updated(success, detail)
-signal battle_bet_updated(success, detail)
-signal chat_message_received(channel, message)
-signal chat_connection_changed(channel, connected)
-signal auction_lot_requested(lot_id)
-signal user_data_updated
-signal heroes_updated(heroes)
-signal inventory_updated(items)
-signal auction_updated(items, pagination)
-signal chat_updated(channel, messages)
-signal selected_hero_changed(hero)
-signal server_status_updated(status, online_players)
-signal access_token_changed(token: String)
-
-const MAX_CHAT_HISTORY: int = 200
-
-# Authentication tokens
-var access_token: String = ""
-var refresh_token: String = ""
-var token: String = ""
-
-# User data (cached after /auth/me)
-var user: Dictionary = {}
-var user_id: int = -1
-var username: String = ""
-var balance: float = 0.0
-var current_hero_id: int = -1
-var selected_hero: Dictionary = {}
-var last_created_hero: Dictionary = {}
-var heroes: Array = []
-var inventory: Array = []
-var auction_lots: Array = []
-var auction_items: Array = []
-var auction_pagination: Dictionary = {"page": 1, "page_size": 20, "total": 0, "has_next": false, "has_prev": false}
-
-# Battle lobby state (serializable only)
-var battle_queue: Array = []
-var battle_last_error: String = ""
-var chat_messages: Dictionary = {}
-var active_chat_channel: String = "general"
-var selected_auction_lot_id: int = -1
-var server_status: String = "offline"
-var online_players: int = 0
-
-# Token refresh state (prevent infinite refresh loops)
-var is_refreshing_token: bool = false
-var token_refresh_attempted: bool = false
+func store_tokens(access: String, refresh: String) -> void:
+	_access_token = access
+	_refresh_token = refresh
+	print("[AppState] Tokens stored (access len=%d)" % access.length())
 
 
-func set_access_token(value: String) -> void:
-	access_token = value
-	token = value
-	access_token_changed.emit(value)
+func clear_tokens() -> void:
+	_access_token = ""
+	_refresh_token = ""
+	_user = {}
+	_active_hero_id = 0
+	_pending_replay_launch_payload = {}
+	print("[AppState] Tokens cleared")
 
 
-## Cache user profile received from /auth/me. Emits user_data_updated.
-func set_user_data(data: Dictionary) -> void:
-	user = data.duplicate(true)
-	user_id = data.get("id", user_id)
-	username = data.get("username", username)
-	balance = float(data.get("balance", balance))
-	print("[AppState] User data cached: username=%s balance=%.2f" % [username, balance])
-	user_data_updated.emit()
+func access_token() -> String:
+	return _access_token
 
 
-func set_heroes_data(data: Array) -> void:
-	heroes = data.duplicate(true)
-	heroes_updated.emit(heroes.duplicate(true))
-	if selected_hero.is_empty() == false:
-		return
-	for hero_variant in heroes:
-		if hero_variant is Dictionary and int((hero_variant as Dictionary).get("id", -1)) == current_hero_id:
-			set_selected_hero((hero_variant as Dictionary).duplicate(true))
-			return
+func refresh_token() -> String:
+	return _refresh_token
 
 
-func set_inventory_data(items: Array) -> void:
-	inventory = items.duplicate(true)
-	inventory_updated.emit(inventory.duplicate(true))
+func is_logged_in() -> bool:
+	return _access_token != ""
 
 
-func set_auction_data(items: Array, pagination: Dictionary) -> void:
-	auction_lots = items.duplicate(true)
-	auction_items = items.duplicate(true)
-	auction_pagination = pagination.duplicate(true)
-	auction_updated.emit(auction_items.duplicate(true), auction_pagination.duplicate(true))
+func set_user(data: Dictionary) -> void:
+	_user = data
+	print("[AppState] User set: id=%s user=%s" % [
+		str(data.get("id", "?")),
+		str(data.get("username", data.get("email", "?"))),
+	])
 
 
-func clear_user_state() -> void:
-	user = {}
-	user_id = -1
-	username = ""
-	balance = 0.0
-	current_hero_id = -1
-	selected_hero = {}
-	last_created_hero = {}
-	heroes = []
-	inventory = []
-	auction_lots = []
-	auction_items = []
-	auction_pagination = {"page": 1, "page_size": 20, "total": 0, "has_next": false, "has_prev": false}
-	chat_messages = {}
-	active_chat_channel = "general"
-	selected_auction_lot_id = -1
-	user_data_updated.emit()
-	heroes_updated.emit([])
-	inventory_updated.emit([])
-	auction_updated.emit([], auction_pagination.duplicate(true))
-	chat_updated.emit("global", [])
-	selected_hero_changed.emit({})
+## Strips HTTP/meta keys from NetworkManager's parsed GET /auth/me payload and stores the profile.
+## Contract: GET /auth/me returns UserWithBalance (flat fields on the JSON object).
+func consume_authenticated_me_response(me: Dictionary) -> Dictionary:
+	if not me.get("ok", false):
+		return {}
+	var profile: Dictionary = me.duplicate(true)
+	for meta_key: String in ["ok", "_status_code", "_raw", "error", "detail"]:
+		profile.erase(meta_key)
+	set_user(profile)
+	return profile
 
 
-func update_battle_queue(queue_data: Array) -> void:
-	battle_queue = queue_data.duplicate(true)
-	battle_last_error = ""
-	emit_signal("battle_queue_updated", battle_queue)
+func user_data() -> Dictionary:
+	return _user
 
 
-func set_battle_queue_error(message: String) -> void:
-	battle_last_error = message
-	emit_signal("battle_queue_error", message)
+func display_name() -> String:
+	var uname: String = str(_user.get("username", "")).strip_edges()
+	if uname != "":
+		return uname
+	return str(_user.get("email", "Pilot"))
 
 
-func set_battle_submit_result(success: bool, detail: String) -> void:
-	emit_signal("battle_submit_updated", success, detail)
+func user_id() -> int:
+	return int(_user.get("id", 0))
 
 
-func set_battle_bet_result(success: bool, detail: String) -> void:
-	emit_signal("battle_bet_updated", success, detail)
+func balance() -> String:
+	return str(_user.get("balance", "0"))
 
 
-func push_chat_message(channel: String, message: String) -> void:
-	if not chat_messages.has(channel):
-		chat_messages[channel] = []
-	chat_messages[channel].append(message)
-	var buffered: Array = chat_messages[channel] as Array
-	if buffered.size() > MAX_CHAT_HISTORY:
-		chat_messages[channel] = buffered.slice(buffered.size() - MAX_CHAT_HISTORY, buffered.size())
-	chat_updated.emit(channel, (chat_messages[channel] as Array).duplicate(true))
-	emit_signal("chat_message_received", channel, message)
+func set_active_hero_id(hero_id: int) -> void:
+	if _active_hero_id != hero_id:
+		_active_hero_id = hero_id
+		EventBus.active_hero_changed.emit(hero_id)
+		print("[AppState] Active hero set: id=%d" % hero_id)
 
 
-func set_chat_messages(channel: String, messages: Array) -> void:
-	var copy: Array = messages.duplicate(true)
-	if copy.size() > MAX_CHAT_HISTORY:
-		copy = copy.slice(copy.size() - MAX_CHAT_HISTORY, copy.size())
-	chat_messages[channel] = copy
-	chat_updated.emit(channel, copy.duplicate(true))
+func active_hero_id() -> int:
+	return _active_hero_id
 
 
-func set_selected_hero(hero: Dictionary) -> void:
-	selected_hero = hero.duplicate(true)
-	if selected_hero.has("id"):
-		current_hero_id = int(selected_hero.get("id", current_hero_id))
-	selected_hero_changed.emit(selected_hero.duplicate(true))
+func set_replay_launch_payload(payload: Dictionary) -> void:
+	_pending_replay_launch_payload = payload.duplicate(true)
+	print("[AppState] Replay launch payload stored room_id=%s source=%s" % [
+		str(_pending_replay_launch_payload.get("room_id", "?")),
+		str(_pending_replay_launch_payload.get("data_source", "unknown")),
+	])
 
 
-func set_chat_connection_state(channel: String, connected: bool) -> void:
-	emit_signal("chat_connection_changed", channel, connected)
-
-
-func request_open_auction_lot(lot_id: int) -> void:
-	selected_auction_lot_id = lot_id
-	emit_signal("auction_lot_requested", lot_id)
-
-
-func set_server_status(status: String, players_online: int) -> void:
-	var normalized_status: String = status.strip_edges().to_lower()
-	if normalized_status.is_empty():
-		normalized_status = "offline"
-	server_status = normalized_status
-	online_players = maxi(0, players_online)
-	server_status_updated.emit(server_status, online_players)
+func consume_replay_launch_payload() -> Dictionary:
+	var payload: Dictionary = _pending_replay_launch_payload.duplicate(true)
+	_pending_replay_launch_payload = {}
+	return payload

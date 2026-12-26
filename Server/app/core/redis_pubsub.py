@@ -48,9 +48,9 @@ AUCTIONS_UPDATES_CHANNEL = "auctions:updates"
 
 
 def get_channel_name(channel: str, user_id: Optional[int] = None) -> str:
-    if channel in ("general", "trade"):
+    if channel in ("general", "trade", "system"):
         return f"chat:{channel}"
-    elif channel == "private" and user_id is not None:
+    if channel == "private" and user_id is not None:
         return f"chat:private:{user_id}"
     raise ValueError("Invalid channel")
 

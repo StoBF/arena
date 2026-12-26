@@ -1,8 +1,7 @@
-from datetime import datetime
-
 from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Integer, Numeric, UniqueConstraint
 from sqlalchemy.orm import relationship
 
+from app.core.time import utcnow_naive
 from app.database.base import Base
 
 
@@ -12,7 +11,7 @@ class BattleQueueEntry(Base):
     id = Column(Integer, primary_key=True, index=True)
     hero_id = Column(Integer, ForeignKey("heroes.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
     player_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, index=True)
 
     hero = relationship("app.database.models.hero.Hero")
     player = relationship("User")
@@ -25,7 +24,7 @@ class BattleBet(Base):
     bettor_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     hero_id = Column(Integer, ForeignKey("heroes.id", ondelete="CASCADE"), nullable=False, index=True)
     amount = Column(Numeric(12, 2), nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False, index=True)
 
     bettor = relationship("User")
     hero = relationship("app.database.models.hero.Hero")

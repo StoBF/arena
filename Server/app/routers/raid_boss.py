@@ -644,7 +644,7 @@ async def get_coalition(
 
 @access_router.get("/ranking", response_model=List[AccessRankingOut])
 async def get_access_ranking(
-    cycle:  str = Query("weekly", regex="^(weekly|monthly)$"),
+    cycle:  str = Query("weekly", pattern="^(weekly|monthly)$"),
     limit:  int = Query(20, le=50),
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
@@ -655,7 +655,7 @@ async def get_access_ranking(
 
 @access_router.get("/my-score", response_model=Optional[AccessRankingOut])
 async def get_my_score(
-    cycle:   str = Query("weekly", regex="^(weekly|monthly)$"),
+    cycle:   str = Query("weekly", pattern="^(weekly|monthly)$"),
     clan_id: int = Query(...),
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
@@ -668,7 +668,7 @@ async def get_my_score(
 async def add_access_points(
     clan_id: int,
     points:  int,
-    cycle:   str = Query("weekly", regex="^(weekly|monthly)$"),
+    cycle:   str = Query("weekly", pattern="^(weekly|monthly)$"),
     db: AsyncSession = Depends(get_session),
     _user=Depends(get_current_user_info),
 ):

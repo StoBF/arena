@@ -11,6 +11,8 @@ class ChatMessageOut(BaseModel):
     recipient_id: Optional[int] = Field(None)
     text: str = Field(...)
     created_at: datetime = Field(...)
+    nickname: Optional[str] = Field(None, description="Sender display name when available")
+    username: Optional[str] = Field(None, description="Sender login name when available")
 
 
 class OfflineMessageOut(BaseModel):

@@ -1,0 +1,100 @@
+{
+	"schema_version": 1,
+	"battle_uuid": "debug-battle-001",
+	"room_id": 9001,
+	"mode": "one_v_one",
+	"arena_id": "debug_authority_arena",
+	"sim_version": "combat_v2_debug_viewer",
+	"event_schema_version": 1,
+	"tick_rate": 4,
+	"seed_fingerprint": "fixture-seed-002",
+	"snapshot_checksum": "fixture-snapshot-002",
+	"initial_state": {
+		"schema_version": 1,
+		"battle_uuid": "debug-battle-001",
+		"room_id": 9001,
+		"mode": "one_v_one",
+		"arena_id": "debug_authority_arena",
+		"tick_rate": 4,
+		"sim_version": "combat_v2_debug_viewer",
+		"event_schema_version": 1,
+		"replay_schema_version": 1,
+		"snapshot_checksum": "fixture-snapshot-002",
+		"seed_fingerprint": "fixture-seed-002",
+		"team_a_user_ids": [
+			201
+		],
+		"team_b_user_ids": [
+			202
+		],
+		"team_directives": {
+			"a": {
+				"stance": "burst"
+			},
+			"b": {
+				"stance": "control"
+			}
+		},
+		"participants": [
+			{
+				"combatant_id": "a0",
+				"hero_id": 101,
+				"user_id": 201,
+				"team_id": "a",
+				"slot_index": 0,
+				"display_name": "Striker A",
+				"max_hp": 60,
+				"starting_hp": 60,
+				"stamina_base": 50,
+				"starting_stamina": 50,
+				"spawn_x_cm": 100,
+				"spawn_z_cm": 220,
+				"spawn_facing_deg": 0
+			},
+			{
+				"combatant_id": "b0",
+				"hero_id": 102,
+				"user_id": 202,
+				"team_id": "b",
+				"slot_index": 0,
+				"display_name": "Caster B",
+				"max_hp": 60,
+				"starting_hp": 60,
+				"stamina_base": 50,
+				"starting_stamina": 50,
+				"spawn_x_cm": 900,
+				"spawn_z_cm": 220,
+				"spawn_facing_deg": 180
+			}
+		],
+		"build_warnings": [
+			"Fixture package for local replay viewer projectile and AoE debugging."
+		]
+	},
+	"summary": {
+		"schema_version": 1,
+		"battle_uuid": "debug-battle-001",
+		"status": "completed",
+		"winner_team": "a",
+		"total_ticks": 7,
+		"total_events": 46,
+		"team_a_survivor_ids": [
+			"a0"
+		],
+		"team_b_survivor_ids": [],
+		"top_damage_combatant_id": "a0",
+		"notes": [
+			"Local fixture for Combat V2 replay projectile and AoE debug viewer."
+		]
+	},
+	"event_count": 46,
+	"checkpoint_ticks": [
+		0,
+		7
+	],
+	"presentation_defaults": {
+		"use_placeholder_visuals": true,
+		"show_projectile_paths": true,
+		"show_aoe_overlays": true
+	}
+}

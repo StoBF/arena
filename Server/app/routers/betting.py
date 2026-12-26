@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import get_session
 from app.auth import get_current_user_info
+from app.database.models.game_systems import MatchBet
 from app.services.betting_service import BettingService
 
 
@@ -105,6 +106,35 @@ async def place_bet(
         "amount":        float(bet.amount),
         "placed_at":     bet.placed_at.isoformat(),
         "current_odds":  svc.odds_display(market),
+    }
+
+
+@router.get("/markets/{market_id}/my-bet")
+async def my_bet_for_market(
+    market_id: int,
+    user_info: dict = Depends(get_current_user_info),
+    db: AsyncSession = Depends(get_session),
+) -> Dict[str, Any]:
+    row = await db.execute(
+        # One bet per market enforced by uq_bet_per_market
+        MatchBet.__table__.select().where(
+            (MatchBet.market_id == market_id) & (MatchBet.bettor_id == user_info["user_id"])
+        )
+    )
+    r = row.mappings().first()
+    if not r:
+        return {"market_id": market_id, "bet": None}
+    return {
+        "market_id": market_id,
+        "bet": {
+            "id": r["id"],
+            "side": r["side"],
+            "amount": float(r["amount"]),
+            "payout": float(r["payout"]) if r["payout"] is not None else None,
+            "is_winner": r["is_winner"],
+            "placed_at": r["placed_at"].isoformat() if r["placed_at"] else None,
+            "settled_at": r["settled_at"].isoformat() if r["settled_at"] else None,
+        },
     }
 
 

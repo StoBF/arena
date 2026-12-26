@@ -34,6 +34,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from app.core.generation_config import (
+    BOOST_COST_PER_STEP,
+    BOOST_MAX_RATE,
+    BOOST_RATE_PER_STEP,
     COEFFICIENT_LAYER_BUMP,
     COEFFICIENT_RANGES,
     CORE_STATS,
@@ -351,6 +354,7 @@ async def generate_hero(
     *,
     locale: str = "en",
     seed: str | None = None,
+    boost_amount: int = 0,
 ) -> Hero:
     """Generate a complete hero through all 10 generation layers.
 
@@ -367,7 +371,14 @@ async def generate_hero(
         Locale for name generation ('en', 'pl', 'uk').
     seed : str | None
         Hex seed for deterministic generation.  If None, one is created.
+    boost_amount : int
+        Currency already deducted from the player's balance by the caller.
+        Each BOOST_COST_PER_STEP coins add BOOST_RATE_PER_STEP to every
+        layer's success probability (capped at BOOST_MAX_RATE).
     """
+    # Compute per-layer boost addend from the spent amount.
+    _boost_steps = max(0, boost_amount) // BOOST_COST_PER_STEP
+    _boost_bonus: float = _boost_steps * BOOST_RATE_PER_STEP
     # ── Seed ──────────────────────────────────────────────────────
     if seed is None:
         seed = _make_seed()
@@ -425,7 +436,9 @@ async def generate_hero(
     # ── Layers 2..10 ─────────────────────────────────────────────
     for layer in range(2, 11):
         rng_l = _seed_rng(seed, layer)
-        success_rate = LAYER_SUCCESS_RATES.get(layer, 0.0)
+        base_rate = LAYER_SUCCESS_RATES.get(layer, 0.0)
+        # Apply currency boost: add bonus and cap at BOOST_MAX_RATE.
+        success_rate = min(base_rate + _boost_bonus, BOOST_MAX_RATE)
         roll = rng_l.random()
         success = roll <= success_rate
 

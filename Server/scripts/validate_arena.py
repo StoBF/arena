@@ -1,0 +1,72 @@
+"""Validate an Arena V2 JSON file or arena id against the canonical server schema."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+
+
+SERVER_ROOT = Path(__file__).resolve().parents[1]
+if str(SERVER_ROOT) not in sys.path:
+    sys.path.insert(0, str(SERVER_ROOT))
+
+from app.services.combat_v2.arena.arena_checksum import compute_arena_checksum, validate_arena_checksum
+from app.services.combat_v2.arena.arena_schema import ArenaDefinition
+
+
+def _arena_path(arena_or_path: str) -> Path:
+    candidate = Path(arena_or_path)
+    if candidate.suffix == ".json" or candidate.exists():
+        return candidate if candidate.is_absolute() else (Path.cwd() / candidate).resolve()
+    return SERVER_ROOT / "data" / "combat_v2" / "arenas" / f"{arena_or_path}.json"
+
+
+def validate_arena(arena_or_path: str) -> dict[str, Any]:
+    path = _arena_path(arena_or_path)
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    definition = ArenaDefinition.model_validate(raw)
+    computed = compute_arena_checksum(definition)
+    checksum_ok = validate_arena_checksum(definition)
+    if not checksum_ok:
+        raise ValueError(f"checksum mismatch declared={definition.checksum} computed={computed}")
+    return {
+        "path": str(path),
+        "arena_id": definition.arena_id,
+        "arena_version": definition.arena_version,
+        "checksum": definition.checksum,
+        "spawn_zones": len(definition.spawn_zones),
+        "obstacles": len(definition.obstacles),
+        "terrain_zones": len(definition.terrain_zones),
+        "cover_zones": len(definition.cover_zones),
+        "elevation_zones": len(definition.elevation_zones),
+        "water_zones": len(definition.water_zones),
+        "hazard_zones": len(definition.hazard_zones),
+        "jumpable_barriers": len(definition.jumpable_barriers),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("arena", help="Arena id, e.g. arena_skirmish_v2, or a JSON path")
+    args = parser.parse_args()
+    try:
+        result = validate_arena(args.arena)
+    except (ValidationError, Exception) as exc:
+        print(f"[arena-validate] FAILED: {exc}", file=sys.stderr)
+        return 1
+    print(
+        "[arena-validate] ok arena_id={arena_id} version={arena_version} checksum={checksum} "
+        "spawn_zones={spawn_zones} obstacles={obstacles} terrain={terrain_zones} cover={cover_zones} "
+        "elevation={elevation_zones} water={water_zones} hazard={hazard_zones} jumpable={jumpable_barriers} "
+        "path={path}".format(**result)
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

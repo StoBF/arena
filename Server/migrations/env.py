@@ -33,8 +33,6 @@ _default_sqlite_path = (Path(_server_root) / "data" / "hero_manager.db").resolve
 # ---------------------------------------------------------------------------
 # Database URL – convert async → sync driver for Alembic
 # ---------------------------------------------------------------------------
-_raw_url = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///%s" % _default_sqlite_path.as_posix())
-
 
 def _to_sync_url(url: str) -> str:
     """Convert an async SQLAlchemy URL to a synchronous driver URL."""
@@ -45,7 +43,36 @@ def _to_sync_url(url: str) -> str:
     )
 
 
-SYNC_DATABASE_URL = _to_sync_url(_raw_url)
+# ---------------------------------------------------------------------------
+# Alembic config  (must happen before model imports so config is available)
+# ---------------------------------------------------------------------------
+config = context.config
+
+# Resolve the database URL.
+#
+# Priority order (highest → lowest):
+#   1. URL already set on the config object by a *programmatic* caller
+#      (e.g. _run_alembic_upgrade in main.py).  We detect this by checking
+#      whether the current value is the placeholder written in alembic.ini.
+#      If it is NOT the placeholder, a real URL was injected — keep it.
+#   2. DATABASE_URL environment variable (Docker / production env).
+#   3. Value from Server/app/.env loaded via python-dotenv.
+#   4. Fallback to on-disk SQLite (development only).
+#
+# This design prevents the "silent SQLite fallback" failure where Alembic
+# applies the migration to SQLite while the FastAPI app uses PostgreSQL.
+
+_PLACEHOLDER = "driver://user:pass@localhost/dbname"
+_current_ini_url: str = config.get_main_option("sqlalchemy.url") or ""
+
+if _current_ini_url and _current_ini_url != _PLACEHOLDER:
+    # A real URL was injected by the programmatic caller – use it as-is.
+    SYNC_DATABASE_URL = _current_ini_url
+else:
+    # CLI path: resolve from environment / .env file.
+    _raw_url = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///%s" % _default_sqlite_path.as_posix())
+    SYNC_DATABASE_URL = _to_sync_url(_raw_url)
+    config.set_main_option("sqlalchemy.url", SYNC_DATABASE_URL)
 
 # ---------------------------------------------------------------------------
 # Model imports – register ALL tables with Base.metadata
@@ -56,14 +83,6 @@ SYNC_DATABASE_URL = _to_sync_url(_raw_url)
 import app.database.models  # noqa: F401 – side effect: registers all tables
 
 from app.database.base import Base
-
-# ---------------------------------------------------------------------------
-# Alembic config
-# ---------------------------------------------------------------------------
-config = context.config
-
-# Override the placeholder URL from alembic.ini with the real value
-config.set_main_option("sqlalchemy.url", SYNC_DATABASE_URL)
 
 # Set up Python logging from alembic.ini [loggers] section
 if config.config_file_name is not None:

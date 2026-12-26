@@ -1,15 +1,19 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from jose import jwt, JWTError
 from app.core.config import settings
 import uuid
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None):
     """Create a short-lived access token (default: 20 minutes)"""
     to_encode = data.copy()
     if expires_delta:
-        expire = datetime.utcnow() + expires_delta
+        expire = _utcnow() + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(minutes=settings.JWT_ACCESS_TOKEN_MINUTES)
+        expire = _utcnow() + timedelta(minutes=settings.JWT_ACCESS_TOKEN_MINUTES)
     to_encode.update({"exp": expire, "type": "access"})
     encoded_jwt = jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
     return encoded_jwt
@@ -31,7 +35,7 @@ def create_refresh_token(data: dict, family_id: str | None = None):
     If same family_id is used twice, it indicates token compromise.
     """
     to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(days=settings.JWT_REFRESH_TOKEN_DAYS)
+    expire = _utcnow() + timedelta(days=settings.JWT_REFRESH_TOKEN_DAYS)
     
     # Generate unique family ID for this token chain (or use provided)
     rotation_family = family_id or str(uuid.uuid4())

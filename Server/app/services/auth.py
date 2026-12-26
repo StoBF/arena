@@ -1,3 +1,4 @@
+from decimal import Decimal
 from sqlalchemy.future import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database.models.user import User
@@ -6,6 +7,9 @@ from app.utils.jwt import create_access_token, create_refresh_token, decode_refr
 from app.services.base_service import BaseService
 from app.core.config import settings
 import logging
+
+# Gold granted to every newly registered account.
+STARTING_BALANCE = Decimal("1000.00")
 
 logger = logging.getLogger(__name__)
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -16,17 +20,37 @@ class AuthService(BaseService):
         result = await self.session.execute(query)
         return result.scalars().first()
 
-    async def create_user(self, email: str, username: str | None, password: str | None, is_google: bool = False):
+    async def get_user_by_nickname(self, nickname: str) -> User | None:
+        query = select(User).where(User.nickname == nickname)
+        result = await self.session.execute(query)
+        return result.scalars().first()
+
+    async def create_user(
+        self,
+        email: str,
+        username: str | None,
+        password: str | None,
+        nickname: str | None = None,
+        is_google: bool = False,
+    ) -> User:
         hashed_password = pwd_context.hash(password) if password else None
         new_user = User(
             email=email,
             username=username,
+            nickname=nickname,
             hashed_password=hashed_password,
-            is_google_account=is_google
+            is_google_account=is_google,
+            # Grant starting balance to every new account created through this method.
+            # Existing users are NOT modified — this value is only set on INSERT.
+            balance=STARTING_BALANCE,
         )
         self.session.add(new_user)
         await self.commit_or_rollback()
         await self.session.refresh(new_user)
+        logger.info(
+            "[AUTH_CREATE_USER] user_id=%s username=%r nickname=%r starting_balance=%s",
+            new_user.id, username, nickname, STARTING_BALANCE,
+        )
         return new_user
 
     async def authenticate_user(self, login: str, password: str):

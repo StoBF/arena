@@ -1,0 +1,82 @@
+Де я бачу ризики
+1. validate_heroes_for_room_roster(...)
+
+Оце місце найризикованіше з усього, що ти описав.
+Твій fallback логічний, але це вже сигнал, що старий operational-state layer не зовсім сумісний із Combat V2 snapshot-побудовою. Це не критична помилка зараз, але це треба тримати в голові як майбутній refactor target. Саме цей шматок з великою ймовірністю ще вилізе при інтеграції в battle_room.py.
+
+2. starting HP / starting stamina
+
+Ти правильно помітив: snapshot зараз фактично описує battle-start max/derived state, але не моделює окремо:
+
+starting_hp
+starting_stamina
+
+Це не блокує Phase 1, але далі це треба буде або:
+
+явно додати в snapshot,
+або зафіксувати policy: “вхід у бій завжди з повним HP/stamina”.
+
+Інакше в майбутньому wounded-entry cases будуть незручними.
+
+3. perk modifiers
+
+Те, що perk-дані зараз трактуються як numeric scalar maps — для старту нормально. Але тут треба бути обережним:
+
+зараз це добрий foundation
+але це ще не повна модель perk semantics
+
+Тобто не можна дати Codex потім “вільно” розширювати perk logic без правил, бо швидко з’явиться хаос у modifier stack. Це місце потребуватиме чіткої whitelist policy пізніше.
+
+4. metadata-driven skill range/cast time
+
+Це компроміс, і він прийнятний. Але це означає, що skill_compiler тепер частково є місцем, де схована battle-critical логіка читання data model. Тобто:
+
+треба буде дуже акуратно тестувати metadata parsing
+і не допустити, щоб з’явилось 5 різних форматів JSON metadata
+
+Інакше довгостроково це стане джерелом нестабільності.
+
+
+
+Це не баг, але це операційний борг.
+
+Тобто зараз можливий стан:
+
+authoritative Combat V2 battle уже persisted
+room-facing BattleResult не записаний
+room лишився в simulating
+
+Для першого rollout це прийнятно, але тільки якщо ти усвідомлено введеш runbook:
+
+як знаходити такі кімнати
+як їх добивати/відновлювати
+чи можна повторно запускати compatibility write без повторного бою
+
+Без цього production support буде болючим.
+
+Залишкові ризики
+
+Ти сам правильно виділив головний:
+
+1. Reconciliation не відновлює rewards / trust / betting / broadcasts
+
+Тобто зараз це room-state repair, а не full side-effect replay.
+
+Це нормально для першої версії recovery, але це треба чітко розуміти:
+
+room можна довести до completed
+result можна повернути клієнту
+але частина side effects може лишитись невідтвореною
+2. BattleResult exists but room not cleaned
+
+Ти свідомо лишив це як no-op gap. Це теж нормально, але це окремий repair class, і його потім треба буде добити окремо.
+
+3. Немає admin trigger
+
+Сервіс уже є, але operationally ним ще незручно користуватись. Потрібен або:
+
+safe admin endpoint
+або CLI/script
+або startup repair task для allowlisted випадків
+
+

@@ -1,0 +1,586 @@
+[gd_scene load_steps=3 format=3 uid="uid://bdcsed8pfixx2"]
+
+[ext_resource type="Script" uid="uid://babu8gllaum85" path="res://scenes/arena/ArenaScene.gd" id="1_arena"]
+
+[sub_resource type="ButtonGroup" id="chat_tabs_group"]
+
+[node name="ArenaScene" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_arena")
+
+[node name="BG" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.012, 0.016, 0.028, 1)
+
+[node name="MainLayout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 4
+
+[node name="TopBar" type="PanelContainer" parent="MainLayout"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+
+[node name="TopBarContent" type="HBoxContainer" parent="MainLayout/TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SettingsBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Settings"
+
+[node name="AuctionBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Auction"
+
+[node name="GenerateBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Generate"
+
+[node name="ArenaBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Arena"
+
+[node name="HeroBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Hero"
+
+[node name="WarehouseBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Warehouse"
+
+[node name="MoneyPanel" type="PanelContainer" parent="MainLayout/TopBar/TopBarContent"]
+layout_mode = 2
+
+[node name="MoneyLabel" type="Label" parent="MainLayout/TopBar/TopBarContent/MoneyPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "◈ 0"
+
+[node name="LogoutBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Logout"
+
+[node name="ExitBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Повернутись у кабінет гравця"
+text = "Вийти"
+
+[node name="ArenaStatePanel" type="PanelContainer" parent="MainLayout"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ModeSelectionPanel" type="VBoxContainer" parent="MainLayout/ArenaStatePanel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+alignment = 1
+
+[node name="ModeTitle" type="Label" parent="MainLayout/ArenaStatePanel/ModeSelectionPanel"]
+layout_mode = 2
+text = "SELECT GAME MODE"
+horizontal_alignment = 1
+
+[node name="ModeButtons" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/ModeSelectionPanel"]
+layout_mode = 2
+alignment = 1
+
+[node name="OneVsOneBtn" type="Button" parent="MainLayout/ArenaStatePanel/ModeSelectionPanel/ModeButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 120)
+layout_mode = 2
+text = "1 vs 1"
+
+[node name="FiveVsFiveBtn" type="Button" parent="MainLayout/ArenaStatePanel/ModeSelectionPanel/ModeButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 120)
+layout_mode = 2
+text = "5 vs 5"
+
+[node name="RaidBossBtn" type="Button" parent="MainLayout/ArenaStatePanel/ModeSelectionPanel/ModeButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 120)
+layout_mode = 2
+text = "Raid Boss"
+
+[node name="RoomListPanel" type="VBoxContainer" parent="MainLayout/ArenaStatePanel"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="RoomListTitle" type="Label" parent="MainLayout/ArenaStatePanel/RoomListPanel"]
+layout_mode = 2
+text = "ACTIVE ROOMS"
+horizontal_alignment = 1
+
+[node name="RoomListHeader" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/RoomListPanel"]
+layout_mode = 2
+
+[node name="RoomIdHeader" type="Label" parent="MainLayout/ArenaStatePanel/RoomListPanel/RoomListHeader"]
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+text = "Room ID"
+
+[node name="StatusHeader" type="Label" parent="MainLayout/ArenaStatePanel/RoomListPanel/RoomListHeader"]
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+text = "Status"
+
+[node name="PlayersHeader" type="Label" parent="MainLayout/ArenaStatePanel/RoomListPanel/RoomListHeader"]
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+text = "Players"
+
+[node name="RoomList" type="ItemList" parent="MainLayout/ArenaStatePanel/RoomListPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="RoomListButtons" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/RoomListPanel"]
+layout_mode = 2
+alignment = 1
+
+[node name="CreateRoomBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomListPanel/RoomListButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 50)
+layout_mode = 2
+text = "Create Room"
+
+[node name="JoinRoomBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomListPanel/RoomListButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 50)
+layout_mode = 2
+text = "Join Room"
+
+[node name="RefreshRoomsBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomListPanel/RoomListButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 50)
+layout_mode = 2
+text = "Refresh"
+
+[node name="BackToModeBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomListPanel/RoomListButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 50)
+layout_mode = 2
+text = "Back"
+
+[node name="RoomViewPanel" type="HBoxContainer" parent="MainLayout/ArenaStatePanel"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="LeftPanel" type="PanelContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel"]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="LeftMargin" type="MarginContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/LeftPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="LeftVBox" type="VBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/LeftPanel/LeftMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="YourHeroTitle" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/LeftPanel/LeftMargin/LeftVBox"]
+layout_mode = 2
+text = "SELECT YOUR HERO"
+horizontal_alignment = 1
+
+[node name="HeroList" type="ItemList" parent="MainLayout/ArenaStatePanel/RoomViewPanel/LeftPanel/LeftMargin/LeftVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SelectedHeroPanel" type="PanelContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/LeftPanel/LeftMargin/LeftVBox"]
+layout_mode = 2
+
+[node name="SelectedHeroMargin" type="MarginContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/LeftPanel/LeftMargin/LeftVBox/SelectedHeroPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="SelectedHeroVBox" type="VBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/LeftPanel/LeftMargin/LeftVBox/SelectedHeroPanel/SelectedHeroMargin"]
+layout_mode = 2
+
+[node name="SelectedHeroLabel" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/LeftPanel/LeftMargin/LeftVBox/SelectedHeroPanel/SelectedHeroMargin/SelectedHeroVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "No hero selected"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="CenterPanel" type="PanelContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="CenterMargin" type="MarginContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="CenterVBox" type="VBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="RoomStatusLabel" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Waiting for opponent..."
+horizontal_alignment = 1
+
+[node name="VSContainer" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+alignment = 1
+
+[node name="PlayerPreview" type="PanelContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 220)
+layout_mode = 2
+
+[node name="PlayerPreviewMargin" type="MarginContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer/PlayerPreview"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="PlayerPreviewVBox" type="VBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer/PlayerPreview/PlayerPreviewMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="PlayerPortrait" type="ColorRect" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer/PlayerPreview/PlayerPreviewMargin/PlayerPreviewVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 120)
+layout_mode = 2
+color = Color(0.1, 0.2, 0.3, 1)
+
+[node name="PlayerNameLabel" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer/PlayerPreview/PlayerPreviewMargin/PlayerPreviewVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "You"
+horizontal_alignment = 1
+
+[node name="VSLabel" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
+layout_mode = 2
+text = "VS"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="OpponentPreview" type="PanelContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 220)
+layout_mode = 2
+
+[node name="OpponentPreviewMargin" type="MarginContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer/OpponentPreview"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="OpponentPreviewVBox" type="VBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer/OpponentPreview/OpponentPreviewMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="OpponentPortrait" type="ColorRect" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer/OpponentPreview/OpponentPreviewMargin/OpponentPreviewVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 120)
+layout_mode = 2
+color = Color(0.3, 0.1, 0.1, 1)
+
+[node name="OpponentNameLabel" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/VSContainer/OpponentPreview/OpponentPreviewMargin/OpponentPreviewVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Waiting..."
+horizontal_alignment = 1
+
+[node name="RoomActionButtons" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox"]
+layout_mode = 2
+alignment = 1
+
+[node name="ReadyBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/RoomActionButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 50)
+layout_mode = 2
+text = "READY"
+
+[node name="LeaveRoomBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/RoomActionButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 50)
+layout_mode = 2
+text = "Leave Room"
+
+[node name="RightPanel" type="PanelContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="RightMargin" type="MarginContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="RightVBox" type="VBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RoomInfoTitle" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox"]
+layout_mode = 2
+text = "ROOM INFO"
+horizontal_alignment = 1
+
+[node name="RoomInfoPanel" type="PanelContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox"]
+layout_mode = 2
+
+[node name="RoomInfoMargin" type="MarginContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/RoomInfoPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="RoomInfoVBox" type="VBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/RoomInfoPanel/RoomInfoMargin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="RoomIdLabel" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/RoomInfoPanel/RoomInfoMargin/RoomInfoVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Room: -"
+
+[node name="RoomStatusDetailLabel" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/RoomInfoPanel/RoomInfoMargin/RoomInfoVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Status: Waiting"
+
+[node name="OpponentInfoPanel" type="PanelContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="OpponentInfoMargin" type="MarginContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/OpponentInfoPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="OpponentInfoVBox" type="VBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/OpponentInfoPanel/OpponentInfoMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="OpponentInfoTitle" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/OpponentInfoPanel/OpponentInfoMargin/OpponentInfoVBox"]
+layout_mode = 2
+text = "OPPONENT"
+horizontal_alignment = 1
+
+[node name="OpponentStatusLabel" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/OpponentInfoPanel/OpponentInfoMargin/OpponentInfoVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Not joined"
+horizontal_alignment = 1
+
+[node name="OpponentHeroLabel" type="Label" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/OpponentInfoPanel/OpponentInfoMargin/OpponentInfoVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Hero: -"
+horizontal_alignment = 1
+
+[node name="ChatPanel" type="PanelContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ChatMargin" type="MarginContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
+
+[node name="ChatContent" type="VBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ChatTabs" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="RoomTabBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("chat_tabs_group")
+text = "Room"
+
+[node name="GeneralTabBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("chat_tabs_group")
+text = "General"
+
+[node name="TradeTabBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("chat_tabs_group")
+text = "Trade"
+
+[node name="PrivateTabBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("chat_tabs_group")
+text = "Private"
+
+[node name="ChatMessages" type="RichTextLabel" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+scroll_following = true
+
+[node name="ChatInputRow" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ChatInput" type="LineEdit" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatInputRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Type message..."
+
+[node name="SendBtn" type="Button" parent="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatInputRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Send"
+
+[node name="MatchPanel" type="VBoxContainer" parent="MainLayout/ArenaStatePanel"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+alignment = 1
+
+[node name="MatchTitle" type="Label" parent="MainLayout/ArenaStatePanel/MatchPanel"]
+layout_mode = 2
+text = "BATTLE IN PROGRESS"
+horizontal_alignment = 1
+
+[node name="MatchStatus" type="Label" parent="MainLayout/ArenaStatePanel/MatchPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Waiting for server..."
+horizontal_alignment = 1
+
+[node name="ProgressBar" type="ProgressBar" parent="MainLayout/ArenaStatePanel/MatchPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(400, 20)
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="ResultPanel" type="VBoxContainer" parent="MainLayout/ArenaStatePanel"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+alignment = 1
+
+[node name="ResultTitle" type="Label" parent="MainLayout/ArenaStatePanel/ResultPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "VICTORY!"
+horizontal_alignment = 1
+
+[node name="ResultDetails" type="Label" parent="MainLayout/ArenaStatePanel/ResultPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "You defeated Opponent"
+horizontal_alignment = 1
+
+[node name="ResultButtons" type="HBoxContainer" parent="MainLayout/ArenaStatePanel/ResultPanel"]
+layout_mode = 2
+alignment = 1
+
+[node name="OpenReplayBtn" type="Button" parent="MainLayout/ArenaStatePanel/ResultPanel/ResultButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 60)
+layout_mode = 2
+disabled = true
+text = "Open Replay"
+
+[node name="BackToArenaBtn" type="Button" parent="MainLayout/ArenaStatePanel/ResultPanel/ResultButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 60)
+layout_mode = 2
+text = "Back to Arena"
+
+[connection signal="pressed" from="MainLayout/TopBar/TopBarContent/SettingsBtn" to="." method="_on_settings_pressed"]
+[connection signal="pressed" from="MainLayout/TopBar/TopBarContent/AuctionBtn" to="." method="_on_auction_pressed"]
+[connection signal="pressed" from="MainLayout/TopBar/TopBarContent/GenerateBtn" to="." method="_on_generate_pressed"]
+[connection signal="pressed" from="MainLayout/TopBar/TopBarContent/ArenaBtn" to="." method="_on_arena_nav_pressed"]
+[connection signal="pressed" from="MainLayout/TopBar/TopBarContent/HeroBtn" to="." method="_on_hero_pressed"]
+[connection signal="pressed" from="MainLayout/TopBar/TopBarContent/WarehouseBtn" to="." method="_on_warehouse_pressed"]
+[connection signal="pressed" from="MainLayout/TopBar/TopBarContent/LogoutBtn" to="." method="_on_logout_pressed"]
+[connection signal="pressed" from="MainLayout/TopBar/TopBarContent/ExitBtn" to="." method="_on_exit_pressed"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/ModeSelectionPanel/ModeButtons/OneVsOneBtn" to="." method="_on_mode_1v1_selected"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/ModeSelectionPanel/ModeButtons/FiveVsFiveBtn" to="." method="_on_mode_5v5_selected"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/ModeSelectionPanel/ModeButtons/RaidBossBtn" to="." method="_on_mode_raid_selected"]
+[connection signal="item_selected" from="MainLayout/ArenaStatePanel/RoomListPanel/RoomList" to="." method="_on_room_selected"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomListPanel/RoomListButtons/CreateRoomBtn" to="." method="_on_create_room_pressed"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomListPanel/RoomListButtons/JoinRoomBtn" to="." method="_on_join_room_pressed"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomListPanel/RoomListButtons/RefreshRoomsBtn" to="." method="_on_refresh_rooms_pressed"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomListPanel/RoomListButtons/BackToModeBtn" to="." method="_on_back_to_mode_pressed"]
+[connection signal="item_selected" from="MainLayout/ArenaStatePanel/RoomViewPanel/LeftPanel/LeftMargin/LeftVBox/HeroList" to="." method="_on_hero_selected_in_room"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/RoomActionButtons/ReadyBtn" to="." method="_on_ready_pressed"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/CenterPanel/CenterMargin/CenterVBox/RoomActionButtons/LeaveRoomBtn" to="." method="_on_leave_room_pressed"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs/RoomTabBtn" to="." method="_on_room_tab"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs/GeneralTabBtn" to="." method="_on_general_tab"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs/TradeTabBtn" to="." method="_on_trade_tab"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatTabs/PrivateTabBtn" to="." method="_on_private_tab"]
+[connection signal="text_submitted" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatInputRow/ChatInput" to="." method="_on_chat_submitted"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/RoomViewPanel/RightPanel/RightMargin/RightVBox/ChatPanel/ChatMargin/ChatContent/ChatInputRow/SendBtn" to="." method="_on_send_chat"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/ResultPanel/ResultButtons/OpenReplayBtn" to="." method="_on_open_replay_pressed"]
+[connection signal="pressed" from="MainLayout/ArenaStatePanel/ResultPanel/ResultButtons/BackToArenaBtn" to="." method="_on_back_to_arena_pressed"]

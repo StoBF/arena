@@ -1,7 +1,0 @@
-{
-  "ip": "10.157.39.163",
-  "http_port": 8081,
-  "ws_port": 8081,
-  "use_https": false,
-  "status_endpoint": "/health"
-}

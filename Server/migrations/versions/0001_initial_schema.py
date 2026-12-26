@@ -4,6 +4,11 @@ Creates every table registered in Base.metadata using ``create_all()``.
 This replaces the previous 11-migration chain with a single idempotent
 migration that always reflects the current model definitions.
 
+**Not a substitute for later migrations:** ``create_all(checkfirst=True)``
+only creates *missing* tables. It does **not** alter existing tables when
+models gain new columns. Any change after first deploy must use explicit
+``op.add_column`` / ``op.alter_column`` revisions (see ``0001_users_nickname``).
+
 Tables created (≈55):
   users, heroes, hero_stats, hero_generation_layers, hero_tags,
   skills_catalog, hero_skills, hero_skill_effects, hero_hidden_traits,
@@ -45,7 +50,7 @@ def upgrade() -> None:
     """Create all tables from current model definitions.
 
     ``checkfirst=True`` makes this idempotent — tables that already exist
-    are silently skipped.
+    are silently skipped (their columns are **not** updated to match models).
     """
     bind = op.get_bind()
     Base.metadata.create_all(bind=bind, checkfirst=True)

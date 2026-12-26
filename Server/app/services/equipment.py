@@ -1,7 +1,13 @@
 from sqlalchemy.future import select
 from fastapi import HTTPException
-from app.database.models.models import Equipment, Stash, Item, SlotType
+from sqlalchemy import and_
+from sqlalchemy.orm import joinedload, noload
+from app.database.models.hero import Hero
+from app.database.models.models import Equipment, Stash, Item, SlotType, InventorySlot, ItemInstance
 from app.services.base_service import BaseService
+from app.services.hero_operational_state import validate_hero_for_loadout_change
+from app.services.inventory_grid import InventoryGridService
+from app.services.item_operational_state import validate_item_instance_not_auction_listed
 
 class EquipmentService(BaseService):
 
@@ -13,6 +19,16 @@ class EquipmentService(BaseService):
         # Normalise slot to string for DB column comparisons
         slot_str = slot.value if hasattr(slot, "value") else str(slot)
         async with self._txn():
+            hr = await self.session.execute(
+                select(Hero)
+                .where(Hero.id == hero_id)
+                .options(noload(Hero.stats))
+                .with_for_update()
+            )
+            hero = hr.scalars().first()
+            if not hero or int(hero.owner_id) != int(user_id):
+                raise HTTPException(403, "You do not own this hero")
+            await validate_hero_for_loadout_change(self.session, hero)
             # Lock stash entry to check availability
             stash_result = await self.session.execute(
                 select(Stash)
@@ -71,6 +87,121 @@ class EquipmentService(BaseService):
         await self.session.refresh(equipment)
         return equipment
 
+    async def equip_item_instance(self, hero_id: int, user_id: int, item_instance_id: int, slot: SlotType):
+        """
+        Equip an owned inventory-grid item instance onto a hero.
+
+        Server authoritative:
+        - validates instance belongs to user
+        - validates instance is currently present in user's inventory grid
+        - validates template slot_type matches requested slot
+        - removes instance from grid slot and stores on equipment row
+        """
+        slot_str = slot.value if hasattr(slot, "value") else str(slot)
+        if item_instance_id <= 0:
+            raise HTTPException(400, "Invalid item_instance_id")
+        async with self._txn():
+            hr = await self.session.execute(
+                select(Hero)
+                .where(Hero.id == hero_id)
+                .options(noload(Hero.stats))
+                .with_for_update()
+            )
+            hero = hr.scalars().first()
+            if not hero or int(hero.owner_id) != int(user_id):
+                raise HTTPException(403, "You do not own this hero")
+            await validate_hero_for_loadout_change(self.session, hero)
+
+            # Lock instance row
+            inst_res = await self.session.execute(
+                select(ItemInstance)
+                .where(ItemInstance.id == item_instance_id)
+                .options(joinedload(ItemInstance.template))
+                .with_for_update()
+            )
+            inst = inst_res.scalars().first()
+            if not inst or inst.owner_user_id != user_id:
+                raise HTTPException(403, "You do not own this item")
+            await validate_item_instance_not_auction_listed(self.session, item_instance_id)
+
+            # Ensure slots exist (idempotent) and lock the slot holding this instance
+            await InventoryGridService(self.session)._ensure_slots(user_id)
+            slot_res = await self.session.execute(
+                select(InventorySlot)
+                .where(
+                    and_(
+                        InventorySlot.user_id == user_id,
+                        InventorySlot.item_instance_id == item_instance_id,
+                    )
+                )
+                .with_for_update()
+            )
+            inv_slot = slot_res.scalars().first()
+            if not inv_slot:
+                raise HTTPException(400, "Item is not in your inventory grid")
+
+            template: Item | None = getattr(inst, "template", None) or await self.session.get(Item, inst.template_item_id)
+            if not template:
+                raise HTTPException(400, "Item template not found")
+            if str(template.slot_type) != slot_str:
+                raise HTTPException(400, "Item cannot be equipped to this slot")
+
+            # Lock existing equipment in slot (auto-swap)
+            old_eq_res = await self.session.execute(
+                select(Equipment)
+                .where(Equipment.hero_id == hero_id, Equipment.slot == slot_str)
+                .with_for_update()
+            )
+            old_eq = old_eq_res.scalars().first()
+            if old_eq and old_eq.item_instance_id:
+                # Return old instance to first free grid slot
+                await self._return_instance_to_grid(user_id, int(old_eq.item_instance_id))
+                await self.session.delete(old_eq)
+            elif old_eq:
+                # Legacy record: no instance id, return to stash
+                old_item_id = old_eq.item_id
+                await self.session.delete(old_eq)
+                old_stash_res = await self.session.execute(
+                    select(Stash)
+                    .where(Stash.user_id == user_id, Stash.item_id == old_item_id)
+                    .with_for_update()
+                )
+                old_stash = old_stash_res.scalars().first()
+                if old_stash:
+                    old_stash.quantity += 1
+                else:
+                    self.session.add(Stash(user_id=user_id, item_id=old_item_id, quantity=1))
+
+            # Remove instance from inventory grid
+            inv_slot.item_instance_id = None
+            # updated_at is best-effort; DB default covers initial rows.
+
+            equipment = Equipment(
+                hero_id=hero_id,
+                item_id=int(inst.template_item_id),
+                item_instance_id=int(inst.id),
+                slot=slot_str,
+            )
+            self.session.add(equipment)
+            await self.session.flush()
+
+        await self.session.refresh(equipment)
+        return equipment
+
+    async def _return_instance_to_grid(self, user_id: int, item_instance_id: int) -> None:
+        # Ensure slots and place instance into first free slot
+        await InventoryGridService(self.session)._ensure_slots(user_id)
+        free_res = await self.session.execute(
+            select(InventorySlot)
+            .where(InventorySlot.user_id == user_id, InventorySlot.item_instance_id.is_(None))
+            .order_by(InventorySlot.slot_index.asc())
+            .with_for_update()
+        )
+        free_slot = free_res.scalars().first()
+        if not free_slot:
+            raise HTTPException(400, "No free inventory slot to unequip item")
+        free_slot.item_instance_id = item_instance_id
+
     async def unequip_item(self, hero_id: int, user_id: int, slot: SlotType):
         """
         Unequip item from hero with atomic transaction.
@@ -78,6 +209,16 @@ class EquipmentService(BaseService):
         """
         slot_str = slot.value if hasattr(slot, "value") else str(slot)
         async with self._txn():
+            hr = await self.session.execute(
+                select(Hero)
+                .where(Hero.id == hero_id)
+                .options(noload(Hero.stats))
+                .with_for_update()
+            )
+            hero = hr.scalars().first()
+            if not hero or int(hero.owner_id) != int(user_id):
+                raise HTTPException(403, "You do not own this hero")
+            await validate_hero_for_loadout_change(self.session, hero)
             # Lock equipment for the slot (if exists)
             equipment_result = await self.session.execute(
                 select(Equipment)
@@ -108,14 +249,158 @@ class EquipmentService(BaseService):
         
         return True
 
+    async def unequip_item_to_grid(self, hero_id: int, user_id: int, slot: SlotType) -> bool:
+        """
+        Unequip from hero slot.
+        - If equipment row has item_instance_id: return that instance to inventory grid.
+        - Else fall back to legacy stash return using item_id.
+        """
+        slot_str = slot.value if hasattr(slot, "value") else str(slot)
+        async with self._txn():
+            hr = await self.session.execute(
+                select(Hero)
+                .where(Hero.id == hero_id)
+                .options(noload(Hero.stats))
+                .with_for_update()
+            )
+            hero = hr.scalars().first()
+            if not hero or int(hero.owner_id) != int(user_id):
+                raise HTTPException(403, "You do not own this hero")
+            await validate_hero_for_loadout_change(self.session, hero)
+            eq_res = await self.session.execute(
+                select(Equipment)
+                .where(Equipment.hero_id == hero_id, Equipment.slot == slot_str)
+                .with_for_update()
+            )
+            equipment = eq_res.scalars().first()
+            if not equipment:
+                raise HTTPException(404, "Nothing to unequip in this slot")
+
+            if equipment.item_instance_id:
+                iid = int(equipment.item_instance_id)
+                # Defensive: equipment rows may reference a missing instance (older data / partial deletes).
+                inst_res = await self.session.execute(
+                    select(ItemInstance)
+                    .where(ItemInstance.id == iid)
+                    .with_for_update()
+                )
+                inst = inst_res.scalars().first()
+                if inst and int(inst.owner_user_id) == int(user_id):
+                    await self.session.delete(equipment)
+                    await self._return_instance_to_grid(user_id, iid)
+                    return True
+                # Fall back to stash return (treat as legacy row) instead of crashing with FK errors.
+
+            # Legacy record
+            item_id = int(equipment.item_id or 0)
+            await self.session.delete(equipment)
+            stash_result = await self.session.execute(
+                select(Stash)
+                .where(Stash.user_id == user_id, Stash.item_id == item_id)
+                .with_for_update()
+            )
+            stash_entry = stash_result.scalars().first()
+            if stash_entry:
+                stash_entry.quantity += 1
+            else:
+                self.session.add(Stash(user_id=user_id, item_id=item_id, quantity=1))
+            return True
+
     async def get_equipment(self, hero_id: int):
         result = await self.session.execute(
-            select(Equipment).where(Equipment.hero_id == hero_id)
+            select(Equipment)
+            .where(Equipment.hero_id == hero_id)
+            .options(
+                joinedload(Equipment.item),
+                joinedload(Equipment.item_instance).joinedload(ItemInstance.template),
+            )
         )
         return result.scalars().all()
 
     async def list_equipment(self, hero_ids: list):
         result = await self.session.execute(
-            select(Equipment).where(Equipment.hero_id.in_(hero_ids))
+            select(Equipment)
+            .where(Equipment.hero_id.in_(hero_ids))
+            .options(
+                joinedload(Equipment.item),
+                joinedload(Equipment.item_instance).joinedload(ItemInstance.template),
+            )
         )
-        return result.scalars().all() 
+        return result.scalars().all()
+
+    async def get_equipment_by_id(self, equipment_id: int):
+        result = await self.session.execute(
+            select(Equipment)
+            .where(Equipment.id == equipment_id)
+            .options(
+                joinedload(Equipment.item),
+                joinedload(Equipment.item_instance).joinedload(ItemInstance.template),
+            )
+        )
+        return result.scalars().first()
+
+    async def strip_entire_loadout_to_owner(self, hero_id: int, user_id: int) -> None:
+        """
+        Soft-delete path: return all equipment to stash or inventory grid so instances
+        are not left referenced by a deleted hero.
+        Caller must already have validated hero deletion (queue/battle/auction, etc.).
+        """
+        hr = await self.session.execute(
+            select(Hero)
+            .where(Hero.id == hero_id)
+            .options(noload(Hero.stats))
+            .with_for_update()
+        )
+        hero = hr.scalars().first()
+        if not hero or int(hero.owner_id) != int(user_id):
+            raise HTTPException(403, "You do not own this hero")
+
+        eq_res = await self.session.execute(
+            select(Equipment)
+            .where(Equipment.hero_id == hero_id)
+            .order_by(Equipment.id.asc())
+            .with_for_update()
+        )
+        rows = list(eq_res.scalars().all())
+        for equipment in rows:
+            if equipment.item_instance_id:
+                iid = int(equipment.item_instance_id)
+                # Defensive: older rows or partial deletes can leave dangling instance references.
+                # Treat missing/wrong-owner instances as legacy stash-backed equipment instead of
+                # writing an invalid FK into inventory slots (which would crash the delete flow).
+                inst_res = await self.session.execute(
+                    select(ItemInstance)
+                    .where(ItemInstance.id == iid)
+                    .with_for_update()
+                )
+                inst = inst_res.scalars().first()
+                if inst and int(inst.owner_user_id) == int(user_id):
+                    await self.session.delete(equipment)
+                    await self._return_instance_to_grid(user_id, iid)
+                else:
+                    # Fall back to stash return using template item_id.
+                    item_id = int(equipment.item_id or 0)
+                    await self.session.delete(equipment)
+                    stash_result = await self.session.execute(
+                        select(Stash)
+                        .where(Stash.user_id == user_id, Stash.item_id == item_id)
+                        .with_for_update()
+                    )
+                    stash_entry = stash_result.scalars().first()
+                    if stash_entry:
+                        stash_entry.quantity += 1
+                    else:
+                        self.session.add(Stash(user_id=user_id, item_id=item_id, quantity=1))
+            else:
+                item_id = int(equipment.item_id or 0)
+                await self.session.delete(equipment)
+                stash_result = await self.session.execute(
+                    select(Stash)
+                    .where(Stash.user_id == user_id, Stash.item_id == item_id)
+                    .with_for_update()
+                )
+                stash_entry = stash_result.scalars().first()
+                if stash_entry:
+                    stash_entry.quantity += 1
+                else:
+                    self.session.add(Stash(user_id=user_id, item_id=item_id, quantity=1))

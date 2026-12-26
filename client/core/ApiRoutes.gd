@@ -1,0 +1,80 @@
+class_name ApiRoutes
+## Contract-aligned API route constants.
+## Source of truth: Server/docs/runtime_contract_snapshot.md
+
+const BASE_URL := "http://10.128.189.163:8081"
+const WS_BASE_URL := "ws://10.128.189.163:8081"
+
+const AUTH_LOGIN    := "/auth/login"
+const AUTH_REGISTER := "/auth/register"
+const AUTH_ME       := "/auth/me"
+const AUTH_REFRESH  := "/auth/refresh"
+const AUTH_LOGOUT   := "/auth/logout"
+
+const HEROES        := "/heroes/"
+const HEROES_BY_ID  := "/heroes/%d"
+const HERO_BODY     := "/heroes/%d/body"
+const HERO_STATUS   := "/heroes/%d/status"
+const HERO_GENERATE := "/heroes/generate"
+const HERO_DELETED  := "/heroes/deleted"
+const HERO_RESTORE  := "/heroes/%d/restore"
+
+const CHAT_HISTORY         := "/chat/history"
+const CHAT_PRIVATE_HISTORY := "/chat/private-history"
+
+const EQUIPMENT_HERO  := "/equipment/hero/%d"
+const EQUIPMENT_EQUIP := "/equipment/"
+const EQUIPMENT_UNEQUIP := "/equipment/unequip"
+
+const INVENTORY := "/inventory"
+const INVENTORY_GRID := "/inventory/grid"
+const INVENTORY_MOVE := "/inventory/move"
+const RESOURCES_MY := "/resources/my"
+
+const CRAFT_RECIPES := "/craft/recipes"
+const CRAFT_AVAILABLE := "/craft/available"
+const CRAFT_QUEUE := "/craft/queue"
+const CRAFT_START := "/craft/start"
+const CRAFT_FINISH := "/craft/finish"
+
+const AUCTION_LOTS := "/auctions/lots"
+const AUCTION_LOT_DETAIL := "/auctions/lots/%d"
+const AUCTION_LOT_BUYOUT := "/auctions/lots/%d/buyout"
+const AUCTION_LOT_DELETE := "/auctions/lots/%d/delete"
+const AUCTIONS := "/auctions/"
+const AUCTION_BY_ID := "/auctions/%d"
+const AUCTION_BUYOUT := "/auctions/%d/buyout"
+const BIDS := "/bids/"
+
+const BATTLE_ROOMS_LIST := "/battle/room/"
+const BATTLE_ROOM_CREATE := "/battle/room/create"
+const BATTLE_ROOM_PENDING := "/battle/room/pending-for-me"
+const BATTLE_ROOM_BY_ID := "/battle/room/%d"
+const BATTLE_ROOM_JOIN := "/battle/room/%d/join"
+const BATTLE_ROOM_LEAVE := "/battle/room/%d/leave"
+const BATTLE_ROOM_HEROES := "/battle/room/%d/heroes"
+const BATTLE_ROOM_READY := "/battle/room/%d/ready"
+const BATTLE_ROOM_UNREADY := "/battle/room/%d/unready"
+const BATTLE_ROOM_RESULT := "/battle/room/%d/result"
+const BATTLE_ROOM_REPLAY_MANIFEST := "/battle/room/%d/replay-manifest"
+const BATTLE_ROOM_CHAT_HISTORY := "/battle/room/%d/chat/history"
+const BATTLE_ROOM_CHAT_MESSAGE := "/battle/room/%d/chat/message"
+const BATTLE_ROOM_WS := "/battle/room/ws/%d"
+const COMBAT_REPLAY_EVENTS := "/combat-replays/%s/events"
+const COMBAT_REPLAY_CHECKPOINTS := "/combat-replays/%s/checkpoints"
+
+const RAID_BOSSES := "/raid-bosses/"
+const RAID_ROOM_CREATE := "/raid-rooms/create"
+const RAID_ROOM_BY_ID := "/raid-rooms/%d"
+const RAID_ROOM_JOIN := "/raid-rooms/%d/join"
+const RAID_ROOM_LOCK := "/raid-rooms/%d/lock"
+const RAID_ROOM_READY := "/raid-rooms/%d/ready"
+const RAID_ROOM_START := "/raid-rooms/%d/start"
+const RAID_ROOM_RESULT := "/raid-rooms/%d/result"
+
+const WS_GENERAL := "/ws/general"
+const WS_TRADE   := "/ws/trade"
+const WS_PRIVATE := "/ws/private"
+const WS_SYSTEM  := "/ws/system"
+
+const HEALTH := "/health"

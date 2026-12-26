@@ -22,7 +22,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSock
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.session import get_db
+from app.database.session import get_session
+from functools import partial
+from app.auth import get_current_user, get_current_user_info
+
+_require_admin = partial(get_current_user, required_role="admin")
 from app.database.models.live_battle import (
     BattleOutcome, LiveBattleEventLog, LiveBattleHeroResult, LiveBattleSession,
 )
@@ -52,7 +56,11 @@ class CreateBattleRequest(BaseModel):
 # ── REST endpoints ────────────────────────────────────────────────────────────
 
 @router.post("/create")
-async def create_battle(req: CreateBattleRequest, db: AsyncSession = Depends(get_db)):
+async def create_battle(
+    req: CreateBattleRequest,
+    db: AsyncSession = Depends(get_session),
+    _admin=Depends(_require_admin),
+):
     """Create a new battle instance and return its battle_id."""
     if len(req.heroes_a) < 1 or len(req.heroes_b) < 1:
         raise HTTPException(400, "Need at least 1 hero per team")
@@ -84,7 +92,11 @@ async def create_battle(req: CreateBattleRequest, db: AsyncSession = Depends(get
 
 
 @router.post("/{battle_id}/start")
-async def start_battle(battle_id: str, db: AsyncSession = Depends(get_db)):
+async def start_battle(
+    battle_id: str,
+    db: AsyncSession = Depends(get_session),
+    _admin=Depends(_require_admin),
+):
     sim = _sim_registry.get(battle_id)
     if sim is None:
         raise HTTPException(404, "Battle not found")
@@ -135,7 +147,11 @@ async def get_battle(battle_id: str):
 
 
 @router.post("/{battle_id}/stop")
-async def stop_battle(battle_id: str, db: AsyncSession = Depends(get_db)):
+async def stop_battle(
+    battle_id: str,
+    db: AsyncSession = Depends(get_session),
+    _admin=Depends(_require_admin),
+):
     sim = _sim_registry.get(battle_id)
     if sim is None:
         raise HTTPException(404, "Battle not found")
@@ -146,7 +162,8 @@ async def stop_battle(battle_id: str, db: AsyncSession = Depends(get_db)):
 
 @router.get("/")
 async def list_battles(
-    status: str | None = Query(None, description="Filter by status")
+    status: str | None = Query(None, description="Filter by status"),
+    _current_user=Depends(get_current_user_info),
 ):
     battles = list(battle_registry.values())
     if status:
@@ -170,7 +187,24 @@ async def ws_subscribe(ws: WebSocket, battle_id: str):
         await ws.close(code=4404)
         return
 
+    # Require a valid JWT for subscription.
+    # We accept first so we can send an explicit close reason if needed.
     await ws.accept()
+    try:
+        token_hdr: str = ws.headers.get("authorization", "")
+        token: str = token_hdr.split(" ", 1)[1].strip() if token_hdr.lower().startswith("bearer ") else ""
+        if not token:
+            await ws.close(code=4401)
+            return
+        # Reuse the same decode path as REST endpoints.
+        from app.utils.jwt import decode_access_token
+        payload = decode_access_token(token)
+        if not payload or "sub" not in payload or "role" not in payload:
+            await ws.close(code=4401)
+            return
+    except Exception:
+        await ws.close(code=4401)
+        return
 
     async def send_fn(data: str):
         await ws.send_text(data)

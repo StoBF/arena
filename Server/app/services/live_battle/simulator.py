@@ -295,13 +295,6 @@ class LiveBattleSimulator:
             except Exception:
                 pass
         b.subscribers.clear()
-        # Remove from global registry to prevent memory leak
-        try:
-            if b.battle_id in battle_registry:
-                del battle_registry[b.battle_id]
-                log.info("Battle %s removed from registry", b.battle_id)
-        except Exception:
-            log.exception("Failed to remove battle %s from registry", b.battle_id)
         # DB persistence happens in the router after this completes
 
 

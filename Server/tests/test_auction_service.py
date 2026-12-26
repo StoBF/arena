@@ -246,12 +246,12 @@ async def test_cache_event_emitted(db):
     await db.refresh(hero)
 
     lot = await lot_service.create_auction_lot(hero_id=hero.id, seller_id=user.id, starting_price=Decimal("20"), duration=1)
-    assert keys == ["auctions:active*"]
+    assert keys == ["auctions:active*", "auctions:active_lots*"]
     keys.clear()
 
     # delete lot should emit
     await lot_service.delete_auction_lot(lot.id, seller_id=user.id)
-    assert keys == ["auctions:active*"]
+    assert keys == ["auctions:active*", "auctions:active_lots*"]
     assert cache_store == {}
     keys.clear()
 
@@ -260,7 +260,7 @@ async def test_cache_event_emitted(db):
     # ignore event from the new lot creation
     keys.clear()
     await lot_service.close_auction_lot(lot2.id)
-    assert keys == ["auctions:active*"]
+    assert keys == ["auctions:active*", "auctions:active_lots*"]
     assert cache_store == {}
     keys.clear()
 
@@ -305,6 +305,88 @@ async def test_expired_auction_sweep(db):
 
 
 @pytest.mark.asyncio
+async def test_cannot_create_two_active_lots_same_hero(db):
+    user = User(username="twoact", email="twoact@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    hero = Hero(name="TwoActHero", owner_id=user.id, primary_role="VANGUARD", locale="en")
+    db.add(hero)
+    await db.commit()
+    await db.refresh(hero)
+    svc = AuctionLotService(db)
+    await svc.create_auction_lot(hero_id=hero.id, seller_id=user.id, starting_price=Decimal("10"), duration=1)
+    with pytest.raises(HTTPException) as ei:
+        await svc.create_auction_lot(hero_id=hero.id, seller_id=user.id, starting_price=Decimal("20"), duration=1)
+    assert ei.value.status_code == 400
+    assert "active" in str(ei.value.detail).lower()
+
+
+@pytest.mark.asyncio
+async def test_relist_hero_after_lot_finished_two_rows(db):
+    """Historical finished lot row must not block a new active lot (no global unique on hero_id)."""
+    from sqlalchemy import func, select
+
+    user = User(username="relist1", email="relist1@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    hero = Hero(name="RelistHero", owner_id=user.id, primary_role="VANGUARD", locale="en")
+    db.add(hero)
+    await db.commit()
+    await db.refresh(hero)
+    svc = AuctionLotService(db)
+    lot1 = await svc.create_auction_lot(hero_id=hero.id, seller_id=user.id, starting_price=Decimal("10"), duration=1)
+    await svc.close_auction_lot(lot1.id)
+    await db.refresh(hero)
+    assert hero.is_on_auction is False
+
+    lot2 = await svc.create_auction_lot(hero_id=hero.id, seller_id=user.id, starting_price=Decimal("15"), duration=1)
+    assert lot2.id != lot1.id
+    assert lot2.status == "active"
+
+    cnt = await db.execute(
+        select(func.count()).select_from(AuctionLot).where(AuctionLot.hero_id == hero.id)
+    )
+    assert cnt.scalar_one() == 2
+
+
+@pytest.mark.asyncio
+async def test_relist_after_buyout_three_rows(db):
+    user1 = User(username="rsell", email="rsell@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
+    user2 = User(username="rbuy", email="rbuy@example.com", balance=Decimal("5000"), reserved=Decimal("0"))
+    db.add_all([user1, user2])
+    await db.commit()
+    await db.refresh(user1)
+    await db.refresh(user2)
+    hero = Hero(name="RelistBuyHero", owner_id=user1.id, primary_role="VANGUARD", locale="en")
+    db.add(hero)
+    await db.commit()
+    await db.refresh(hero)
+    svc = AuctionLotService(db)
+    lot1 = await svc.create_auction_lot(
+        hero_id=hero.id,
+        seller_id=user1.id,
+        starting_price=Decimal("10"),
+        duration=1,
+        buyout_price=Decimal("100"),
+    )
+    await svc.close_auction_lot(lot1.id, buyer_id=user2.id)
+    await db.refresh(hero)
+    assert hero.owner_id == user2.id
+    assert hero.is_on_auction is False
+
+    lot2 = await svc.create_auction_lot(
+        hero_id=hero.id,
+        seller_id=user2.id,
+        starting_price=Decimal("20"),
+        duration=1,
+    )
+    assert lot2.hero_id == hero.id
+    assert lot2.seller_id == user2.id
+
+
+@pytest.mark.asyncio
 async def test_bid_idempotency(db):
     user1 = User(username="seller2", email="seller2@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
     user2 = User(username="buyer2", email="buyer2@example.com", balance=Decimal("2000"), reserved=Decimal("0"))
@@ -331,3 +413,235 @@ async def test_bid_idempotency(db):
     # and user2 reserved should only reflect single bid
     await db.refresh(user2)
     assert user2.reserved == Decimal("60")
+
+
+@pytest.mark.asyncio
+async def test_buyout_transfers_hero_and_balances(db):
+    user1 = User(username="bo_seller", email="bo_seller@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
+    user2 = User(username="bo_buyer", email="bo_buyer@example.com", balance=Decimal("5000"), reserved=Decimal("0"))
+    db.add_all([user1, user2])
+    await db.commit()
+    await db.refresh(user1)
+    await db.refresh(user2)
+    hero = Hero(name="BuyoutHero", owner_id=user1.id, primary_role="VANGUARD", locale="en")
+    db.add(hero)
+    await db.commit()
+    await db.refresh(hero)
+
+    lot_svc = AuctionLotService(db)
+    lot = await lot_svc.create_auction_lot(
+        hero_id=hero.id,
+        seller_id=user1.id,
+        starting_price=Decimal("100"),
+        duration=1,
+        buyout_price=Decimal("500"),
+    )
+    assert hero.is_on_auction is True
+
+    closed = await lot_svc.close_auction_lot(lot.id, buyer_id=user2.id)
+    assert closed.status == "finished"
+    assert closed.winner_id == user2.id
+
+    await db.refresh(hero)
+    await db.refresh(user1)
+    await db.refresh(user2)
+    assert hero.owner_id == user2.id
+    assert hero.is_on_auction is False
+    assert user2.balance == Decimal("4500")
+    assert user1.balance == Decimal("1500")
+
+
+@pytest.mark.asyncio
+async def test_buyout_duplicate_returns_400(db):
+    user1 = User(username="bd1", email="bd1@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
+    user2 = User(username="bd2", email="bd2@example.com", balance=Decimal("3000"), reserved=Decimal("0"))
+    db.add_all([user1, user2])
+    await db.commit()
+    await db.refresh(user1)
+    await db.refresh(user2)
+    hero = Hero(name="DupHero", owner_id=user1.id, primary_role="VANGUARD", locale="en")
+    db.add(hero)
+    await db.commit()
+    await db.refresh(hero)
+
+    lot_svc = AuctionLotService(db)
+    lot = await lot_svc.create_auction_lot(
+        hero_id=hero.id,
+        seller_id=user1.id,
+        starting_price=Decimal("10"),
+        duration=1,
+        buyout_price=Decimal("100"),
+    )
+    await lot_svc.close_auction_lot(lot.id, buyer_id=user2.id)
+    with pytest.raises(HTTPException) as ei:
+        await lot_svc.close_auction_lot(lot.id, buyer_id=user2.id)
+    assert ei.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_listed_hero_excluded_from_active_roster(db):
+    from app.services.hero import HeroService
+
+    user1 = User(username="roster1", email="roster1@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
+    db.add(user1)
+    await db.commit()
+    await db.refresh(user1)
+    h1 = Hero(name="Free", owner_id=user1.id, primary_role="VANGUARD", locale="en")
+    h2 = Hero(name="Listed", owner_id=user1.id, primary_role="STRIKER", locale="en")
+    db.add_all([h1, h2])
+    await db.commit()
+    await db.refresh(h2)
+
+    await AuctionLotService(db).create_auction_lot(
+        hero_id=h2.id,
+        seller_id=user1.id,
+        starting_price=Decimal("50"),
+        duration=1,
+        buyout_price=Decimal("200"),
+    )
+
+    res = await HeroService(db).list_heroes(user1.id, limit=20, offset=0)
+    assert res["total"] == 1
+    assert res["items"][0].id == h1.id
+
+
+@pytest.mark.asyncio
+async def test_delete_hero_cancels_unbid_lot(db):
+    from app.services.hero import HeroService
+
+    user1 = User(username="dh1", email="dh1@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
+    db.add(user1)
+    await db.commit()
+    await db.refresh(user1)
+    hero = Hero(name="DelHero", owner_id=user1.id, primary_role="VANGUARD", locale="en")
+    db.add(hero)
+    await db.commit()
+    await db.refresh(hero)
+
+    lot = await AuctionLotService(db).create_auction_lot(
+        hero_id=hero.id,
+        seller_id=user1.id,
+        starting_price=Decimal("10"),
+        duration=1,
+        buyout_price=None,
+    )
+    assert lot.id is not None
+
+    await HeroService(db).delete_hero(hero.id, user1.id)
+    await db.refresh(hero)
+    assert hero.is_deleted is True
+    assert hero.is_on_auction is False
+
+    res = await HeroService(db).list_heroes(user1.id, limit=20, offset=0)
+    assert res["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_delete_hero_fails_when_lot_has_bids(db):
+    from app.services.hero import HeroService
+
+    user1 = User(username="dfb1", email="dfb1@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
+    user2 = User(username="dfb2", email="dfb2@example.com", balance=Decimal("2000"), reserved=Decimal("0"))
+    db.add_all([user1, user2])
+    await db.commit()
+    await db.refresh(user1)
+    await db.refresh(user2)
+    hero = Hero(name="BidDelHero", owner_id=user1.id, primary_role="VANGUARD", locale="en")
+    db.add(hero)
+    await db.commit()
+    await db.refresh(hero)
+
+    lot = await AuctionLotService(db).create_auction_lot(
+        hero_id=hero.id,
+        seller_id=user1.id,
+        starting_price=Decimal("10"),
+        duration=1,
+        buyout_price=None,
+    )
+    await BidService(db).place_lot_bid(bidder_id=user2.id, lot_id=lot.id, amount=Decimal("20"))
+
+    with pytest.raises(HTTPException) as ei:
+        await HeroService(db).delete_hero(hero.id, user1.id)
+    assert ei.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_restore_hero_after_soft_delete(db):
+    from app.services.hero import HeroService
+
+    user1 = User(username="rs1", email="rs1@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
+    db.add(user1)
+    await db.commit()
+    await db.refresh(user1)
+    hero = Hero(name="RestoreMe", owner_id=user1.id, primary_role="VANGUARD", locale="en")
+    db.add(hero)
+    await db.commit()
+    await db.refresh(hero)
+
+    await HeroService(db).delete_hero(hero.id, user1.id)
+    await HeroService(db).restore_hero(hero.id, user1.id)
+    await db.refresh(hero)
+    assert hero.is_deleted is False
+    assert hero.is_on_auction is False
+
+    res = await HeroService(db).list_heroes(user1.id, limit=20, offset=0)
+    assert res["total"] == 1
+
+
+def test_hero_lot_summary_includes_available_for_gameplay():
+    """Regression: list/detail must never omit available_for_gameplay (Pydantic 'field required')."""
+    from types import SimpleNamespace
+
+    from app.schemas.auction import HeroLotSummaryOut
+
+    listed = SimpleNamespace(
+        id=1,
+        name="OnAuction",
+        hero_generation_level=1,
+        primary_role=None,
+        condition=None,
+        is_on_auction=True,
+        is_deleted=False,
+        is_dead=False,
+        is_permadead=False,
+    )
+    s = HeroLotSummaryOut.from_hero(listed)
+    assert s.available_for_gameplay is False
+    assert s.model_dump()["available_for_gameplay"] is False
+
+    playable = SimpleNamespace(
+        id=2,
+        name="Free",
+        hero_generation_level=1,
+        primary_role=None,
+        condition=None,
+        is_on_auction=False,
+        is_deleted=False,
+        is_dead=False,
+        is_permadead=False,
+    )
+    s2 = HeroLotSummaryOut.from_hero(playable)
+    assert s2.available_for_gameplay is True
+
+
+@pytest.mark.asyncio
+async def test_restore_hero_fails_after_grace_period(db):
+    from app.services.hero import HeroService
+
+    user1 = User(username="exp1", email="exp1@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
+    db.add(user1)
+    await db.commit()
+    await db.refresh(user1)
+    hero = Hero(name="ExpiredDel", owner_id=user1.id, primary_role="VANGUARD", locale="en")
+    db.add(hero)
+    await db.commit()
+    await db.refresh(hero)
+
+    await HeroService(db).delete_hero(hero.id, user1.id)
+    await db.refresh(hero)
+    hero.deleted_at = datetime.utcnow() - timedelta(days=10)
+    await db.commit()
+
+    with pytest.raises(HTTPException) as ei:
+        await HeroService(db).restore_hero(hero.id, user1.id)
+    assert ei.value.status_code == 400

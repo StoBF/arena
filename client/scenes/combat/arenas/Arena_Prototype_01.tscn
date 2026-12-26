@@ -1,0 +1,126 @@
+[gd_scene load_steps=9 format=3 uid="uid://dl3wgyyafcdpb"]
+
+[ext_resource type="Script" uid="uid://b33wm2wtm7r1u" path="res://scripts/combat_replay/ReplayArenaController.gd" id="1_controller"]
+[ext_resource type="Texture2D" uid="uid://qpusm2mvortf" path="res://images/item_slot_selected_background.png" id="2_541mn"]
+
+[sub_resource type="PlaceholderMaterial" id="PlaceholderMaterial_6evot"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+next_pass = SubResource("PlaceholderMaterial_6evot")
+albedo_color = Color(0.45490196, 0.32941177, 0, 1)
+metallic = 0.43
+roughness_texture = ExtResource("2_541mn")
+roughness_texture_channel = 1
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+size = Vector2(10, 6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_boundary"]
+transparency = 1
+albedo_color = Color(0.28, 0.38, 0.48, 0.65)
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="BoxMesh_boundary"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_541mn"]
+
+[node name="ArenaPrototype01" type="Node3D"]
+script = ExtResource("1_controller")
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.011734, 0, 2.9917707)
+material_override = SubResource("StandardMaterial3D_floor")
+mesh = SubResource("PlaneMesh_floor")
+
+[node name="Boundaries" type="Node3D" parent="."]
+
+[node name="North" type="MeshInstance3D" parent="Boundaries"]
+transform = Transform3D(10, 0, 0, 0, 1, 0, 0, 0, 0.04, 5, 0.03, 0)
+top_level = true
+material_override = SubResource("StandardMaterial3D_boundary")
+gi_mode = 2
+mesh = SubResource("BoxMesh_boundary")
+
+[node name="South" type="MeshInstance3D" parent="Boundaries"]
+transform = Transform3D(10, 0, 0, 0, 1, 0, 0, 0, 0.04, 5, 0.03, 6)
+material_override = SubResource("StandardMaterial3D_boundary")
+mesh = SubResource("BoxMesh_boundary")
+
+[node name="West" type="MeshInstance3D" parent="Boundaries"]
+transform = Transform3D(0.04, 0, 0, 0, 1, 0, 0, 0, 6, 0, 0.03, 3)
+rotation_order = 0
+material_override = SubResource("ShaderMaterial_541mn")
+transparency = 1.0
+mesh = SubResource("BoxMesh_boundary")
+
+[node name="East" type="MeshInstance3D" parent="Boundaries"]
+transform = Transform3D(0.04, 0, 0, 0, 1, 0, 0, 0, 6, 10, 0.03, 3)
+material_override = SubResource("StandardMaterial3D_boundary")
+mesh = SubResource("BoxMesh_boundary")
+
+[node name="SpawnPoints" type="Node3D" parent="."]
+
+[node name="TeamA" type="Node3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.20127201, 0)
+
+[node name="Slot_0" type="Marker3D" parent="SpawnPoints/TeamA"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 1.2)
+
+[node name="Slot_1" type="Marker3D" parent="SpawnPoints/TeamA"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0, 1.45)
+
+[node name="Slot_2" type="Marker3D" parent="SpawnPoints/TeamA"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 0, 1.45)
+
+[node name="Slot_3" type="Marker3D" parent="SpawnPoints/TeamA"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, 0, 1.8)
+
+[node name="Slot_4" type="Marker3D" parent="SpawnPoints/TeamA"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.7, 0, 1.8)
+
+[node name="TeamB" type="Node3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.20127201, 0)
+
+[node name="Slot_0" type="Marker3D" parent="SpawnPoints/TeamB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 4.8)
+
+[node name="Slot_1" type="Marker3D" parent="SpawnPoints/TeamB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 0, 4.55)
+
+[node name="Slot_2" type="Marker3D" parent="SpawnPoints/TeamB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0, 4.55)
+
+[node name="Slot_3" type="Marker3D" parent="SpawnPoints/TeamB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.7, 0, 4.2)
+
+[node name="Slot_4" type="Marker3D" parent="SpawnPoints/TeamB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, 0, 4.2)
+
+[node name="Props" type="Node3D" parent="."]
+
+[node name="CombatantRoot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.63555217, 0)
+
+[node name="ProjectileRoot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.19052768, 0.7552117, -0.12660825)
+
+[node name="AoeRoot" type="Node3D" parent="."]
+
+[node name="DebugRoot" type="Node3D" parent="."]
+
+[node name="CameraRig" type="Node3D" parent="."]
+
+[node name="Pivot" type="Node3D" parent="CameraRig"]
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig/Pivot"]
+spring_length = 11.0
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig/Pivot/SpringArm3D"]
+transform = Transform3D(0.3857289, 0.48386088, -0.7855519, 0, 0.8514433, 0.52444667, 0.92261225, -0.20229423, 0.3284263, -2.9719298, 4.5668283, 5.7043085)
+fov = 42.0
+
+[node name="Lights" type="Node3D" parent="."]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="Lights"]
+transform = Transform3D(0.5664815, 0.5702634, -0.5948936, 0.76935977, -0.107322544, 0.6297361, 0.29526994, -0.81442094, -0.49953395, -1.0834105, 4.8153987, 0.2527821)
+light_energy = 2.0

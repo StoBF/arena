@@ -8,6 +8,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from app.database.models.battle import BattleBet, BattleQueueEntry
+from app.database.models.battle_room import (
+    BattleRoom,
+    BattleResult,
+    HeroOrder,
+    HeroPairTrust,
+    TeamPlanningChatMessage,
+)
 from app.database.models.hero import Hero
 from app.database.models.user import User
 from app.utils.jwt import create_access_token
@@ -46,6 +53,11 @@ async def _count_bets(async_session, bettor_id: int, hero_id: int) -> int:
 
 @pytest.fixture
 async def clean_battle_state(async_session):
+    await async_session.execute(delete(HeroOrder))
+    await async_session.execute(delete(BattleResult))
+    await async_session.execute(delete(TeamPlanningChatMessage))
+    await async_session.execute(delete(HeroPairTrust))
+    await async_session.execute(delete(BattleRoom))
     await async_session.execute(delete(BattleBet))
     await async_session.execute(delete(BattleQueueEntry))
     await async_session.commit()
@@ -193,27 +205,20 @@ async def test_bet_exceeding_balance_rejected(
 
 
 @pytest.mark.asyncio
-async def test_queue_polling_consistency(
+async def test_queue_polling_consistency_single_player(
     test_client: AsyncClient,
     test_user,
     test_user_token,
-    second_user_and_token,
     async_session,
     clean_battle_state,
 ):
-    other_user, other_token = second_user_and_token
+    """Two GETs on /battle/queue must agree; use one queued player (no auto-match)."""
     hero1 = await _create_hero(async_session, test_user.id, "QueuePollA")
-    hero2 = await _create_hero(async_session, other_user.id, "QueuePollB")
 
     await test_client.post(
         "/battle/queue/submit",
         json={"hero_id": hero1.id},
         headers=_auth_headers(test_user_token),
-    )
-    await test_client.post(
-        "/battle/queue/submit",
-        json={"hero_id": hero2.id},
-        headers=_auth_headers(other_token),
     )
 
     first = await test_client.get("/battle/queue", headers=_auth_headers(test_user_token))
@@ -222,7 +227,56 @@ async def test_queue_polling_consistency(
     assert first.status_code == 200
     assert second.status_code == 200
     assert first.json() == second.json()
-    assert [entry["hero_id"] for entry in first.json()] == [hero1.id, hero2.id]
+    assert len(first.json()) == 1
+    assert first.json()[0]["hero_id"] == hero1.id
+
+
+@pytest.mark.asyncio
+async def test_queue_matchmaking_creates_room_and_pending_endpoint(
+    test_client: AsyncClient,
+    test_user,
+    test_user_token,
+    second_user_and_token,
+    async_session,
+    clean_battle_state,
+):
+    other_user, other_token = second_user_and_token
+    hero1 = await _create_hero(async_session, test_user.id, "QueueMatchA")
+    hero2 = await _create_hero(async_session, other_user.id, "QueueMatchB")
+
+    r1 = await test_client.post(
+        "/battle/queue/submit",
+        json={"hero_id": hero1.id},
+        headers=_auth_headers(test_user_token),
+    )
+    assert r1.status_code == 200
+    assert r1.json().get("matched_room_id") in (None, 0)
+
+    r2 = await test_client.post(
+        "/battle/queue/submit",
+        json={"hero_id": hero2.id},
+        headers=_auth_headers(other_token),
+    )
+    assert r2.status_code == 200
+    body = r2.json()
+    assert body.get("matched_room_id")
+    room_id = int(body["matched_room_id"])
+
+    empty = await test_client.get("/battle/queue", headers=_auth_headers(test_user_token))
+    assert empty.status_code == 200
+    assert empty.json() == []
+
+    p1 = await test_client.get("/battle/room/pending-for-me", headers=_auth_headers(test_user_token))
+    assert p1.status_code == 200
+    pr1 = p1.json()
+    assert pr1["id"] == room_id
+    assert pr1["status"] == "planning"
+    assert hero1.id in pr1["team_a_hero_ids"]
+    assert hero2.id in pr1["team_b_hero_ids"]
+
+    p2 = await test_client.get("/battle/room/pending-for-me", headers=_auth_headers(other_token))
+    assert p2.status_code == 200
+    assert p2.json()["id"] == room_id
 
 
 @pytest.mark.asyncio

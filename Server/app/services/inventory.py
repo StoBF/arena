@@ -21,7 +21,10 @@ class StashService(BaseService):
         result = await self.session.execute(select(Stash).where(Stash.id == stash_id))
         return result.scalars().first()
 
-    async def list_stash(self, user_id: int):
+    async def list_stash(self, user_id: int, hero_id: int = None):
+        # hero_id is accepted for API contract compatibility but not used for filtering:
+        # the Stash model is user-scoped (no hero_id column), so all stash rows
+        # belong to the user regardless of which hero is currently active.
         result = await self.session.execute(select(Stash).where(Stash.user_id == user_id))
         return result.scalars().all()
 

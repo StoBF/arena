@@ -1,0 +1,400 @@
+[gd_scene load_steps=5 format=3 uid="uid://is50b6oye7qu"]
+
+[ext_resource type="Script" uid="uid://bqwyi6umoofso" path="res://scenes/hub/PlayerHubScene.gd" id="1_hub"]
+
+[sub_resource type="Theme" id="Theme_wu3dx"]
+
+[sub_resource type="Environment" id="env_1"]
+background_mode = 1
+background_color = Color(0.015, 0.022, 0.038, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.18, 0.28, 0.42, 1)
+ambient_light_energy = 0.5
+
+[sub_resource type="ButtonGroup" id="chat_tabs_group"]
+
+[node name="PlayerHubScene" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_hub")
+
+[node name="BG" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.012, 0.016, 0.028, 1)
+
+[node name="MainLayout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 2
+
+[node name="TopBar" type="PanelContainer" parent="MainLayout"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+
+[node name="TopBarContent" type="HBoxContainer" parent="MainLayout/TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SettingsBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Settings"
+
+[node name="CenterContainer" type="CenterContainer" parent="MainLayout/TopBar/TopBarContent"]
+layout_mode = 2
+
+[node name="GridContainer" type="GridContainer" parent="MainLayout/TopBar/TopBarContent/CenterContainer"]
+layout_mode = 2
+theme = SubResource("Theme_wu3dx")
+columns = 5
+
+[node name="AuctionBtn" type="Button" parent="MainLayout/TopBar/TopBarContent/CenterContainer/GridContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Auction"
+
+[node name="GenerateBtn" type="Button" parent="MainLayout/TopBar/TopBarContent/CenterContainer/GridContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Generate"
+
+[node name="ArenaBtn" type="Button" parent="MainLayout/TopBar/TopBarContent/CenterContainer/GridContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Arena"
+
+[node name="HeroBtn" type="Button" parent="MainLayout/TopBar/TopBarContent/CenterContainer/GridContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Hero"
+
+[node name="WarehouseBtn" type="Button" parent="MainLayout/TopBar/TopBarContent/CenterContainer/GridContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Warehouse"
+
+[node name="TopSpacer" type="Control" parent="MainLayout/TopBar/TopBarContent"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="MoneyLabel" type="Label" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "◈ ---"
+
+[node name="LogoutBtn" type="Button" parent="MainLayout/TopBar/TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Logout"
+
+[node name="ContentArea" type="HBoxContainer" parent="MainLayout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 2
+
+[node name="LeftPanel" type="PanelContainer" parent="MainLayout/ContentArea"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+
+[node name="LeftMargin" type="MarginContainer" parent="MainLayout/ContentArea/LeftPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="LeftContent" type="VBoxContainer" parent="MainLayout/ContentArea/LeftPanel/LeftMargin"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="HeroInfoTitle" type="Label" parent="MainLayout/ContentArea/LeftPanel/LeftMargin/LeftContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "HERO INFO"
+
+[node name="LeftSep" type="ColorRect" parent="MainLayout/ContentArea/LeftPanel/LeftMargin/LeftContent"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(0, 0.55, 0.85, 0.4)
+
+[node name="HeroNameLabel" type="Label" parent="MainLayout/ContentArea/LeftPanel/LeftMargin/LeftContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "—"
+
+[node name="HeroRoleLabel" type="Label" parent="MainLayout/ContentArea/LeftPanel/LeftMargin/LeftContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Role: —"
+
+[node name="HeroConditionLabel" type="Label" parent="MainLayout/ContentArea/LeftPanel/LeftMargin/LeftContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Condition: —"
+
+[node name="HeroHPLabel" type="Label" parent="MainLayout/ContentArea/LeftPanel/LeftMargin/LeftContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "HP: —"
+
+[node name="HeroGenLabel" type="Label" parent="MainLayout/ContentArea/LeftPanel/LeftMargin/LeftContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Gen Level: —"
+
+[node name="HeroCoherenceLabel" type="Label" parent="MainLayout/ContentArea/LeftPanel/LeftMargin/LeftContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Coherence: —"
+
+[node name="HeroStabilityLabel" type="Label" parent="MainLayout/ContentArea/LeftPanel/LeftMargin/LeftContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Stability: —"
+
+[node name="EmptyHeroLabel" type="Label" parent="MainLayout/ContentArea/LeftPanel/LeftMargin/LeftContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "No hero selected"
+
+[node name="CenterPanel" type="PanelContainer" parent="MainLayout/ContentArea"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="PreviewContainer" type="SubViewportContainer" parent="MainLayout/ContentArea/CenterPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+stretch = true
+
+[node name="PreviewViewport" type="SubViewport" parent="MainLayout/ContentArea/CenterPanel/PreviewContainer"]
+own_world_3d = true
+handle_input_locally = false
+size = Vector2i(956, 752)
+render_target_update_mode = 4
+
+[node name="WorldEnv" type="WorldEnvironment" parent="MainLayout/ContentArea/CenterPanel/PreviewContainer/PreviewViewport"]
+environment = SubResource("env_1")
+
+[node name="PreviewCamera" type="Camera3D" parent="MainLayout/ContentArea/CenterPanel/PreviewContainer/PreviewViewport"]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 3)
+fov = 30.0
+
+[node name="PreviewLight" type="DirectionalLight3D" parent="MainLayout/ContentArea/CenterPanel/PreviewContainer/PreviewViewport"]
+transform = Transform3D(1, 0, 0, 0, 0.707, -0.707, 0, 0.707, 0.707, 0, 3, 0)
+light_energy = 1.2
+
+[node name="FillLight" type="DirectionalLight3D" parent="MainLayout/ContentArea/CenterPanel/PreviewContainer/PreviewViewport"]
+transform = Transform3D(-1, 0, 0, 0, 0.866, 0.5, 0, 0.5, -0.866, 0, 0, 0)
+light_color = Color(0.4, 0.55, 0.75, 1)
+light_energy = 0.4
+
+[node name="ModelRoot" type="Node3D" parent="MainLayout/ContentArea/CenterPanel/PreviewContainer/PreviewViewport"]
+unique_name_in_owner = true
+
+[node name="RightArea" type="VBoxContainer" parent="MainLayout/ContentArea"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="StatsPanel" type="PanelContainer" parent="MainLayout/ContentArea/RightArea"]
+layout_mode = 2
+
+[node name="StatsMargin" type="MarginContainer" parent="MainLayout/ContentArea/RightArea/StatsPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="StatsContent" type="VBoxContainer" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="StatsTitle" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "COMBAT DATA"
+
+[node name="RightSep" type="ColorRect" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(0, 0.55, 0.85, 0.4)
+
+[node name="DetailNameLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "—"
+
+[node name="WinsLossesLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "W: — / L: —"
+
+[node name="GenLevelDetailLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Gen Level: —"
+
+[node name="HealthLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "HP: —"
+
+[node name="StaminaLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "STA: —"
+
+[node name="DefenseLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "DEF: —"
+
+[node name="SpeedLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "SPD: —"
+
+[node name="AgilityLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "AGI: —"
+
+[node name="VisionLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "VIS: —"
+
+[node name="LuckLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "LCK: —"
+
+[node name="WillpowerLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "WIL: —"
+
+[node name="EmptyStatsLabel" type="Label" parent="MainLayout/ContentArea/RightArea/StatsPanel/StatsMargin/StatsContent"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ChatPanel" type="PanelContainer" parent="MainLayout/ContentArea/RightArea"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ChatMargin" type="MarginContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
+
+[node name="ChatContent" type="VBoxContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ChatTabs" type="HBoxContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="GeneralTabBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("chat_tabs_group")
+text = "General"
+
+[node name="TradeTabBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("chat_tabs_group")
+text = "Auction"
+
+[node name="PrivateTabBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("chat_tabs_group")
+text = "Private"
+
+[node name="ChatMessages" type="RichTextLabel" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+scroll_following = true
+
+[node name="ChatInputRow" type="HBoxContainer" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ChatInput" type="LineEdit" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Type message..."
+
+[node name="SendBtn" type="Button" parent="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Send"
+
+[node name="BottomStrip" type="PanelContainer" parent="MainLayout"]
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+
+[node name="BottomMargin" type="MarginContainer" parent="MainLayout/BottomStrip"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="BottomContent" type="VBoxContainer" parent="MainLayout/BottomStrip/BottomMargin"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="StripTitle" type="Label" parent="MainLayout/BottomStrip/BottomMargin/BottomContent"]
+layout_mode = 2
+text = "Heroes"
+
+[node name="HeroStripScroll" type="ScrollContainer" parent="MainLayout/BottomStrip/BottomMargin/BottomContent"]
+layout_mode = 2
+size_flags_vertical = 3
+vertical_scroll_mode = 0
+
+[node name="HeroStripRow" type="HBoxContainer" parent="MainLayout/BottomStrip/BottomMargin/BottomContent/HeroStripScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="EmptyStripLabel" type="Label" parent="MainLayout/BottomStrip/BottomMargin/BottomContent/HeroStripScroll/HeroStripRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "No heroes detected. Generate your first hero."
+
+[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs/GeneralTabBtn" to="." method="_on_general_tab"]
+[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs/TradeTabBtn" to="." method="_on_trade_tab"]
+[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatTabs/PrivateTabBtn" to="." method="_on_private_tab"]
+[connection signal="text_submitted" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow/ChatInput" to="." method="_on_chat_submitted"]
+[connection signal="pressed" from="MainLayout/ContentArea/RightArea/ChatPanel/ChatMargin/ChatContent/ChatInputRow/SendBtn" to="." method="_on_send_chat"]

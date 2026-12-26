@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
-from app.schemas.equipment import EquipmentCreate, EquipmentOut
+from app.schemas.equipment import EquipmentCreate, EquipmentOut, EquipmentUnequipIn
 from app.services.equipment import EquipmentService
 from app.database.session import get_session
 from app.auth import get_current_user_info
@@ -21,8 +21,24 @@ async def equip_item(data: EquipmentCreate, db: AsyncSession = Depends(get_sessi
     if not hero or hero.owner_id != current_user["user_id"]:
         raise HTTPException(403, "Forbidden: You do not own this hero")
     service = EquipmentService(db)
-    equipment = await service.equip_item(hero_id=data.hero_id, user_id=current_user["user_id"], item_id=data.item_id, slot=data.slot)
-    return EquipmentOut.model_validate(equipment, from_attributes=True)
+    if data.item_instance_id is not None and int(data.item_instance_id) > 0:
+        equipment = await service.equip_item_instance(
+            hero_id=data.hero_id,
+            user_id=current_user["user_id"],
+            item_instance_id=int(data.item_instance_id),
+            slot=data.slot,
+        )
+    elif data.item_id is not None and int(data.item_id) > 0:
+        equipment = await service.equip_item(
+            hero_id=data.hero_id,
+            user_id=current_user["user_id"],
+            item_id=int(data.item_id),
+            slot=data.slot,
+        )
+    else:
+        raise HTTPException(400, "Provide item_instance_id or item_id")
+    loaded_equipment = await service.get_equipment_by_id(int(equipment.id))
+    return EquipmentOut.model_validate(loaded_equipment or equipment, from_attributes=True)
 
 @router.delete("/{equipment_id}", summary="Unequip item from hero", description="Removes an equipped item from the hero and returns it to inventory. Only the owner of the hero can unequip items.")
 async def unequip_item(equipment_id: int, db: AsyncSession = Depends(get_session), current_user=Depends(get_current_user_info)):
@@ -34,6 +50,20 @@ async def unequip_item(equipment_id: int, db: AsyncSession = Depends(get_session
         raise HTTPException(403, "Forbidden")
     service = EquipmentService(db)
     await service.unequip_item(hero_id=equipment.hero_id, user_id=current_user["user_id"], slot=equipment.slot)
+    return {"detail": "Item unequipped successfully"}
+
+
+@router.post(
+    "/unequip",
+    summary="Unequip by hero+slot",
+    description="Server-authoritative unequip that returns item back to the inventory grid (preferred).",
+)
+async def unequip_by_slot(payload: EquipmentUnequipIn, db: AsyncSession = Depends(get_session), current_user=Depends(get_current_user_info)):
+    hero = await db.get(Hero, payload.hero_id)
+    if not hero or hero.owner_id != current_user["user_id"]:
+        raise HTTPException(403, "Forbidden")
+    service = EquipmentService(db)
+    await service.unequip_item_to_grid(hero_id=payload.hero_id, user_id=current_user["user_id"], slot=payload.slot)
     return {"detail": "Item unequipped successfully"}
 
 @router.get("/", response_model=List[EquipmentOut], summary="Get equipped items for current user", description="Returns a list of all equipped items for all heroes owned by the authenticated user.")

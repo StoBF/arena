@@ -3,9 +3,10 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, condecimal
 from sqlalchemy import select, update
+from sqlalchemy.orm import noload
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List
+from typing import List, Optional
 
 from app.database.models.battle import BattleBet, BattleQueueEntry
 from app.database.models.currency_transaction import CurrencyTransaction
@@ -15,6 +16,9 @@ from app.services.combat import CombatService
 from app.database.session import get_session
 from app.auth import get_current_user_info
 from app.services.hero import HeroService
+from app.services.hero_operational_state import validate_hero_for_combat_engagement
+from app.services.battle_queue_matchmaking import try_match_battle_queue
+from app.services.tactical_room_realtime import emit_planning_session_started
 
 router = APIRouter(prefix="/battle", tags=["Battle"])
 
@@ -29,12 +33,10 @@ async def duel(
     enemy = await HeroService(db).get_hero(enemy_id)
     if not hero or hero.owner_id != current_user["user_id"]:
         raise HTTPException(404, "Your hero not found")
-    if hero.is_dead:
-        raise HTTPException(400, f"Your hero is dead since {hero.dead_at}")
+    await validate_hero_for_combat_engagement(db, hero)
     if not enemy:
         raise HTTPException(404, "Enemy hero not found")
-    if enemy.is_dead:
-        raise HTTPException(400, f"Enemy hero is dead since {enemy.dead_at}")
+    await validate_hero_for_combat_engagement(db, enemy)
     result = await CombatService(db).simulate_duel(hero, enemy)
     return {
         "winner": result.winner,
@@ -56,13 +58,11 @@ async def team_battle(
     for h in heroes:
         if not h or h.owner_id != current_user["user_id"]:
             raise HTTPException(404, "Your hero not found")
-        if h.is_dead:
-            raise HTTPException(400, f"Hero {h.name} is dead since {h.dead_at}")
+        await validate_hero_for_combat_engagement(db, h)
     for e in enemies:
         if not e:
             raise HTTPException(404, "Enemy hero not found")
-        if e.is_dead:
-            raise HTTPException(400, f"Enemy hero {e.name} is dead since {e.dead_at}")
+        await validate_hero_for_combat_engagement(db, e)
     result = await CombatService(db).simulate_team_battle(heroes, enemies)
     return {
         "winner": result.winner,
@@ -84,8 +84,7 @@ async def raid(
     for h in heroes:
         if not h or h.owner_id != current_user["user_id"]:
             raise HTTPException(404, "Your hero not found")
-        if h.is_dead:
-            raise HTTPException(400, f"Hero {h.name} is dead since {h.dead_at}")
+        await validate_hero_for_combat_engagement(db, h)
     if not boss:
         raise HTTPException(404, "Boss not found")
     if boss.is_dead:
@@ -114,16 +113,19 @@ async def submit_queue(
     user_id = current_user["user_id"]
 
     tx = db.begin_nested() if db.in_transaction() else db.begin()
+    matched_room_id: Optional[int] = None
     try:
         async with tx:
             hero_result = await db.execute(
-                select(Hero).where(Hero.id == data.hero_id, Hero.owner_id == user_id)
+                select(Hero)
+                .where(Hero.id == data.hero_id, Hero.owner_id == user_id)
+                .options(noload(Hero.stats))
+                .with_for_update()
             )
             hero = hero_result.scalars().first()
             if not hero:
                 raise HTTPException(status_code=404, detail="Hero not found")
-            if hero.is_dead:
-                raise HTTPException(status_code=400, detail="Hero is dead")
+            await validate_hero_for_combat_engagement(db, hero)
 
             queue_entry = BattleQueueEntry(hero_id=data.hero_id, player_id=user_id)
             db.add(queue_entry)
@@ -135,16 +137,29 @@ async def submit_queue(
                 "hero_id": queue_entry.hero_id,
                 "player_id": queue_entry.player_id,
             }
+            matched_room_id = await try_match_battle_queue(db)
+            if matched_room_id is not None:
+                payload["matched_room_id"] = matched_room_id
+                # Defer importing router helper to avoid circular imports at module load.
+                from app.routers.battle_room import schedule_planning_deadline
+
+                schedule_planning_deadline(matched_room_id)
     except IntegrityError:
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Hero already queued or player already has queued hero"
         )
+    # After transaction commits, WS subscribers and a fresh session can see the room row.
+    if matched_room_id is not None:
+        await emit_planning_session_started(matched_room_id)
     return payload
 
 @router.get("/queue")
-async def get_queue(db: AsyncSession = Depends(get_session)):
+async def get_queue(
+    db: AsyncSession = Depends(get_session),
+    _current_user=Depends(get_current_user_info),
+):
     queue_result = await db.execute(
         select(BattleQueueEntry).order_by(BattleQueueEntry.created_at.asc(), BattleQueueEntry.id.asc())
     )
@@ -160,8 +175,12 @@ async def get_queue(db: AsyncSession = Depends(get_session)):
     ]
 
 @router.get("/hero/{hero_id}")
-async def get_hero_stats(hero_id: int, db: AsyncSession = Depends(get_session)):
-    hero_result = await db.execute(select(Hero).where(Hero.id == hero_id))
+async def get_hero_stats(
+    hero_id: int,
+    db: AsyncSession = Depends(get_session),
+    current_user=Depends(get_current_user_info),
+):
+    hero_result = await db.execute(select(Hero).where(Hero.id == hero_id, Hero.owner_id == current_user["user_id"]))
     hero = hero_result.scalars().first()
     if not hero:
         raise HTTPException(404, "Hero not found")
@@ -179,6 +198,12 @@ async def post_bet(
     db: AsyncSession = Depends(get_session),
     current_user=Depends(get_current_user_info)
 ):
+    # Legacy queue-hero betting. Canonical betting is now /betting/markets/* with match_type=tactical_room.
+    # Keep the route path for backward compatibility but disable it to avoid split-brain economy handling.
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Legacy battle queue betting removed. Use /betting/markets/* (tactical_room) instead.",
+    )
     bettor_id = current_user["user_id"]
     amount = Decimal(data.amount)
 
@@ -235,7 +260,15 @@ async def post_bet(
     }
 
 @router.get("/predict")
-async def predict(db: AsyncSession = Depends(get_session)):
+async def predict(
+    db: AsyncSession = Depends(get_session),
+    _current_user=Depends(get_current_user_info),
+):
+    # Legacy queue-based prediction. Canonical prediction is implied odds from /betting/markets/by-match/tactical_room/{room_id}.
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Legacy queue prediction removed. Use /betting/markets/by-match/tactical_room/{room_id} instead.",
+    )
     queue_result = await db.execute(
         select(BattleQueueEntry).order_by(BattleQueueEntry.created_at.asc(), BattleQueueEntry.id.asc()).limit(2)
     )

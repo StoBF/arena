@@ -87,6 +87,8 @@ class RewardDistributor:
         team_a_ids:  List[int],
         team_b_ids:  List[int],
         hero_results: Optional[Dict[int, Dict[str, Any]]] = None,
+        *,
+        commit: bool = True,
     ) -> Dict[int, Dict[str, Any]]:
         """
         Standard PvP reward. Optional hero_results enables contribution scaling.
@@ -109,7 +111,7 @@ class RewardDistributor:
             results[user_id] = await self._build_reward(
                 user_id, mult * factor, bonus, resources, _PVP_ROLLS)
 
-        await self._persist_rewards(results)
+        await self._persist_rewards(results, commit=commit)
         return results
 
     # ── Raid ──────────────────────────────────────────────────────────────────
@@ -262,7 +264,7 @@ class RewardDistributor:
         )
         return list(result.scalars().all())
 
-    async def _persist_rewards(self, results: Dict[int, Dict[str, Any]]) -> None:
+    async def _persist_rewards(self, results: Dict[int, Dict[str, Any]], *, commit: bool = True) -> None:
         from app.database.models.user import User
 
         for user_id, reward in results.items():
@@ -297,7 +299,8 @@ class RewardDistributor:
                     created_at    = datetime.utcnow(),
                 ))
 
-        await self.db.commit()
+        if commit:
+            await self.db.commit()
 
 
 # ── Contribution scaling helper ───────────────────────────────────────────────

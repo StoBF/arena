@@ -1,0 +1,393 @@
+[gd_scene load_steps=16 format=3 uid="uid://0wnp6jdomwh4"]
+
+[ext_resource type="Script" uid="uid://b33wm2wtm7r1u" path="res://scripts/combat_replay/ReplayArenaController.gd" id="1_controller"]
+[ext_resource type="Script" uid="uid://0ohcxo4issac" path="res://scripts/arena_authoring/ArenaAuthoringRoot.gd" id="2_authoring"]
+[ext_resource type="Script" uid="uid://ssn5qx8clu2m" path="res://scripts/arena_authoring/ArenaSpawnZone.gd" id="3_spawn"]
+[ext_resource type="Script" uid="uid://xc26jenbydps" path="res://scripts/arena_authoring/ArenaGameplayObstacle.gd" id="4_obstacle"]
+[ext_resource type="Script" uid="uid://bxhk7jatgn6bj" path="res://scripts/arena_authoring/ArenaTerrainZone.gd" id="5_terrain"]
+[ext_resource type="Script" uid="uid://bj0o4lxemjcs6" path="res://scripts/arena_authoring/ArenaJumpableBarrier.gd" id="6_jump"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_wlify"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+size = Vector2(24, 18)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_boundary"]
+transparency = 1
+albedo_color = Color(0.28, 0.38, 0.48, 0.65)
+roughness = 0.7
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pnj25"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_boundary"]
+resource_local_to_scene = true
+lightmap_size_hint = Vector2i(14, 21)
+material = SubResource("ShaderMaterial_pnj25")
+add_uv2 = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_water"]
+transparency = 1
+albedo_color = Color(0.13, 0.38, 0.78, 0.5)
+roughness = 0.35
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fire"]
+transparency = 1
+albedo_color = Color(0.95, 0.22, 0.08, 0.62)
+roughness = 0.5
+
+[sub_resource type="Skin" id="Skin_nwqrq"]
+
+[sub_resource type="ORMMaterial3D" id="ORMMaterial3D_itaa7"]
+
+[node name="ArenaSkirmishV2" type="Node3D"]
+script = ExtResource("1_controller")
+camera_distance = 22.0
+camera_height = 13.0
+max_distance = 42.0
+combatant_root_path = NodePath("RuntimeRoots/CombatantRoot")
+projectile_root_path = NodePath("RuntimeRoots/ProjectileRoot")
+aoe_root_path = NodePath("RuntimeRoots/AoeRoot")
+debug_root_path = NodePath("RuntimeRoots/DebugRoot")
+floor_path = NodePath("Visuals/Floor")
+boundaries_path = NodePath("Visuals/Boundaries")
+
+[node name="AuthoringRoot" type="Node3D" parent="."]
+script = ExtResource("2_authoring")
+last_export_status = "Export success. Checksum is pending; run server checksum update next."
+last_export_summary = "[ArenaAuthoring] Export summary:
+arena_id=arena_skirmish_v2
+arena_version=1
+bounds={\"max_x\":1200,\"max_z\":900,\"min_x\":-1200,\"min_z\":-900}
+spawn_zones=2
+obstacles=3
+blocking_obstacles=3
+vision_blocking_obstacles=3
+terrain_zones=1
+water_zones=1
+hazard_zones=1
+cover_zones=3
+elevation_zones=1
+jumpable_barriers=1
+checksum_status=pending
+warnings=0"
+last_export_path = "D:/git/arena/client/../Server/data/combat_v2/arenas/arena_skirmish_v2.json"
+last_export_debug_path = "D:/git/arena/client/generated/arenas/arena_skirmish_v2.json"
+last_export_time = "2026-05-01 14:58:23"
+last_export_needs_checksum_update = true
+last_export_obstacle_count = 3
+last_export_zone_count = 7
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Floor" type="MeshInstance3D" parent="Visuals"]
+transform = Transform3D(2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0)
+material_override = SubResource("ShaderMaterial_wlify")
+gi_lightmap_texel_scale = 10.0
+mesh = SubResource("PlaneMesh_floor")
+
+[node name="Boundaries" type="Node3D" parent="Visuals"]
+
+[node name="North" type="MeshInstance3D" parent="Visuals/Boundaries"]
+transform = Transform3D(48, 0, 0, 0, 1, 0, 0, 0, 0.04, 0, 0.04, -17.981)
+material_override = SubResource("StandardMaterial3D_boundary")
+mesh = SubResource("BoxMesh_boundary")
+
+[node name="South" type="MeshInstance3D" parent="Visuals/Boundaries"]
+transform = Transform3D(48, 0, 0, 0, 1, 0, 0, 0, 0.04, 0, 0.03, 18.00715)
+material_override = SubResource("StandardMaterial3D_boundary")
+mesh = SubResource("BoxMesh_boundary")
+
+[node name="West" type="MeshInstance3D" parent="Visuals/Boundaries"]
+transform = Transform3D(0.04, 0, 0, 0, 1, 0, 0, 0, 36, -24.021124, 0.03, 0)
+material_override = SubResource("StandardMaterial3D_boundary")
+mesh = SubResource("BoxMesh_boundary")
+
+[node name="East" type="MeshInstance3D" parent="Visuals/Boundaries"]
+transform = Transform3D(0.04, 0, 0, 0, 1, 0, 0, 0, 36, 24.004631, 0.03, 0)
+material_override = SubResource("StandardMaterial3D_boundary")
+mesh = SubResource("BoxMesh_boundary")
+
+[node name="Props" type="Node3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -3.5866256)
+
+[node name="CentralRuinPillar" type="MeshInstance3D" parent="Visuals/Props"]
+transform = Transform3D(2.4, 0, 0, 0, 2.2, 0, 0, 0, 10, 0, 1.1, -6.643176)
+mesh = SubResource("BoxMesh_boundary")
+
+[node name="ShallowWestPool" type="MeshInstance3D" parent="Visuals/Props"]
+transform = Transform3D(0.1, 0, 0, 0, 10, 0, 0, 0, 1.1, 8.5051, 0.10238874, -3.9677067)
+material_override = SubResource("StandardMaterial3D_water")
+mesh = SubResource("PlaneMesh_floor")
+
+[node name="SmallFireEastBreach" type="MeshInstance3D" parent="Visuals/Props"]
+transform = Transform3D(0.1, 0, 0, 0, 0.1, 0, 0, 0, 1, -14.989566, 0.025, -5.064415)
+material_override = SubResource("StandardMaterial3D_fire")
+mesh = SubResource("PlaneMesh_floor")
+
+[node name="SmallFireEastBreach2" type="MeshInstance3D" parent="Visuals/Props"]
+transform = Transform3D(0.1, 0, 0, 0, 0.1, 0, 0, 0, 1, -8.840036, 0.025, 12.746759)
+material_override = SubResource("StandardMaterial3D_fire")
+mesh = SubResource("PlaneMesh_floor")
+
+[node name="Props2" type="Node3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.305404, 0, 3.980812)
+
+[node name="CentralRuinPillar" type="MeshInstance3D" parent="Visuals/Props2"]
+transform = Transform3D(2.4, 0, 0, 0, 2.2, 0, 0, 0, 10, -6.4575615, 1.1, -2.3692555)
+mesh = SubResource("BoxMesh_boundary")
+skin = SubResource("Skin_nwqrq")
+surface_material_override/0 = SubResource("ORMMaterial3D_itaa7")
+
+[node name="Props3" type="Node3D" parent="Visuals"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2371306, 0, 3.980812)
+
+[node name="CentralRuinPillar" type="MeshInstance3D" parent="Visuals/Props3"]
+transform = Transform3D(2.4, 0, 0, 0, 2.2, 0, 0, 0, 10, -3.3721044, 1.1, -11.7145)
+mesh = SubResource("BoxMesh_boundary")
+
+[node name="Ruins" type="Node3D" parent="Visuals"]
+
+[node name="NorthBrokenWall" type="MeshInstance3D" parent="Visuals/Ruins"]
+transform = Transform3D(4.8, 0, 0, 0, 0.8, 0, 0, 0, 1.1, -3.2, 0.45, -3.05)
+mesh = SubResource("BoxMesh_boundary")
+surface_material_override/0 = SubResource("ORMMaterial3D_itaa7")
+
+[node name="SouthBrokenWall" type="MeshInstance3D" parent="Visuals/Ruins"]
+transform = Transform3D(4.8, 0, 0, 0, 0.8, 0, 0, 0, 1.1, 3.2, 0.45, 3.05)
+mesh = SubResource("BoxMesh_boundary")
+surface_material_override/0 = SubResource("ORMMaterial3D_itaa7")
+
+[node name="LeftCoverStone" type="MeshInstance3D" parent="Visuals/Ruins"]
+transform = Transform3D(1.2, 0, 0, 0, 0.75, 0, 0, 0, 1.4, -6.6, 0.38, -0.3)
+mesh = SubResource("BoxMesh_boundary")
+surface_material_override/0 = SubResource("ORMMaterial3D_itaa7")
+
+[node name="RightCoverStone" type="MeshInstance3D" parent="Visuals/Ruins"]
+transform = Transform3D(1.2, 0, 0, 0, 0.75, 0, 0, 0, 1.4, 6.6, 0.38, 0.3)
+mesh = SubResource("BoxMesh_boundary")
+surface_material_override/0 = SubResource("ORMMaterial3D_itaa7")
+
+[node name="MiddleGapBarrier" type="MeshInstance3D" parent="Visuals/Ruins"]
+transform = Transform3D(7.2, 0, 0, 0, 0.45, 0, 0, 0, 0.6, 0, 0.25, 0.8)
+mesh = SubResource("BoxMesh_boundary")
+surface_material_override/0 = SubResource("ORMMaterial3D_itaa7")
+
+[node name="SpawnPoints" type="Node3D" parent="."]
+visible = false
+
+[node name="TeamA" type="Node3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.084168, 0, 0)
+
+[node name="Slot_0" type="Marker3D" parent="SpawnPoints/TeamA"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.75, 0, 0)
+
+[node name="Slot_1" type="Marker3D" parent="SpawnPoints/TeamA"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.75, 0, -1.2)
+
+[node name="Slot_2" type="Marker3D" parent="SpawnPoints/TeamA"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.75, 0, 1.2)
+
+[node name="Slot_3" type="Marker3D" parent="SpawnPoints/TeamA"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.5, 0, -2.2)
+
+[node name="Slot_4" type="Marker3D" parent="SpawnPoints/TeamA"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.5, 0, 2.2)
+
+[node name="TeamB" type="Node3D" parent="SpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.884849, 0, 0)
+
+[node name="Slot_0" type="Marker3D" parent="SpawnPoints/TeamB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.75, 0, 0)
+
+[node name="Slot_1" type="Marker3D" parent="SpawnPoints/TeamB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.75, 0, 1.2)
+
+[node name="Slot_2" type="Marker3D" parent="SpawnPoints/TeamB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.75, 0, -1.2)
+
+[node name="Slot_3" type="Marker3D" parent="SpawnPoints/TeamB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 0, 2.2)
+
+[node name="Slot_4" type="Marker3D" parent="SpawnPoints/TeamB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 0, -2.2)
+
+[node name="GameplayMarkers" type="Node3D" parent="."]
+visible = false
+
+[node name="SpawnZones" type="Node3D" parent="GameplayMarkers"]
+
+[node name="TeamA_Spawn" type="Node3D" parent="GameplayMarkers/SpawnZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.75, 0, 0)
+script = ExtResource("3_spawn")
+zone_id = "team_a_west_spawn"
+tags = Array[String](["spawn", "team_a"])
+metadata = {
+"visual_label": "Team A Spawn"
+}
+
+[node name="TeamB_Spawn" type="Node3D" parent="GameplayMarkers/SpawnZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.75, 0, 0)
+script = ExtResource("3_spawn")
+zone_id = "team_b_east_spawn"
+team = "B"
+tags = Array[String](["spawn", "team_b"])
+facing_deg = 270
+metadata = {
+"visual_label": "Team B Spawn"
+}
+
+[node name="Obstacles" type="Node3D" parent="GameplayMarkers"]
+
+[node name="central_ruin_pillar" type="Node3D" parent="GameplayMarkers/Obstacles"]
+script = ExtResource("4_obstacle")
+obstacle_id = "central_ruin_pillar"
+tags = Array[String](["blocking", "vision_blocking", "stone"])
+size_cm = Vector2i(240, 320)
+metadata = {
+"visual_prefab": "ruin_pillar"
+}
+
+[node name="north_broken_wall" type="Node3D" parent="GameplayMarkers/Obstacles"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2, 0, -3.05)
+script = ExtResource("4_obstacle")
+obstacle_id = "north_broken_wall"
+tags = Array[String](["blocking", "vision_blocking", "stone", "ruin_wall"])
+size_cm = Vector2i(480, 110)
+metadata = {
+"visual_prefab": "north_broken_wall"
+}
+
+[node name="south_broken_wall" type="Node3D" parent="GameplayMarkers/Obstacles"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2, 0, 3.05)
+script = ExtResource("4_obstacle")
+obstacle_id = "south_broken_wall"
+tags = Array[String](["blocking", "vision_blocking", "stone", "ruin_wall"])
+size_cm = Vector2i(480, 110)
+metadata = {
+"visual_prefab": "south_broken_wall"
+}
+
+[node name="TerrainZones" type="Node3D" parent="GameplayMarkers"]
+
+[node name="worn_stone_floor" type="Node3D" parent="GameplayMarkers/TerrainZones"]
+script = ExtResource("5_terrain")
+zone_id = "worn_stone_floor"
+tags = Array[String](["terrain.ground", "stone"])
+size_cm = Vector2i(2400, 1800)
+metadata = {
+"visual_material": "worn_stone"
+}
+
+[node name="low_cover_north_ruin" type="Node3D" parent="GameplayMarkers/TerrainZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.85, 0, -5.85)
+script = ExtResource("5_terrain")
+zone_id = "low_cover_north_ruin"
+zone_type = "cover"
+tags = Array[String](["cover.light", "stone"])
+size_cm = Vector2i(330, 130)
+metadata = {
+"visual_prefab": "broken_wall"
+}
+
+[node name="left_cover_stone_cover" type="Node3D" parent="GameplayMarkers/TerrainZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.6, 0, -0.3)
+script = ExtResource("5_terrain")
+zone_id = "left_cover_stone_cover"
+zone_type = "cover"
+tags = Array[String](["cover.light", "stone", "left_flank"])
+size_cm = Vector2i(200, 300)
+metadata = {
+"visual_prefab": "left_cover_stone"
+}
+
+[node name="right_cover_stone_cover" type="Node3D" parent="GameplayMarkers/TerrainZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.6, 0, 0.3)
+script = ExtResource("5_terrain")
+zone_id = "right_cover_stone_cover"
+zone_type = "cover"
+tags = Array[String](["cover.light", "stone", "right_flank"])
+size_cm = Vector2i(200, 300)
+metadata = {
+"visual_prefab": "right_cover_stone"
+}
+
+[node name="raised_south_platform" type="Node3D" parent="GameplayMarkers/TerrainZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.1, 0, 5.4)
+script = ExtResource("5_terrain")
+zone_id = "raised_south_platform"
+zone_type = "elevation"
+tags = Array[String](["elevation.high", "stone_platform"])
+size_cm = Vector2i(500, 360)
+elevation_cm = 120
+metadata = {
+"visual_prefab": "raised_platform"
+}
+
+[node name="shallow_west_pool" type="Node3D" parent="GameplayMarkers/TerrainZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.2, 0, 4.2)
+script = ExtResource("5_terrain")
+zone_id = "shallow_west_pool"
+zone_type = "water"
+shape = "circle"
+tags = Array[String](["terrain.water.shallow", "water"])
+radius_cm = 180
+movement_cost_multiplier = 1.35
+depth_cm = 35
+metadata = {
+"visual_material": "shallow_water"
+}
+
+[node name="small_fire_east_breach" type="Node3D" parent="GameplayMarkers/TerrainZones"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.2, 0, -4.2)
+script = ExtResource("5_terrain")
+zone_id = "small_fire_east_breach"
+zone_type = "hazard"
+shape = "circle"
+tags = Array[String](["hazard.fire", "fire", "area_damage"])
+radius_cm = 140
+damage = 8
+damage_type = "fire"
+metadata = {
+"visual_prefab": "small_fire"
+}
+
+[node name="JumpableBarriers" type="Node3D" parent="GameplayMarkers"]
+
+[node name="middle_gap_barrier" type="Node3D" parent="GameplayMarkers/JumpableBarriers"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.8)
+script = ExtResource("6_jump")
+barrier_id = "middle_gap_barrier"
+tags = Array[String](["barrier.jumpable", "low_wall", "stone", "center_gap"])
+size_cm = Vector2i(720, 60)
+metadata = {
+"visual_prefab": "middle_gap_barrier"
+}
+
+[node name="RuntimeRoots" type="Node3D" parent="."]
+
+[node name="CombatantRoot" type="Node3D" parent="RuntimeRoots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9.384174)
+
+[node name="ProjectileRoot" type="Node3D" parent="RuntimeRoots"]
+
+[node name="AoeRoot" type="Node3D" parent="RuntimeRoots"]
+
+[node name="DebugRoot" type="Node3D" parent="RuntimeRoots"]
+
+[node name="CameraRig" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.17364, 26.516283, 0)
+
+[node name="Pivot" type="Node3D" parent="CameraRig"]
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig/Pivot"]
+spring_length = 22.0
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig/Pivot/SpringArm3D"]
+transform = Transform3D(0.4494817, 0.72358847, -0.52381873, -0.21504696, 0.6567977, 0.722753, 0.8670185, -0.21221857, 0.450824, -18.543291, 19.747576, 21.798939)
+fov = 42.0
+
+[node name="Lights" type="Node3D" parent="."]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="Lights"]
+transform = Transform3D(0.5664815, 0.5702634, -0.5948936, 0.76935977, -0.107322544, 0.6297361, 0.29526994, -0.81442094, -0.49953395, 5.1297407, 13.253714, 3.4912941)
+light_energy = 2.0
