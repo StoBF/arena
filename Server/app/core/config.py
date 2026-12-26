@@ -273,6 +273,16 @@ class Settings:
     MVP_RAID_OWNED_DATA_DIRECTORY: str = os.getenv("MVP_RAID_OWNED_DATA_DIRECTORY", "")
     MVP_RAID_ACTIVATION_ID: str = os.getenv("MVP_RAID_ACTIVATION_ID", "")
 
+    # Beta safety freeze. The client uses none of these routes, and each group
+    # has a known hole (free items, missing login or missing role checks).
+    # While a switch is off its routes are not registered at all. Fix the
+    # permission checks before enabling one; the values are read at startup.
+    CLANS_ENABLED: bool = _env_bool("CLANS_ENABLED", "false")
+    EVENTS_ENABLED: bool = _env_bool("EVENTS_ENABLED", "false")
+    TOURNAMENTS_ENABLED: bool = _env_bool("TOURNAMENTS_ENABLED", "false")
+    ANNOUNCEMENT_DELETE_ENABLED: bool = _env_bool("ANNOUNCEMENT_DELETE_ENABLED", "false")
+    SYSTEM_CHAT_WS_ENABLED: bool = _env_bool("SYSTEM_CHAT_WS_ENABLED", "false")
+
     # Raid safety freeze.  All raid mutation surfaces are fail-closed until a
     # separately approved canonical authority is deployed.  These switches
     # are intentionally independent so an administrator cannot accidentally

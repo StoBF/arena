@@ -607,16 +607,12 @@ app.include_router(battle_router)
 app.include_router(raid_router)
 app.include_router(craft_router)
 app.include_router(pvp_router)
-app.include_router(tournaments_router)
-app.include_router(events_router)
 app.include_router(server_router)
 app.include_router(auctions_ws_router, tags=["Auction WS"])
 app.include_router(battle_room_router)
 app.include_router(battle_rooms_router)
 app.include_router(resources_router)
 app.include_router(armor_router)
-app.include_router(clan_router)
-app.include_router(clan_ws_router)
 app.include_router(live_battle_router)
 app.include_router(internal_combat_v2_router)
 app.include_router(combat_replays_router)
@@ -636,6 +632,28 @@ app.include_router(resurrection_router)
 app.include_router(currency_shop_router)
 app.include_router(alliance_router)
 app.include_router(sponsorship_router)
+
+
+def include_optional_routers(target: FastAPI, options=settings) -> None:
+    """Register routes frozen for the beta only when explicitly enabled.
+
+    A disabled route does not exist for anyone, with or without a login. The
+    code stays in place; see the switches in app.core.config.
+    """
+    if options.CLANS_ENABLED:
+        target.include_router(clan_router)
+        target.include_router(clan_ws_router)
+    if options.EVENTS_ENABLED:
+        target.include_router(events_router)
+    if options.TOURNAMENTS_ENABLED:
+        target.include_router(tournaments_router)
+    if options.ANNOUNCEMENT_DELETE_ENABLED:
+        target.include_router(announcement.delete_router)
+    if options.SYSTEM_CHAT_WS_ENABLED:
+        target.include_router(chat.system_ws_router, tags=["Chat"])
+
+
+include_optional_routers(app)
 
 if __name__ == "__main__":
     import uvicorn

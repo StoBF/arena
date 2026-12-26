@@ -20,6 +20,8 @@ from app.services.battle_room_service import BattleRoomService
 from app.services.chat_display import chat_message_to_out, user_chat_ws_payload
 
 router = APIRouter()
+# Registered only with SYSTEM_CHAT_WS_ENABLED: any player can broadcast through it.
+system_ws_router = APIRouter()
 from app.routers.chat_live import router as live_chat_router
 router.include_router(live_chat_router)
 from app.routers.chat_contacts import router as contact_router
@@ -69,7 +71,7 @@ async def ws_trade(websocket: WebSocket):
         logger.exception("[WS_TRADE_ERROR] user_id=%s error=%s", user_id, exc)
         await websocket.close(code=1011)
 
-@router.websocket("/ws/system")
+@system_ws_router.websocket("/ws/system")
 async def ws_system(websocket: WebSocket):
     token = websocket.query_params.get("token")
     user_id = get_user_id_from_token(token) if token else None

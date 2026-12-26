@@ -10,6 +10,8 @@ from app.database.session import get_session
 from app.auth import get_current_user, get_current_user_info
 
 router = APIRouter(prefix="/announcements", tags=["Announcements"])
+# Registered only with ANNOUNCEMENT_DELETE_ENABLED: there is no author/admin check yet.
+delete_router = APIRouter(prefix="/announcements", tags=["Announcements"])
 
 
 @router.post(
@@ -50,7 +52,7 @@ async def read_announcement(announcement_id: int, db: AsyncSession = Depends(get
     return AnnouncementOut.from_orm(ann)
 
 
-@router.delete(
+@delete_router.delete(
     "/{announcement_id}",
     response_model=AnnouncementOut,
     summary="Delete an announcement",
