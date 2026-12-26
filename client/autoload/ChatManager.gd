@@ -64,6 +64,7 @@ func supports_contact_requests() -> bool:
 func _ready() -> void:
 	AppState.session_changed.connect(_on_session_changed)
 	NetworkManager.session_recovery_changed.connect(_on_auth_recovery_changed)
+	NetworkManager.connection_restored.connect(_on_connection_restored)
 	print("[ChatManager] Ready")
 
 
@@ -289,11 +290,11 @@ func active_channel() -> String:
 
 
 func _process(delta: float) -> void:
-	if AppState.user_id() > 0 and NetworkManager.protected_session_available():
+	if AppState.user_id() > 0 and NetworkManager.polling_allowed():
 		_system_remaining -= delta
 		if _system_remaining <= 0 and not _system_loading:
 			refresh_system_messages()
-	if _inbox_watchers > 0 and NetworkManager.protected_session_available():
+	if _inbox_watchers > 0 and NetworkManager.polling_allowed():
 		_inbox_remaining -= delta
 		if _inbox_remaining <= 0.0 and not _inbox_loading:
 			refresh_inbox()
@@ -600,6 +601,14 @@ func _on_auth_recovery_changed(state: String, _message: String) -> void:
 	elif _active_channel != "" and _ws == null:
 		_open_socket()
 		_inbox_remaining = 0.0
+
+
+func _on_connection_restored() -> void:
+	# The socket gives up after eight attempts; a returned server deserves more.
+	# A message whose delivery is unknown still waits for the player's own retry.
+	if _active_channel != "" and _ws == null and not _send_retry_available:
+		_retry_attempt = 0
+		_retry_remaining = 0.0
 
 
 func result_messages() -> Array:

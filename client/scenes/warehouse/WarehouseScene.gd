@@ -2301,7 +2301,7 @@ func _register_selected_recipe() -> void:
 
 
 func _follow_active_craft() -> void:
-	if _following_craft_id <= 0 or _following_craft_loading or _craft_busy or _inventory_action_pending or not NetworkManager.protected_session_available():
+	if _following_craft_id <= 0 or _following_craft_loading or _craft_busy or _inventory_action_pending or not NetworkManager.polling_allowed():
 		return
 	_following_craft_loading = true
 	var job_id: int = _following_craft_id

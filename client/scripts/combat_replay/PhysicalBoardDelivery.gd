@@ -292,6 +292,10 @@ func refresh() -> void:
 			return
 	else:
 		return
+	if not NetworkManager.polling_allowed():
+		# This read has its own transport: never send it with a doubtful login.
+		_refresh_timer.start(5.0)
+		return
 	if _busy:
 		_retry = true
 		return

@@ -138,6 +138,15 @@ func _on_logout() -> void:
 	UIManager.navigate_to("Login")
 
 
+## The page of the ended login may still be finishing a request: leave it afterwards.
+func _open_login_after_loss() -> void:
+	if AppState.is_logged_in() or UIManager._current_scene_name in ["Login", "Register"]:
+		return
+	UIManager.navigate_to("Login")
+	if UIManager._current_scene_name == "Login":
+		UIManager._current_scene.show_session_ended()
+
+
 func _build_session_banner() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 50
@@ -164,17 +173,20 @@ func _build_session_banner() -> void:
 
 
 func _on_session_recovery(state: String, message: String) -> void:
-	_session_banner.visible = state != "authenticated"
+	_session_banner.visible = state == "recovering"
+	if state == "sign_in_required":
+		_open_login_after_loss.call_deferred()
+		return
 	var language: String = preload("res://scripts/arena/ArenaText.gd").current_locale()
 	_session_label.text = message
-	_session_action.text = "Sign in" if state == "sign_in_required" else "Retry"
+	_session_action.text = "Retry"
 
 	if language in ["uk", "ua"]:
-		_session_label.text = "Потрібен вхід. Ваші кімнати збережено." if state == "sign_in_required" else "Відновлення сесії. Перевірте з’єднання та повторіть."
-		_session_action.text = "Увійти" if state == "sign_in_required" else "Повторити"
+		_session_label.text = "Відновлення сесії. Перевірте з’єднання та повторіть."
+		_session_action.text = "Повторити"
 	elif language == "pl":
-		_session_label.text = "Zaloguj się ponownie. Twoje pokoje zostały zachowane." if state == "sign_in_required" else "Odzyskiwanie sesji. Sprawdź połączenie i spróbuj ponownie."
-		_session_action.text = "Zaloguj się" if state == "sign_in_required" else "Ponów"
+		_session_label.text = "Odzyskiwanie sesji. Sprawdź połączenie i spróbuj ponownie."
+		_session_action.text = "Ponów"
 
 
 

@@ -188,6 +188,10 @@ func _on_exit_pressed() -> void:
 	UIManager.request_quit()
 
 
+func show_session_ended() -> void:
+	_show_error(_AuthText.SESSION_ENDED)
+
+
 func _show_error(msg: String) -> void:
 	_last_error_message = msg
 	_error_label.text = _AuthText.message(msg)

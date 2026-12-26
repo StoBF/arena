@@ -83,7 +83,7 @@ func _ready() -> void:
 	var timer := Timer.new()
 	timer.wait_time = 2.0
 	timer.timeout.connect(func() -> void:
-		if is_visible_in_tree() and _body.visible: refresh()
+		if is_visible_in_tree() and _body.visible and NetworkManager.polling_allowed(): refresh()
 	)
 	add_child(timer)
 	timer.start()

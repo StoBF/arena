@@ -233,7 +233,7 @@ func owned_hero(id: int) -> Dictionary:
 func _poll_ticket() -> void:
 	# Entry and explicit refresh reconcile once. Idle browsing must not trigger
 	# two authenticated GETs every two seconds on every connected client.
-	if (waiting or _submitted) and _misses < MAX_UNCERTAIN_READS and Time.get_ticks_msec() >= _next_read_ms:
+	if NetworkManager.polling_allowed() and (waiting or _submitted) and _misses < MAX_UNCERTAIN_READS and Time.get_ticks_msec() >= _next_read_ms:
 		reconcile()
 
 func _manual_reconcile() -> void:

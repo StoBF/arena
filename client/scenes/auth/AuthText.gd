@@ -32,7 +32,9 @@ const COPY := {
 	"no_response": ["No HTTP response from server (%s).", "Сервер не надав HTTP-відповіді (%s).", "Brak odpowiedzi HTTP serwera (%s)."],
 	"before_send": ["Request failed before send (%s)", "Не вдалося надіслати запит (%s)", "Nie udało się wysłać żądania (%s)"],
 }
+const SESSION_ENDED := "Your login has ended. Sign in again: your rooms and battles are kept."
 const MESSAGES := {
+	SESSION_ENDED: [SESSION_ENDED, "Час входу закінчився. Увійдіть ще раз: ваші кімнати й бої збережено.", "Sesja wygasła. Zaloguj się ponownie: Twoje pokoje i bitwy zostały zachowane."],
 	"Please enter email or nickname and password.": ["Please enter email or nickname and password.", "Введіть пошту або нікнейм і пароль.", "Wpisz e-mail lub pseudonim oraz hasło."],
 	"Email, nickname, and password are required.": ["Email, nickname, and password are required.", "Потрібні пошта, нікнейм і пароль.", "Podaj e-mail, pseudonim i hasło."],
 	"Invalid email": ["Invalid email", "Некоректна електронна пошта", "Nieprawidłowy adres e-mail"],

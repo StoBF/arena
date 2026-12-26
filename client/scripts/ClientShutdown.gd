@@ -7,6 +7,9 @@ static func stop_periodic_reads(tree: SceneTree, shell: Node) -> void:
 	if chat != null:
 		chat.set_process(false)
 		chat.disconnect_current()
+	var network := tree.root.get_node_or_null("NetworkManager")
+	if network != null:
+		network.set_process(false) # No new renewal attempt while closing.
 	if not is_instance_valid(shell):
 		return
 	var nodes: Array[Node] = [shell]

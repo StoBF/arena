@@ -22,6 +22,7 @@ from arena_local_player import LocalPlayer, Refused
 from arena_local_session import managed
 
 GODOT = ROOT / ".codex-tools/godot-4.5-stable/Godot_v4.5-stable_win64.exe"
+SCRIPT = "res://tests/manual_room_duel.gd"
 
 
 class Client:
@@ -44,7 +45,7 @@ class Client:
             [str(GODOT), "--path", str(ROOT / "client"), "--windowed", "--resolution", "1366x768",
              "--rendering-method", "gl_compatibility", "--audio-driver", "Dummy", "--max-fps", "30",
              "--position", {"A": "40,40", "B": "160,90"}.get(side, "280,140"), "--log-file", str(out / f"{side}.log"),
-             "--script", "res://tests/manual_room_duel.gd"],
+             "--script", SCRIPT],
             cwd=ROOT / "client", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, env=env)
 

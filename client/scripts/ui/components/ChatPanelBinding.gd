@@ -849,7 +849,7 @@ func _process(delta: float) -> void:
 		_suggest_due = 0
 		_fetch_suggestions(_input.text.strip_edges(), AppState.session_epoch(), _revision, _suggest_generation)
 	_contact_poll -= delta
-	if _contact_poll <= 0.0 and not _contact_loading and AppState.user_id() > 0 and _manager.has_method("supports_contact_requests"):
+	if _contact_poll <= 0.0 and not _contact_loading and AppState.user_id() > 0 and NetworkManager.polling_allowed() and _manager.has_method("supports_contact_requests"):
 		_contact_poll = 5.0
 		_refresh_requests(AppState.session_epoch())
 	_read_elapsed += delta

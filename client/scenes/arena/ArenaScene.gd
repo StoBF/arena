@@ -257,6 +257,7 @@ func _ready() -> void:
 func _setup_player_flow() -> void:
 	_authenticated_user = AppState.user_id()
 	NetworkManager.session_recovery_changed.connect(_on_arena_auth_state)
+	NetworkManager.connection_restored.connect(func() -> void: _ws_reconnect_at = 0)
 	AppState.session_changed.connect(_arena_session_changed)
 	ServerConfig.connection_changed.connect(_arena_server_changed)
 	var top := HBoxContainer.new()
@@ -1052,13 +1053,13 @@ func _update_room_layout() -> void:
 
 
 func _on_room_list_refresh_timer() -> void:
-	if _current_state == ArenaState.ROOM_LIST and _room_list_inflight != _room_list_revision and not _room_action_in_progress and not _lobby.waiting and not _lobby.busy:
+	if _current_state == ArenaState.ROOM_LIST and NetworkManager.polling_allowed() and _room_list_inflight != _room_list_revision and not _room_action_in_progress and not _lobby.waiting and not _lobby.busy:
 		print("[ARENA] Auto-refreshing room list...")
 		_load_room_list()
 
 
 func _on_room_refresh_timer() -> void:
-	if _current_state != ArenaState.ROOM_VIEW:
+	if _current_state != ArenaState.ROOM_VIEW or not NetworkManager.polling_allowed():
 		return
 	if _selected_room_id <= 0:
 		return
@@ -1534,7 +1535,7 @@ func _start_match() -> void:
 
 
 func _on_match_check_timer() -> void:
-	if _current_state != ArenaState.MATCH_IN_PROGRESS:
+	if _current_state != ArenaState.MATCH_IN_PROGRESS or NetworkManager.connection_pause():
 		return
 
 	if _selected_room_id <= 0:
@@ -2648,7 +2649,7 @@ func _on_refresh_canonical_raid_room(room_id: String) -> void:
 
 
 func _poll_canonical_raid() -> void:
-	if not _raid_active or _raid_busy or _raid_polling or _raid_flow == null or _raid_flow.room.is_empty():
+	if not NetworkManager.polling_allowed() or not _raid_active or _raid_busy or _raid_polling or _raid_flow == null or _raid_flow.room.is_empty():
 		return
 	_raid_polling = true
 	var target := str(_raid_flow.room.get("id", ""))

@@ -5,12 +5,21 @@ extends Node
 
 const REQUEST_TIMEOUT_SECONDS := 30.0
 const STATUS_CHECK_COOLDOWN_MSEC := 10000
+const REFRESH_PAUSE_MSEC := 5000
+const REFRESH_PAUSE_LIMIT_MSEC := 30000
+const OFFLINE_PAUSE_MSEC := 1000
+const OFFLINE_PAUSE_LIMIT_MSEC := 15000
 
 signal session_recovery_changed(state: String, message: String)
 signal recovery_finished()
+signal connection_restored()
 var _refresh_flight: Dictionary = {}
 var _auth_state: String = "authenticated"
-var _refresh_retry_after: int = 0
+var _auth_message: String = ""
+var _refresh_retry_after: int = 0 # 0: no further attempt is planned
+var _refresh_failures: int = 0
+var _offline_until: int = 0
+var _offline_failures: int = 0
 
 var _next_request_id: int = 1
 var _active_requests: Dictionary = {}
@@ -58,16 +67,48 @@ func get_json_for_node(path: String, recipient: Node, method_name: String, conte
 
 
 func _on_tokens_changed() -> void:
+	_refresh_retry_after = 0
+	_refresh_failures = 0
 	if AppState.access_token() != "":
-		_refresh_retry_after = 0
 		_set_auth_state("authenticated", "")
+
+
+func _process(_delta: float) -> void:
+	# A renewal that failed for lack of a connection continues by itself.
+	if _refresh_retry_after > 0 and _auth_state == "recovering" and Time.get_ticks_msec() >= _refresh_retry_after:
+		refresh_auth_tokens()
 
 
 func protected_session_available() -> bool:
 	return AppState.access_token() != "" and _auth_state == "authenticated"
 
 
+## Periodic reads ask this; the player's own actions never wait for it.
+func polling_allowed() -> bool:
+	return protected_session_available() and not connection_pause()
+
+
+func connection_pause() -> bool:
+	return Time.get_ticks_msec() < _offline_until
+
+
+func _note_connection(result: Dictionary) -> void:
+	if int(result.get("_status_code", 0)) not in [0, 502, 504]:
+		var was_offline := _offline_failures > 0
+		_offline_failures = 0
+		_offline_until = 0
+		if was_offline:
+			connection_restored.emit()
+	elif Time.get_ticks_msec() >= _offline_until:
+		# Requests that fail during the same pause count as one failure.
+		_offline_until = Time.get_ticks_msec() + mini(OFFLINE_PAUSE_LIMIT_MSEC, OFFLINE_PAUSE_MSEC << mini(_offline_failures, 5))
+		_offline_failures += 1
+
+
 func _set_auth_state(state: String, message: String) -> void:
+	if state == _auth_state and message == _auth_message:
+		return # Every caller of a lost login ends here; announce it once.
+	_auth_message = message
 	_auth_state = state
 	session_recovery_changed.emit(state, message)
 
@@ -88,7 +129,9 @@ func refresh_auth_tokens() -> Dictionary:
 		return _session_error("Session recovery is temporarily unavailable. Retry shortly.")
 	var credential: String = AppState.refresh_token()
 	if credential == "":
-		AppState.clear_tokens()
+		# A late signal of an ended login must not disturb a login in progress.
+		if AppState.access_token() != "":
+			AppState.clear_tokens()
 		_set_auth_state("sign_in_required", "Sign in again to continue. Your committed rooms are retained.")
 		return _session_error("Sign in again to continue.")
 	var flight: Dictionary = {"epoch": epoch, "complete": false, "result": {}}
@@ -110,14 +153,15 @@ func refresh_auth_tokens() -> Dictionary:
 			AppState.store_tokens(str(result.access_token), str(result.get("refresh_token", credential)), true)
 			_set_auth_state("authenticated", "")
 			break
-		if status in [400, 401, 403]:
+		if status in [400, 401]:
 			AppState.clear_tokens()
 			_set_auth_state("sign_in_required", "Sign in again to continue. Your committed rooms are retained.")
 			break
 		if attempt < 2:
 			await get_tree().create_timer(0.5 * pow(3.0, attempt)).timeout
 	if epoch == AppState.session_epoch() and _auth_state == "recovering":
-		_refresh_retry_after = Time.get_ticks_msec() + 30000
+		_refresh_retry_after = Time.get_ticks_msec() + mini(REFRESH_PAUSE_LIMIT_MSEC, REFRESH_PAUSE_MSEC << mini(_refresh_failures, 5))
+		_refresh_failures += 1
 		_set_auth_state("recovering", "Unable to restore session. Check the connection and retry.")
 	flight.result = result
 	flight.complete = true
@@ -203,6 +247,8 @@ func _request_json(method_name: String, path: String, body: Dictionary = {}, ext
 	var result: Dictionary = await _dispatch_json(method_name, path, body, extra_headers)
 	if epoch != AppState.session_epoch():
 		return _session_error("Session changed. Ignore the previous response.", true)
+	if protected:
+		_note_connection(result)
 	if not protected or int(result.get("_status_code", 0)) != 401:
 		return result
 	if dispatched_token == AppState.access_token():
