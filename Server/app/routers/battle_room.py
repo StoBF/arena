@@ -13,7 +13,7 @@ REST (MVP transport):
   POST /battle/room/{id}/unready              Clear ready (planning only)
   GET  /battle/room/{id}                      Legacy enriched room blob (prefer /planning for new clients)
   GET  /battle/room/{id}/result               Battle result + rewards + optional tactical_recap (debrief)
-  POST /battle/room/{id}/cancel               Cancel room
+  POST /battle/room/{id}/cancel               Cancel room (host only, unless matchmade)
 
 WebSocket:
   WS /battle/room/ws/{room_id}?token=…
@@ -3055,6 +3055,9 @@ async def cancel_room(
     execution_planning.require_participant(room, user["user_id"])
     if room.status in (BattleRoomStatus.completed, BattleRoomStatus.simulating):
         raise HTTPException(400, "Cannot cancel a completed/simulating room")
+    if user["user_id"] not in (room.team_a_ids or []) and not _is_matchmade(room):
+        raise HTTPException(403, detail={"code": "ROOM_HOST_ONLY",
+                                         "message": "Only the host can cancel this room; a guest can leave it"})
     await cleanup_room_terminal_state(
         db,
         room,

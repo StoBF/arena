@@ -199,6 +199,47 @@ async def test_matchmaking_room_keeps_its_rule(test_client, async_session, playe
     assert await claimed(room.id) == set()
 
 
+@pytest.mark.parametrize("guest_ready", [False, True])
+async def test_only_the_host_cancels_a_manual_room(test_client, async_session, players, guest_ready):
+    (a, ah), (b, bh), (c, _) = players
+    # With a guest hero the host has not chosen yet, so no battle starts.
+    room = await duel(test_client, a, None if guest_ready else ah[0])
+    await ok(test_client, b, f"/{room}/join")
+    if guest_ready:
+        await ok(test_client, b, f"/{room}/heroes", {"hero_ids": [bh[0]]})
+    before, heroes = await get(test_client, a, f"/{room}"), await claimed(room)
+    refused = await post(test_client, b, f"/{room}/cancel")
+    assert refused.status_code == 403 and refused.json()["detail"]["code"] == "ROOM_HOST_ONLY", refused.text
+    assert (await post(test_client, c, f"/{room}/cancel")).status_code == 403
+    after = await get(test_client, a, f"/{room}")
+    for key in ("status", "team_a_ids", "team_b_ids", "team_a_hero_ids", "team_b_hero_ids", "seat_version"):
+        assert after[key] == before[key], key
+    assert await claimed(room) == heroes == {bh[0] if guest_ready else ah[0]}
+    await ok(test_client, a, f"/{room}/cancel")
+    assert (await get(test_client, a, f"/{room}"))["status"] == "cancelled" and await claimed(room) == set()
+
+
+async def test_five_v_five_guest_cannot_cancel(test_client, async_session):
+    url, a, b, heroes = await arena_case(async_session)
+    room = int(url.rsplit("/", 1)[1])
+    refused = await post(test_client, b, f"/{room}/cancel")
+    assert refused.status_code == 403 and refused.json()["detail"]["code"] == "ROOM_HOST_ONLY", refused.text
+    assert (await get(test_client, a, f"/{room}"))["status"] == "planning"
+    assert await claimed(room) == {*heroes[0], *heroes[1]}
+    await ok(test_client, a, f"/{room}/cancel")
+    assert await claimed(room) == set()
+
+
+async def test_matchmaking_room_cancel_is_unchanged(test_client, async_session, players):
+    (a, ah), (b, bh), _ = players
+    room = BattleRoom(creator_id=a, mode=BattleRoomMode.one_v_one, status="planning", team_a_ids=[a], team_b_ids=[b],
+                      team_a_hero_ids=[ah[0]], team_b_hero_ids=[bh[0]], ready_a=[], ready_b=[])
+    async_session.add(room)
+    await async_session.commit()
+    await ok(test_client, b, f"/{room.id}/cancel")
+    assert (await get(test_client, a, f"/{room.id}"))["status"] == "cancelled" and await claimed(room.id) == set()
+
+
 async def test_started_battle_cannot_be_left(test_client, async_session, players):
     (a, ah), (b, bh), _ = players
     room = await duel(test_client, a, ah[0])

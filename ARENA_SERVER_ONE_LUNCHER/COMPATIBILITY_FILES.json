@@ -101,7 +101,7 @@
   "Server/app/routers/auctions_ws.py": "c29c8131f9e96691c9fac7b2e1be363ef4d4d383b95df580bce4db04c47de12a",
   "Server/app/routers/auth.py": "bea64583a1a23cb3912056351aabba3d74a4496f4b1fe368e41e8568f85abc53",
   "Server/app/routers/battle.py": "1229bc02ee12fe67b13411b51a352d95897b2c0e49653618da59a8d3d799c59c",
-  "Server/app/routers/battle_room.py": "dfb47ac0f4f639259bde2b01c2af3f34c5ff0e43868ebe42e9643190ab4d7330",
+  "Server/app/routers/battle_room.py": "5e5ba4775db9cd46c48fd3aa62a50ea254866d59849e3086331fc67479f110aa",
   "Server/app/routers/battle_rooms.py": "ec9fdd8503f2c81addf9035cf2e63ce969ed22d563eb8618b3a1ee3a98f8b3ea",
   "Server/app/routers/betting.py": "5b27c96f917311e6796c3f9661219841dbd59755445be251dd66de021e30798b",
   "Server/app/routers/bid.py": "947ec745841649bd15042ceb061f9a3de928cc962a0779d313f2e01cbd5ea5c4",
