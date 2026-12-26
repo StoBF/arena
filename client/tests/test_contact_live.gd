@@ -80,7 +80,7 @@ func _run() -> void:
 		if not dock.binding._requests.is_empty():
 			dock.binding._select_request(0)
 			dock.binding._request_action(1)
-			await wait_for(func() -> bool: return dock.binding._channel == "private" and dock.binding._recipient_id == read_id("B_online"), "accept opens sender")
+			await wait_for(func() -> bool: return dock.binding._channel == "private" and dock.binding._recipient_id == read_id("B_online") and not dock.binding._awaits_consent(), "accept opens sender")
 			await wait_for(func() -> bool: return ChatManager.is_connected_to_chat() and not dock.binding._history_loading, "private connection and history")
 			marker("accepted")
 			dock.input.text = "Fictional private reply"

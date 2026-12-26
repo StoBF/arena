@@ -41,8 +41,9 @@ class FakeChat extends Node:
 		watchers += 1
 	func unwatch_inbox() -> void:
 		watchers -= 1
+	var inbox: Array = []
 	func inbox_items() -> Array:
-		return []
+		return inbox
 	func unread_count() -> int:
 		return 0
 	func mark_private_read(sender_id: int, through_delivery_id: int) -> void:
@@ -179,7 +180,7 @@ func _test_transport() -> void:
 	var history: Array = await manager.load_history("general")
 	_check(history[0].id == 1 and history[1].id == 2, "history renders oldest first")
 	_check(manager.requested_path.contains("/chat/live?session=fixture-ticket&channel=general"), "ordinary history uses owner-bound live session")
-	await manager.load_archived_history("private", 7)
+	await manager.load_history("private", 7)
 	_check(manager.requested_path.contains("/chat/private-history?user_id=1&other_id=7"), "private history uses participant endpoint")
 	manager._active_channel = "private"
 	var received: Array = []
@@ -235,8 +236,9 @@ func _test_chat_panel() -> void:
 		panel.add_child(tab)
 		tabs.append(tab)
 	binding.configure(manager, messages, input, send, tabs)
-	manager.inbox_changed.emit([{"sender_id": 7, "nickname": "Mira", "unread_count": 105}], 105)
-	_check(tabs[2].text == Binding.Words.text("private_badge", {"count": "99+"}) and binding._inbox_picker.get_item_id(1) == 7, "unread badge is bounded and inbox keeps sender identity")
+	manager.inbox = [{"sender_id": 7, "nickname": "Mira", "unread_count": 105}]
+	manager.inbox_changed.emit(manager.inbox, 105)
+	_check(tabs[2].text == Binding.Words.text("private_badge", {"count": "99+"}) and binding._notice_peer == 7 and binding._notice.text.contains("Mira"), "unread badge is bounded and the notice names the sender")
 	await binding.switch_channel("general")
 	input.text = "draft"
 	_check(not binding.send_message() and input.text == "draft", "failed send retains draft")
@@ -294,17 +296,15 @@ func _test_inbox() -> void:
 	manager.set_process(false)
 	AppState.store_tokens("test-only", "", true)
 	manager.responses = [
-		{"ok": true, "items": [{"sender_id": 9}], "unread_count": 1},
 		{"ok": true, "items": [{"sender_id": 7}], "total": 2, "unread_count": 3},
 		{"ok": true, "items": [{"sender_id": 8}], "total": 2, "unread_count": 3},
 	]
 	await manager.refresh_inbox()
-	_check(manager.requests[0].contains("/chat/live-inbox?session=fixture-ticket") and manager.unread_count() == 1, "default inbox uses only current live session")
-	await manager.refresh_archived_inbox()
+	_check(manager.requests[0].begins_with("/chat/inbox?"), "the inbox includes messages stored before this login")
 	_check(manager.inbox_items().size() == 2 and manager.unread_count() == 3, "inbox paginates and uses authoritative total unread count")
-	_check(manager.requests[2].ends_with("offset=1"), "explicit archive pagination advances by actual page size")
+	_check(manager.requests[1].ends_with("offset=1"), "inbox pagination advances by actual page size")
 	manager.responses = [{"ok": false}]
-	await manager.refresh_archived_inbox()
+	await manager.refresh_inbox()
 	_check(manager.unread_count() == 3, "failed inbox refresh preserves known unread state")
 	manager.read_ok = false
 	await manager.mark_private_read(7, 3)
@@ -320,13 +320,13 @@ func _test_inbox() -> void:
 	manager.release_read.emit()
 	_check(manager._read_confirmed[7] == 8 and manager.read_requests.size() == 4, "new receipts are not lost while an earlier read request is in flight")
 	manager.responses = [{"ok": true, "items": [{"sender_id": 7, "last_delivery_id": 4}], "total": 1, "unread_count": 1}]
-	await manager.refresh_archived_inbox()
+	await manager.refresh_inbox()
 	_check(not manager._read_confirmed.has(7), "late-committing receipt below prior cutoff invalidates local read cache")
 	await manager.mark_private_read(7, 8)
 	_check(manager.read_requests.size() == 5, "late-committing unread receipt can be acknowledged again")
 	manager.delay_history = true
 	manager.responses = [{"ok": true, "items": [{"sender_id": 99}], "total": 1, "unread_count": 9}]
-	manager.refresh_archived_inbox()
+	manager.refresh_inbox()
 	AppState.clear_tokens()
 	manager.release_history.emit()
 	_check(manager.inbox_items().is_empty() and manager.unread_count() == 0 and manager._read_confirmed.is_empty(), "logout clears unread/read state and rejects stale inbox responses")

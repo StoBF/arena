@@ -1,8 +1,9 @@
 """Recipient-scoped private contact requests; no request enters public chat."""
+from datetime import timedelta
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from app.auth import get_current_user_info
 from app.database.models.chat_contact import ContactBlock, ContactPermission, ContactPreference, ContactRequest
 from app.database.models.models import ChatMessage
@@ -47,6 +48,27 @@ async def identities(q: str = Query(..., min_length=1, max_length=64), session: 
     return {"items": [{"id": row.id, "nickname": row.nickname} for row in rows]}
 
 
+async def sent_requests(db, viewer):
+    """The viewer's own undelivered requests, the latest for each recipient.
+
+    Declined, blocked and expired requests look the same: the sender may know
+    that nothing was delivered, but never why.
+    """
+    latest = (select(func.max(ContactRequest.id)).where(ContactRequest.sender_id == viewer)
+              .group_by(ContactRequest.recipient_id))
+    rows = (await db.execute(select(ContactRequest, User.nickname).join(User, User.id == ContactRequest.recipient_id)
+        .where(ContactRequest.id.in_(latest), ContactRequest.status != "accepted",
+               ContactRequest.created_at > now() - timedelta(days=14),
+               ~select(ContactPermission.low_id).where(or_(
+                   (ContactPermission.low_id == viewer) & (ContactPermission.high_id == ContactRequest.recipient_id),
+                   (ContactPermission.high_id == viewer) & (ContactPermission.low_id == ContactRequest.recipient_id))).exists())
+        .order_by(ContactRequest.id.desc()).limit(50))).all()
+    return [{"id": row.id, "recipient_id": row.recipient_id, "nickname": nickname, "preview": row.preview,
+             "created_at": row.created_at.isoformat() + "Z",
+             "status": "pending" if row.status == "pending" and row.expires_at > now() else "not_accepted"}
+            for row, nickname in rows]
+
+
 @router.get("/chat/contact-requests")
 async def requests(db=Depends(get_session), user=Depends(get_current_user_info)):
     rows = (await db.execute(select(ContactRequest, User.nickname).join(User, User.id == ContactRequest.sender_id)
@@ -55,7 +77,7 @@ async def requests(db=Depends(get_session), user=Depends(get_current_user_info))
     return {"items": [{"id": row.id, "sender_id": row.sender_id, "nickname": nickname,
                        "preview": row.preview, "created_at": row.created_at.isoformat() + "Z",
                        "expires_at": row.expires_at.isoformat() + "Z"} for row, nickname in rows],
-            "unread_count": len(rows)}
+            "unread_count": len(rows), "sent": await sent_requests(db, int(user["user_id"]))}
 
 
 @router.post("/chat/contact-requests")

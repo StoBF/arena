@@ -128,3 +128,27 @@ async def test_block_closes_pending_and_both_private_write_paths(async_session, 
     with pytest.raises(ValueError, match="unavailable"):
         async with AsyncSessionLocal() as db:
             await ensure_direct(db, b, a)
+
+
+@pytest.mark.asyncio
+async def test_sender_sees_undelivered_request_but_never_the_reason(async_session, test_client):
+    a, ah = await account(async_session)
+    at = await session(test_client, ah)
+
+    async def sent(headers):
+        return (await test_client.get("/chat/contact-requests", headers=headers)).json()["sent"]
+
+    states = {}
+    for action in ("accept", "decline", "block"):
+        b, bh = await account(async_session)
+        await store_message(b, "general", {"nonce": str(uuid4()), "text": "visible"})
+        assert (await test_client.post("/chat/contact-requests", headers=ah, json=intent(b, at, preview="Привіт 👋"))).json()["status"] == "pending"
+        [row] = [row for row in await sent(ah) if row["recipient_id"] == b]
+        assert row["status"] == "pending" and row["preview"] == "Привіт 👋" and row["nickname"].startswith("Pilot ")
+        assert await sent(bh) == []
+        [incoming] = (await test_client.get("/chat/contact-requests", headers=bh)).json()["items"]
+        assert (await test_client.post(f"/chat/contact-requests/{incoming['id']}/{action}", headers=bh)).status_code == 200
+        states[action] = [{key: row[key] for key in row if key not in ("id", "recipient_id", "nickname", "created_at")}
+                          for row in await sent(ah) if row["recipient_id"] == b]
+    assert states["accept"] == []  # Now an ordinary delivered message.
+    assert states["decline"] == states["block"] == [{"preview": "Привіт 👋", "status": "not_accepted"}]

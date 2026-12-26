@@ -35,6 +35,8 @@ func _write_marker(name: String) -> void:
 	file.close()
 
 func _run() -> void:
+	# The labels below are English, whatever language this computer prefers.
+	preload("res://scripts/arena/ArenaText.gd").locale = "en"
 	_config = JSON.parse_string(FileAccess.get_file_as_string(OS.get_environment("ARENA_GODOT_CHAT_CONFIG")))
 	ServerConfig._ip = "127.0.0.1"
 	ServerConfig._http_port = int(_config.port)
@@ -115,7 +117,7 @@ func _receiver() -> void:
 		return
 	_require(_tabs[2].text == "Private (1)", "private badge reflects inbox")
 	_require(not messages.get_parsed_text().contains("offline first"), "private body is absent from general")
-	_require(_binding._inbox_picker.get_item_id(1) == int(_config.peer_id), "inbox selects the sender")
+	_require(_binding._notice.visible and _binding._notice_peer == int(_config.peer_id) and _binding._notice.text.contains("offline first"), "the notice names the sender and shows the text")
 	await _binding.switch_channel("private", int(_config.peer_id))
 	if not await _until(func() -> bool: return _binding._entries.size() == 1 and ChatManager.is_connected_to_chat(), "offline history and socket replay deduplicated"):
 		return

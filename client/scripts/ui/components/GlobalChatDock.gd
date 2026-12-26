@@ -58,7 +58,10 @@ func _ready() -> void:
 		tab.add_theme_font_size_override("font_size", 11)
 		tab.custom_minimum_size.y = 28
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tab.pressed.connect(func() -> void: binding.switch_channel(channel))
+		if channel == "private":
+			tab.pressed.connect(func() -> void: binding.press_private_tab())
+		else:
+			tab.pressed.connect(func() -> void: binding.switch_channel(channel))
 		row.add_child(tab)
 		_tabs.append(tab)
 	room_tab = Button.new()

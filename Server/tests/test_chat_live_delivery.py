@@ -13,6 +13,7 @@ from redis.asyncio import Redis
 import uvicorn
 from websockets.asyncio.client import connect
 
+from app.database.models.chat_contact import ContactPermission
 from app.database.models.user import User
 from app.main import app
 from app.utils.jwt import create_access_token
@@ -72,6 +73,9 @@ async def live_chat(monkeypatch, tmp_path, async_session):
         users = [User(username="live_" + uuid4().hex, nickname="Live " + uuid4().hex[:8],
                       email=uuid4().hex + "@example.com", hashed_password="hashed-chat-test-pass") for _ in range(3)]
         async_session.add_all(users)
+        await async_session.flush()
+        # Delivery between accepted contacts; asking for consent has its own tests.
+        async_session.add(ContactPermission(low_id=users[0].id, high_id=users[1].id))
         await async_session.commit()
         yield {"base": f"http://127.0.0.1:{port}", "ws": f"ws://127.0.0.1:{port}",
                "port": port, "users": users, "redis": redis_client, "namespace": namespace}
@@ -162,7 +166,10 @@ async def test_two_godot_clients_login_and_deliver_private_chat(live_chat, tmp_p
         config = tmp_path / f"{mode}.json"
         config.write_text(json.dumps({"mode": mode, "email": user.email, "password": "chat-test-pass",
                                       "peer_id": peer.id, "port": live_chat["port"], "shared_dir": str(tmp_path)}), encoding="utf-8")
-        env = {**os.environ, "ARENA_GODOT_CHAT_CONFIG": str(config)}
+        profile = tmp_path / f"{mode}-profile"  # Never the player's real settings folder.
+        profile.mkdir()
+        env = {**os.environ, "ARENA_GODOT_CHAT_CONFIG": str(config),
+               "APPDATA": str(profile), "LOCALAPPDATA": str(profile)}
         log_path = artifacts / f"godot-{mode}.log"
         log = log_path.open("w", encoding="utf-8")
         streams.append(log)

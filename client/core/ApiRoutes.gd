@@ -20,6 +20,7 @@ const HERO_RESTORE  := "/heroes/%d/restore"
 const CHAT_HISTORY         := "/chat/history"
 const CHAT_PRIVATE_HISTORY := "/chat/private-history"
 const CHAT_INBOX           := "/chat/inbox"
+const CHAT_CONVERSATIONS   := "/chat/conversations"
 const CHAT_PRIVATE_READ    := "/chat/private-read"
 
 const EQUIPMENT_HERO  := "/equipment/hero/%d"

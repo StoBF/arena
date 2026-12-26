@@ -5,7 +5,7 @@ from app.database.models.user import User
 from app.database.session import get_session, AsyncSessionLocal
 from app.utils.jwt import decode_access_token
 from sqlalchemy.future import select
-from sqlalchemy import func, update
+from sqlalchemy import case, func, or_, update
 from sqlalchemy.orm import selectinload
 import json
 from typing import Dict, List, Optional
@@ -267,13 +267,35 @@ async def private_inbox(
                .group_by(OfflineMessage.sender_id).subquery())
     total, unread = (await db.execute(select(func.count(), func.coalesce(func.sum(grouped.c.unread_count), 0)))).one()
     rows = (await db.execute(
-        select(grouped, User.nickname, User.username, OfflineMessage.text.label("latest_text"))
+        select(grouped, User.nickname, User.username, OfflineMessage.text.label("latest_text"),
+               OfflineMessage.created_at)
         .join(User, User.id == grouped.c.sender_id)
         .join(OfflineMessage, OfflineMessage.id == grouped.c.last_delivery_id)
         .order_by(grouped.c.last_delivery_id.desc()).limit(limit).offset(offset)
     )).mappings().all()
     return {"items": [dict(row) for row in rows], "total": total, "unread_count": unread,
             "limit": limit, "offset": offset}
+
+
+@router.get("/chat/conversations")
+async def private_conversations(
+    limit: int = Query(50, ge=1, le=100),
+    db=Depends(get_session), current_user=Depends(get_current_user_info),
+):
+    """The viewer's own private conversations, newest first, read or unread."""
+    viewer = int(current_user["user_id"])
+    peer = case((ChatMessage.sender_id == viewer, ChatMessage.recipient_id), else_=ChatMessage.sender_id)
+    newest = (select(peer.label("user_id"), func.max(ChatMessage.id).label("message_id"))
+              .where(ChatMessage.channel == "private",
+                     or_(ChatMessage.sender_id == viewer, ChatMessage.recipient_id == viewer))
+              .group_by(peer).subquery())
+    rows = (await db.execute(
+        select(newest.c.user_id, User.nickname, ChatMessage.text.label("latest_text"), ChatMessage.created_at)
+        .join(User, User.id == newest.c.user_id)
+        .join(ChatMessage, ChatMessage.id == newest.c.message_id)
+        .order_by(newest.c.message_id.desc()).limit(limit)
+    )).mappings().all()
+    return {"items": [dict(row) for row in rows]}
 
 
 @router.post("/chat/private-read")

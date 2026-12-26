@@ -203,6 +203,8 @@ func load_history(channel: String, recipient_id: int = 0) -> Array:
 func _load_history_once(channel: String, recipient_id: int = 0) -> Array:
 	if channel == "room":
 		return await _load_room_history(recipient_id)
+	if channel == "private":
+		return await _load_private_history(recipient_id)
 	if not await _ensure_live_session():
 		return []
 	var revision := _session_revision
@@ -217,27 +219,32 @@ func _load_history_once(channel: String, recipient_id: int = 0) -> Array:
 		for item: Dictionary in result.get("items", []):
 			_cache_live_message(channel, item)
 		more = bool(result.get("has_more", false))
-	var rows: Array = _live_cache.get(channel, []).duplicate(true)
-	if channel == "private":
-		rows = rows.filter(func(row: Dictionary) -> bool: return int(row.get("sender_id", 0)) == recipient_id or int(row.get("recipient_id", 0)) == recipient_id)
-	return rows
+	return _live_cache.get(channel, []).duplicate(true)
 
 
-func load_archived_history(channel: String, recipient_id: int = 0) -> Array:
-	if channel == "room":
-		return await _load_room_history(recipient_id)
-	var path := ApiRoutes.CHAT_HISTORY + "?channel=" + channel.uri_encode() + "&limit=50"
-	if channel == "private":
-		if recipient_id <= 0:
+## A private conversation survives a new login; public channels start afresh.
+## The live socket adds whatever is stored while this page is on its way.
+func _load_private_history(recipient_id: int) -> Array:
+	if recipient_id <= 0:
+		return []
+	var revision: int = _session_revision
+	var path := ApiRoutes.CHAT_PRIVATE_HISTORY + "?user_id=%d&other_id=%d&limit=200" % [AppState.user_id(), recipient_id]
+	while true:
+		var result: Dictionary = await _request_history(path)
+		if revision != _session_revision:
 			return []
-		path = ApiRoutes.CHAT_PRIVATE_HISTORY + "?user_id=%d&other_id=%d&limit=50" % [AppState.user_id(), recipient_id]
-	var result: Dictionary = await _request_history(path)
-	if result.get("ok", false):
-		var items: Variant = result.get("items", [])
-		var history: Array = items.duplicate() if items is Array else []
-		history.reverse()
-		return history
-	print("[ChatManager] History load failed: %s" % str(result.get("error", "")))
+		if result.get("ok", false):
+			var items: Variant = result.get("items", [])
+			var history: Array = items.duplicate() if items is Array else []
+			history.reverse()
+			return history
+		print("[ChatManager] History load failed: %s" % str(result.get("error", "")))
+		# An empty page would look like a lost conversation: wait for the server.
+		if _active_channel != "private" or not is_inside_tree():
+			return []
+		await get_tree().create_timer(2.0).timeout
+		if revision != _session_revision or _active_channel != "private":
+			return []
 	return []
 
 
@@ -476,31 +483,13 @@ func unread_count() -> int:
 	return _unread_count
 
 
+## Unread messages stay unread until the player opens them, so this also finds
+## the ones that arrived before this login.
 func refresh_inbox() -> void:
 	if _inbox_loading or not NetworkManager.protected_session_available():
 		return
-	_inbox_remaining = 0.5
 	_inbox_loading = true
-	var revision := _session_revision
-	if not await _ensure_live_session():
-		if revision == _session_revision:
-			_inbox_loading = false
-		return
-	var result := await _request_history("/chat/live-inbox?session=" + _live_ticket.uri_encode())
-	if revision != _session_revision:
-		return
-	_inbox_loading = false
-	if result.get("ok", false):
-		_inbox = result.get("items", [])
-		_unread_count = int(result.get("unread_count", 0))
-		inbox_changed.emit(_inbox, _unread_count)
-
-
-func refresh_archived_inbox() -> void:
-	if _inbox_loading or not NetworkManager.protected_session_available():
-		return
-	_inbox_loading = true
-	_inbox_remaining = 5.0
+	_inbox_remaining = 1.5
 	var revision: int = _session_revision
 	var items: Array = []
 	var offset: int = 0

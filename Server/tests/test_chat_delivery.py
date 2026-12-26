@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy import select, func, update
 
+from app.database.models.chat_contact import ContactPermission
 from app.database.models.models import ChatMessage, OfflineMessage
 from app.database.models.user import User
 from app.services.notification import NotificationService
@@ -56,6 +57,24 @@ async def test_inbox_and_read_are_scoped_idempotent_and_cutoff_safe(test_client,
     assert inbox["unread_count"] == 2
     assert {row["last_delivery_id"] for row in inbox["items"]} == {other.id, later.id}
     assert (await test_client.get("/chat/inbox")).status_code == 401
+
+
+async def test_message_sent_while_away_is_found_after_a_new_login(test_client, async_session, inbox_world):
+    a, b, c = inbox_world
+    await queue_message(async_session, b, a, "older question")
+    message, receipt = await queue_message(async_session, a, b, "Поки тебе не було 🔥")
+    # A new login starts a new chat session after both messages.
+    assert (await test_client.post("/chat/session", headers=auth(b))).json()["cursor"] >= message.id
+    [unread] = (await test_client.get("/chat/inbox", headers=auth(b))).json()["items"]
+    assert unread["sender_id"] == a.id and unread["nickname"] == a.nickname
+    assert unread["latest_text"] == "Поки тебе не було 🔥" and unread["created_at"][:16] == message.created_at.isoformat()[:16]
+    # The conversation stays available to both players after it was read, and to nobody else.
+    await test_client.post("/chat/private-read", json={"sender_id": a.id, "through_delivery_id": receipt.id}, headers=auth(b))
+    for viewer, peer in ((a, b), (b, a)):
+        [row] = (await test_client.get("/chat/conversations", headers=auth(viewer))).json()["items"]
+        assert (row["user_id"], row["nickname"], row["latest_text"]) == (peer.id, peer.nickname, "Поки тебе не було 🔥")
+    assert (await test_client.get("/chat/conversations", headers=auth(c))).json() == {"items": []}
+    assert (await test_client.get("/chat/conversations")).status_code == 401
 
 
 async def test_history_exposes_receipts_only_to_recipient(test_client, async_session, inbox_world):
@@ -109,9 +128,16 @@ async def test_legacy_pending_rows_survive_and_can_be_read(async_session, inbox_
     assert response.json()["read_count"] == 1
 
 
+async def allow_contact(db, first, second):
+    low, high = sorted((first.id, second.id))
+    db.add(ContactPermission(low_id=low, high_id=high))
+    await db.commit()
+
+
 async def test_publish_failure_keeps_message_and_receipt_atomic(monkeypatch, async_session, inbox_world):
     from app.routers import chat
     a, b, _ = inbox_world
+    await allow_contact(async_session, a, b)
     replies = []
     class Socket:
         query_params = {"token": "test"}
@@ -167,6 +193,7 @@ async def test_receipt_insert_failure_rolls_back_chat_history(monkeypatch, async
     from sqlalchemy import event
     from app.routers import chat
     a, b, _ = inbox_world
+    await allow_contact(async_session, a, b)
     class Socket:
         query_params = {"token": "test"}
         accept = AsyncMock()

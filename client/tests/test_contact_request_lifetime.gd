@@ -30,8 +30,6 @@ func binding(manager: Node) -> Node:
 	value._manager = manager
 	value._requests_button = Button.new()
 	value.add_child(value._requests_button)
-	value._inbox_picker = OptionButton.new()
-	value.add_child(value._inbox_picker)
 	root.add_child(value)
 	value.set_process(false)
 	return value

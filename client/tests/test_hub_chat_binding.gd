@@ -27,8 +27,9 @@ class CounterChat extends Node:
 		watchers += 1
 	func unwatch_inbox() -> void:
 		watchers -= 1
+	var inbox: Array = []
 	func inbox_items() -> Array:
-		return []
+		return inbox
 	func unread_count() -> int:
 		return 0
 	func mark_private_read(_sender: int, _through: int) -> void:
@@ -180,10 +181,10 @@ func _test_localized_binding() -> void:
 			and binding._recipient.placeholder_text == Words.text("player_id")
 			and binding._recipient.tooltip_text == Words.text("private_recipient"),
 			locale + ": message and recipient controls use the selected locale")
-		manager.inbox_changed.emit([{"sender_id": 7, "unread_count": 105}], 105)
+		manager.inbox = [{"sender_id": 7, "unread_count": 105, "latest_text": "hello"}]
+		manager.inbox_changed.emit(manager.inbox, 105)
 		_check(tabs[2].text == Words.text("private_badge", {"count": "99+"})
-			and binding._inbox_picker.get_item_text(0) == Words.text("unread_dialogs", {"count": 105})
-			and binding._inbox_picker.get_item_text(1) == Words.text("player", {"id": 7}) + " (105)",
+			and binding._notice.visible and binding._notice.text == "● " + Words.text("player", {"id": 7}) + " (105) · hello",
 			locale + ": unread labels localize while preserving the bounded badge and recipient ID")
 		manager.accept_send = false
 		input.text = "draft"

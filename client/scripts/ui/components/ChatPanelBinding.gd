@@ -16,7 +16,13 @@ var _recipient: LineEdit
 var _recipient_row: HBoxContainer
 var _close_private: Button
 var _status: Label
-var _inbox_picker: OptionButton
+var _notice: Button
+var _notice_peer: int = 0
+var _list_scroll: ScrollContainer
+var _list: VBoxContainer
+var _list_rows: Array = []
+var _conversations: Array = []
+var _request_row: HBoxContainer
 var _read_elapsed: float = 0.0
 var _channel: String = ""
 var _recipient_id: int = 0
@@ -43,12 +49,19 @@ var _contact_menu: PopupMenu
 var _contact_target: Dictionary = {}
 var _requests_button: Button
 var _requests_menu: PopupMenu
-var _request_actions: PopupMenu
 var _requests: Array = []
+## Requests this player sent and that were not accepted, by recipient.
+var _sent_requests: Dictionary = {}
+var _seen_requests: Dictionary = {}
+var _requests_generation: int = 0
 var _chosen_request: Dictionary = {}
 var _contact_poll: float = 0.0
 var _contact_loading: bool = false
-var _contact_send: Dictionary = {}
+## One unresolved first-contact intent per conversation, with its own nonce.
+var _contact_intents: Dictionary = {}
+var _contact_send: Dictionary:
+	get:
+		return _contact_intents.get(_draft_key(), {})
 var _public_channel: String = "general"
 var _contact_preference: String = "requests"
 var _suggest_due: int = 0
@@ -113,14 +126,38 @@ func configure(manager: Node, messages: RichTextLabel, input: LineEdit, send: Bu
 	_recipient_row.add_child(_close_private)
 	_recipient.text_submitted.connect(_on_recipient_submitted)
 	_recipient.focus_exited.connect(func() -> void: _on_recipient_submitted(_recipient.text))
-	_inbox_picker = OptionButton.new()
-	_inbox_picker.name = "UnreadDialogs"
-	_inbox_picker.tooltip_text = Words.text("unread_conversations")
-	_inbox_picker.fit_to_longest_item = false
-	_inbox_picker.clip_text = true
-	parent.add_child(_inbox_picker)
-	parent.move_child(_inbox_picker, _recipient_row.get_index())
-	_inbox_picker.item_selected.connect(_on_inbox_selected)
+	_notice = _line_button()
+	_notice.name = "PrivateNotice"
+	_notice.visible = false
+	_notice.pressed.connect(func() -> void: open_conversation(_notice_peer))
+	parent.add_child(_notice)
+	parent.move_child(_notice, _recipient_row.get_index())
+	_list_scroll = ScrollContainer.new()
+	_list_scroll.name = "PrivateConversations"
+	_list_scroll.visible = false
+	_list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(_list_scroll)
+	parent.move_child(_list_scroll, _messages.get_index())
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 2)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_scroll.add_child(_list)
+	_request_row = HBoxContainer.new()
+	_request_row.name = "ContactRequestActions"
+	_request_row.visible = false
+	parent.add_child(_request_row)
+	parent.move_child(_request_row, _messages.get_index() + 1)
+	for action in ["accept", "decline", "block"]:
+		var button := Button.new()
+		button.name = action.capitalize()
+		button.text = Words.text(action)
+		button.add_theme_font_size_override("font_size", 11)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(func() -> void:
+			_chosen_request = _incoming_request()
+			_request_action(["accept", "decline", "block"].find(action) + 1))
+		_request_row.add_child(button)
 	_contact_menu = PopupMenu.new()
 	_contact_menu.name = "ContactActions"
 	add_child(_contact_menu)
@@ -135,9 +172,6 @@ func configure(manager: Node, messages: RichTextLabel, input: LineEdit, send: Bu
 	_requests_menu = PopupMenu.new()
 	add_child(_requests_menu)
 	_requests_menu.id_pressed.connect(_select_request)
-	_request_actions = PopupMenu.new()
-	add_child(_request_actions)
-	_request_actions.id_pressed.connect(_request_action)
 	_status = Label.new()
 	_status.name = "ChatConnectionStatus"
 	_status.add_theme_font_size_override("font_size", 11)
@@ -209,7 +243,13 @@ func _begin_channel(channel: String, recipient_id: int = 0, room_id: int = 0) ->
 	for index in _tabs.size():
 		_tabs[index].set_pressed_no_signal(channel == ["general", "trade", "private"][index])
 	_recipient_row.visible = channel == "private"
-	_inbox_picker.visible = channel == "private"
+	var listing: bool = channel == "private" and recipient_id <= 0
+	_messages.visible = not listing
+	_list_scroll.visible = listing
+	_request_row.visible = false
+	if listing:
+		_refresh_conversations()
+	_refresh_private_view()
 	_recipient.text = Words.text("private_to", {"name": _contacts[recipient_id]}) if _contacts.has(recipient_id) else (str(recipient_id) if recipient_id > 0 else "")
 	_recipient.tooltip_text = Words.text("private_to", {"name": _recipient.text}) if channel == "private" and recipient_id > 0 else Words.text("private_recipient")
 	_manager.disconnect_current()
@@ -238,6 +278,7 @@ func finish_history(revision: int, history: Array, error: String = "") -> void:
 	for message in _buffered:
 		append_message(message)
 	_buffered.clear()
+	_sync_request_entry()
 	_on_connection_changed(_manager.is_connected_to_chat())
 	if error != "":
 		_set_status(error)
@@ -276,6 +317,11 @@ func receive_message(channel: String, data: Dictionary) -> void:
 		var recipient: int = int(data.get("recipient_id", data.get("to", 0)))
 		if sender != _recipient_id and recipient != _recipient_id:
 			return
+		# A stored message proves consent: the waiting copy must not stay beside it.
+		if _sent_requests.has(_recipient_id):
+			_requests_changed()
+			_sent_requests.erase(_recipient_id)
+			_sync_request_entry()
 	if _history_loading:
 		_buffered.append(data)
 		if _buffered.size() > MESSAGE_LIMIT:
@@ -316,10 +362,7 @@ func append_message(data: Dictionary) -> void:
 		var removed_delivery: Variant = removed.get("delivery_id")
 		if removed_delivery != null:
 			_seen_delivery_ids.erase(int(removed_delivery))
-		_messages.clear()
-		_render_lengths.clear()
-		for entry in _entries:
-			_render_entry(entry)
+		_redraw()
 	else:
 		_render_entry(data)
 	if not at_bottom:
@@ -331,6 +374,13 @@ func append_message(data: Dictionary) -> void:
 			_restore_reading_scroll.call_deferred(_revision)
 	else:
 		_restoring_scroll = false
+
+
+func _redraw() -> void:
+	_messages.clear()
+	_render_lengths.clear()
+	for entry in _entries:
+		_render_entry(entry)
 
 
 func _on_battle_result(message: Dictionary) -> void:
@@ -381,8 +431,14 @@ func send_message() -> bool:
 		_resolve_whisper(text)
 		return false
 	if _channel == "private" and _manager.has_method("supports_contact_requests"):
-		if not _contact_send.is_empty() and (bool(_contact_send.get("busy", false)) or str(_contact_send.get("text", "")) != text or int(_contact_send.get("to", 0)) != _recipient_id):
+		if _recipient_id <= 0 or bool(_contact_send.get("busy", false)):
 			return false
+		if _awaits_consent():
+			_set_status(_resting_status())
+			return false
+		# Changed words are a new message; the same words repeat the same intent.
+		if not _contact_send.is_empty() and str(_contact_send.get("text", "")) != text:
+			_contact_intents.erase(_draft_key())
 		_send_contact(text, _recipient_id, _draft_key(), AppState.session_epoch())
 		return true
 	if not _manager.send_message(text, _recipient_id):
@@ -411,7 +467,7 @@ func _on_send_state_changed(state: String) -> void:
 				_input.clear()
 		elif not _manager.has_method("supports_contact_requests"):
 			_input.clear()
-		_set_status("")
+		_set_status(_resting_status())
 	elif state == "failed":
 		_set_status(Words.text("send_failed"))
 	elif state == "retryable":
@@ -428,7 +484,7 @@ func _on_connection_changed(connected: bool) -> void:
 	elif _channel == "private" and _recipient_id <= 0:
 		_set_status(Words.text("no_recipient"))
 	elif not _history_loading:
-		_set_status("" if connected else Words.text("reconnecting"))
+		_set_status(_resting_status() if connected else Words.text("reconnecting"))
 	if _channel != "room" and _manager.get("_send_pending") is Dictionary and not _manager.get("_send_pending").is_empty():
 		_set_status(Words.text("delivery_unconfirmed" if bool(_manager.get("_send_retry_available")) else "sending"))
 	_status.visible = not _status.text.is_empty()
@@ -441,8 +497,10 @@ func _update_send_state() -> void:
 		_send.disabled = not _room_available or _room_id <= 0 or _history_loading or _room_sending or _input.text.strip_edges() == ""
 		return
 	var has_recipient: bool = _channel != "private" or _recipient_id > 0
+	# The draft stays editable while consent is pending; only sending waits.
+	var waiting: bool = _awaits_consent()
 	_input.editable = has_recipient
-	_send.disabled = not has_recipient or _history_loading or not _manager.is_connected_to_chat() or _input.text.strip_edges() == ""
+	_send.disabled = not has_recipient or _history_loading or waiting or not _manager.is_connected_to_chat() or _input.text.strip_edges() == ""
 	if _manager.get("_send_pending") is Dictionary and not _manager.get("_send_pending").is_empty():
 		var pending: Dictionary = _manager.get("_send_pending")
 		var same: bool = str(pending.get("channel", "")) == _channel and int(pending.get("to", 0)) == _recipient_id
@@ -534,26 +592,190 @@ func _on_inbox_changed(items: Array, unread_count: int) -> void:
 		var badge: String = "99+" if total_unread > 99 else str(total_unread)
 		_tabs[2].text = Words.text("private_badge", {"count": badge}) if total_unread > 0 else Words.text("private")
 		_tabs[2].tooltip_text = Words.text("unread_messages", {"count": unread_count})
-	_inbox_picker.clear()
-	_inbox_picker.add_item(Words.text("unread_dialogs", {"count": unread_count}))
-	_inbox_picker.set_item_disabled(0, true)
-	for item in items:
-		if not (item is Dictionary):
+	_refresh_private_view()
+
+
+## Everything waiting for this player first, then the other conversations.
+func _private_rows() -> Array:
+	var rows: Array = []
+	var known: Dictionary = {}
+	var add := func(peer: int, kind: String, item: Dictionary, text_key: String) -> void:
+		if peer <= 0 or known.has(peer):
+			return
+		known[peer] = true
+		rows.append({"peer": peer, "kind": kind, "name": _peer_name(peer, item), "count": int(item.get("unread_count", 0)),
+			"at": str(item.get("created_at", "")), "text": str(item.get(text_key, "")), "id": int(item.get("id", 0))})
+	for item: Dictionary in _requests:
+		add.call(int(item.get("sender_id", 0)), "request", item, "preview")
+	for item: Variant in _manager.inbox_items():
+		if item is Dictionary:
+			add.call(int(item.get("sender_id", 0)), "unread", item, "latest_text")
+	for peer: int in _sent_requests:
+		add.call(peer, str(_sent_requests[peer].get("status", "pending")), _sent_requests[peer], "preview")
+	for item: Dictionary in _conversations:
+		add.call(int(item.get("user_id", 0)), "read", item, "latest_text")
+	return rows
+
+
+func _peer_name(peer: int, item: Dictionary) -> String:
+	var nickname: String = str(item.get("nickname", "")).strip_edges()
+	return Words.text("player", {"id": peer}) if nickname in ["", "<null>"] else nickname
+
+
+func _row_text(row: Dictionary) -> String:
+	var title: String = str(row.name)
+	match str(row.kind):
+		"request": title = "● " + Words.text("request_from", {"name": row.name})
+		"unread": title = "● %s (%d)" % [row.name, row.count]
+		"pending": title = Words.text("request_waiting", {"name": row.name})
+		"not_accepted": title = Words.text("request_not_accepted", {"name": row.name})
+	return " · ".join([title, local_time(str(row.at)), str(row.text).replace("\n", " ")].filter(func(part: String) -> bool: return part != ""))
+
+
+## Shows who wrote without leaving the current channel or touching the draft.
+func _refresh_private_view() -> void:
+	if not is_instance_valid(_notice):
+		return
+	var rows: Array = _private_rows()
+	var newest: Dictionary = {}
+	for row: Dictionary in rows:
+		if row.kind not in ["request", "unread"] or (_channel == "private" and row.peer == _recipient_id):
 			continue
-		var sender_id: int = int(item.get("sender_id", 0))
-		var display_name: String = str(item.get("nickname", ""))
-		if display_name in ["", "<null>"]:
-			display_name = Words.text("player", {"id": sender_id})
-		_inbox_picker.add_item("%s (%d)" % [display_name, int(item.get("unread_count", 0))], sender_id)
-		_inbox_picker.set_item_tooltip(_inbox_picker.item_count - 1, str(item.get("latest_text", "")))
-	_inbox_picker.select(0)
-	_inbox_picker.disabled = items.is_empty()
-	_inbox_picker.visible = _channel == "private"
+		if row.kind == "request" and _seen_requests.has(row.id):
+			continue
+		if newest.is_empty() or str(row.at).substr(0, 19) > str(newest.at).substr(0, 19):
+			newest = row
+	_notice.visible = not newest.is_empty() and not _list_scroll.visible
+	_notice_peer = int(newest.get("peer", 0))
+	if not newest.is_empty():
+		_notice.text = _row_text(newest)
+		_notice.tooltip_text = Words.text("open_conversation", {"name": newest.name})
+	if not _list_scroll.visible or rows == _list_rows:
+		return
+	_clear_list()
+	_list_rows = rows
+	for row: Dictionary in rows:
+		var button := _line_button()
+		button.text = _row_text(row)
+		button.tooltip_text = Words.text("open_conversation", {"name": row.name})
+		button.pressed.connect(open_conversation.bind(int(row.peer)))
+		_list.add_child(button)
 
 
-func _on_inbox_selected(index: int) -> void:
-	if index > 0:
-		switch_channel("private", _inbox_picker.get_item_id(index))
+func _clear_list() -> void:
+	_list_rows = []
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+
+
+func _line_button() -> Button:
+	var button := Button.new()
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	button.clip_text = true
+	button.custom_minimum_size.y = 28
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", 12)
+	return button
+
+
+func open_conversation(peer: int) -> void:
+	for row: Dictionary in _private_rows():
+		if row.peer == peer:
+			_contacts[peer] = str(row.name)
+	if peer > 0:
+		switch_channel("private", peer)
+
+
+func open_conversation_list() -> void:
+	_last_private_recipient = 0
+	_clear_list()
+	_begin_channel("private")
+	_on_connection_changed(_manager.is_connected_to_chat())
+
+
+## The private tab carries the unread badge, so it leads to what is waiting.
+func press_private_tab() -> void:
+	var waiting: Array = _private_rows().filter(func(row: Dictionary) -> bool:
+		return row.kind in ["request", "unread"] and not (_channel == "private" and row.peer == _recipient_id))
+	if waiting.size() == 1:
+		open_conversation(int(waiting[0].peer))
+	elif waiting.is_empty() and _channel != "private" and _last_private_recipient > 0:
+		switch_channel("private")
+	else:
+		open_conversation_list()
+
+
+func _refresh_conversations() -> void:
+	if _manager.has_method("supports_contact_requests") and AppState.user_id() > 0 and NetworkManager.polling_allowed():
+		NetworkManager.get_json_for_node(ApiRoutes.CHAT_CONVERSATIONS, self, "_receive_conversations", {"epoch": AppState.session_epoch()})
+
+
+func _receive_conversations(response: Dictionary, context: Dictionary) -> void:
+	if int(context.get("epoch", -1)) == AppState.session_epoch() and response.get("ok", false):
+		_conversations = response.get("items", [])
+		_refresh_private_view()
+
+
+func _incoming_request() -> Dictionary:
+	if _channel == "private" and _recipient_id > 0:
+		for item: Dictionary in _requests:
+			if int(item.get("sender_id", 0)) == _recipient_id:
+				return item
+	return {}
+
+
+func _awaits_consent() -> bool:
+	return _channel == "private" and (not _incoming_request().is_empty()
+		or str(_sent_requests.get(_recipient_id, {}).get("status", "")) == "pending")
+
+
+func _resting_status() -> String:
+	if _channel != "private" or _recipient_id <= 0:
+		return ""
+	var values: Dictionary = {"name": _contacts.get(_recipient_id, Words.text("player", {"id": _recipient_id}))}
+	if not _incoming_request().is_empty():
+		return Words.text("request_explain", values)
+	# After a lost connection the kept draft must not look like a sent message.
+	if not _contact_send.is_empty() and str(_contact_send.text) == _input.text.strip_edges():
+		return Words.text("sending" if bool(_contact_send.get("busy", false)) else "contact_unconfirmed")
+	var sent: Dictionary = _sent_requests.get(_recipient_id, {})
+	return "" if sent.is_empty() else Words.text("sent_pending" if sent.status == "pending" else "sent_not_accepted", values)
+
+
+## Shows the undelivered request inside its conversation, until it is resolved.
+func _sync_request_entry() -> void:
+	if not is_instance_valid(_request_row) or _history_loading:
+		return
+	var incoming: Dictionary = _incoming_request()
+	var sent: Dictionary = _sent_requests.get(_recipient_id, {}) if _channel == "private" else {}
+	var item: Dictionary = incoming if not incoming.is_empty() else sent
+	var key: String = "" if item.is_empty() else "%d:%s" % [int(item.get("id", 0)), str(item.get("status", "incoming"))]
+	var shown: String = ""
+	for entry: Dictionary in _entries:
+		shown = str(entry.get("request_key", shown))
+	if key == shown:
+		return
+	if shown != "":
+		_entries = _entries.filter(func(entry: Dictionary) -> bool: return not entry.has("request_key"))
+		_seen_ids.erase("request:" + shown)
+		_redraw()
+	if key != "":
+		append_message({"request_key": key, "type": "request", "text": str(item.get("preview", "")), "created_at": str(item.get("created_at", "")),
+			"sender_id": AppState.user_id() if incoming.is_empty() else _recipient_id,
+			"nickname": AppState.display_name() if incoming.is_empty() else _peer_name(_recipient_id, item)})
+	if not incoming.is_empty():
+		_seen_requests[int(incoming.get("id", 0))] = true
+	_request_row.visible = not incoming.is_empty()
+	_on_connection_changed(_manager.is_connected_to_chat())
+	_refresh_private_view()
+
+
+## A local decision outdates any answer that is still on its way.
+func _requests_changed() -> void:
+	_requests_generation += 1
+	_contact_poll = 0.0
 
 
 func _on_contact_action(action: int) -> void:
@@ -592,39 +814,52 @@ func open_visible_contacts(anchor: Control) -> void:
 func _send_contact(text: String, recipient: int, key: String, epoch: int) -> void:
 	if recipient <= 0:
 		return
-	if _contact_send.is_empty():
+	if not _contact_intents.has(key):
 		var hex := Crypto.new().generate_random_bytes(16).hex_encode()
-		_contact_send = {"to": recipient, "text": text, "key": key, "version": int(_draft_versions.get(key, 0)), "nonce": "%s-%s-%s-%s-%s" % [hex.substr(0, 8), hex.substr(8, 4), hex.substr(12, 4), hex.substr(16, 4), hex.substr(20, 12)]}
-	_contact_send["busy"] = true
+		_contact_intents[key] = {"to": recipient, "text": text, "nonce": "%s-%s-%s-%s-%s" % [hex.substr(0, 8), hex.substr(8, 4), hex.substr(12, 4), hex.substr(16, 4), hex.substr(20, 12)]}
+	var intent: Dictionary = _contact_intents[key]
+	intent["version"] = int(_draft_versions.get(key, 0))
+	intent["busy"] = true
 	_set_status(Words.text("sending"))
-	var response: Dictionary = await _post_contact({"recipient_id": recipient, "preview": text, "nonce": _contact_send.nonce, "session": str(_manager.get("_live_ticket"))})
+	var response: Dictionary = await _post_contact({"recipient_id": recipient, "preview": text, "nonce": intent.nonce, "session": str(_manager.get("_live_ticket"))})
 	if epoch != AppState.session_epoch() or not is_inside_tree():
 		return
-	_contact_send["busy"] = false
+	intent["busy"] = false
+	var viewing: bool = _draft_key() == key
 	if not response.get("ok", false):
 		# Keep the nonce when the outcome is unknown; a retry repeats the same intent.
-		if _contact_response_definite(int(response.get("_status_code", 0))):
-			_contact_send.clear()
-		_set_status(Words.text("contact_failed"))
+		var definite: bool = _contact_response_definite(int(response.get("_status_code", 0)))
+		if definite:
+			_contact_intents.erase(key)
+		if viewing:
+			_set_status(Words.text("contact_unconfirmed" if not definite else "contact_failed" if text.length() > 240 else "contact_unavailable"))
 		return
-	if str(response.get("status", "")) in ["pending", "accepted"]:
-		var unchanged: bool = int(_contact_send.get("version", -1)) == int(_draft_versions.get(key, 0))
+	var status: String = str(response.get("status", ""))
+	var unchanged: bool = int(intent.version) == int(_draft_versions.get(key, 0))
+	if status in ["pending", "accepted"]:
 		if unchanged and str(_drafts.get(key, "")).strip_edges() == text:
 			_drafts.erase(key)
-		if unchanged and _draft_key() == key and _input.text.strip_edges() == text:
+		if unchanged and viewing and _input.text.strip_edges() == text:
 			_input.clear()
-		_contact_send.clear()
-		_set_status(Words.text("request_sent") if str(response.status) == "pending" else "")
-	elif str(response.get("status", "")) == "direct":
+		_contact_intents.erase(key)
+		_requests_changed()
+		if status == "pending":
+			_sent_requests[recipient] = {"id": 0, "recipient_id": recipient, "nickname": _contacts.get(recipient, ""), "preview": text,
+				"created_at": Time.get_datetime_string_from_system(true), "status": "pending"}
+		_sync_request_entry()
+		if viewing:
+			_set_status(_resting_status())
+			_update_send_state()
+	elif status == "direct":
 		# The permission check does not store a message. Only the explicitly
 		# selected private socket may send it, never a newly selected channel.
-		if _draft_key() == key and _channel == "private" and int(_contact_send.get("version", -1)) == int(_draft_versions.get(key, 0)) and _manager.send_message(text, recipient, str(_contact_send.nonce)):
+		if viewing and unchanged and _manager.send_message(text, recipient, str(intent.nonce)):
 			_remember_send_version()
-			_contact_send.clear()
+			_contact_intents.erase(key)
 			_set_status(Words.text("sending"))
-		else:
+		elif viewing:
 			_set_status(Words.text("contact_retry"))
-	else:
+	elif viewing:
 		_set_status(Words.text("contact_failed"))
 
 
@@ -636,15 +871,21 @@ func _refresh_requests(epoch: int) -> void:
 	_contact_loading = true
 	# The application shell can close while this periodic read is in flight.
 	# Keep its await in the autoload; a freed binding must not orphan it.
-	NetworkManager.get_json_for_node("/chat/contact-requests", self, "_receive_requests", {"epoch":epoch})
+	NetworkManager.get_json_for_node("/chat/contact-requests", self, "_receive_requests", {"epoch": epoch, "generation": _requests_generation})
 
 
 func _receive_requests(response: Dictionary, context: Dictionary) -> void:
 	if int(context.get("epoch", -1)) != AppState.session_epoch() or not is_inside_tree():
 		return
 	_contact_loading = false
+	if int(context.get("generation", _requests_generation)) != _requests_generation:
+		return
 	if response.get("ok", false):
 		_requests = response.get("items", [])
+		_sent_requests.clear()
+		for item: Dictionary in response.get("sent", []):
+			_sent_requests[int(item.get("recipient_id", 0))] = item
+		_sync_request_entry()
 		_requests_button.text = Words.text("requests", {"count": _requests.size()})
 		_on_inbox_changed(_manager.inbox_items(), _manager.unread_count())
 
@@ -674,12 +915,7 @@ func _select_request(index: int) -> void:
 	if index < 0 or index >= _requests.size():
 		return
 	_chosen_request = _requests[index]
-	_request_actions.clear()
-	_request_actions.add_item(Words.text("accept"), 1)
-	_request_actions.add_item(Words.text("decline"), 2)
-	_request_actions.add_item(Words.text("block"), 3)
-	_request_actions.position = Vector2i(_requests_button.global_position + Vector2(0, _requests_button.size.y))
-	_request_actions.popup()
+	open_conversation(int(_chosen_request.get("sender_id", 0)))
 
 
 func _load_preference(epoch: int) -> void:
@@ -707,14 +943,20 @@ func _request_action(action: int) -> void:
 	var result: Dictionary = await NetworkManager.post_json("/chat/contact-requests/%d/%s" % [int(item.id), verb], {})
 	if epoch != AppState.session_epoch() or not is_inside_tree():
 		return
-	if result.get("ok", false):
-		_contact_poll = 0.0
-		if verb == "accept":
-			var sender: int = int(item.get("sender_id", 0))
-			_contacts[sender] = str(item.get("nickname", ""))
-			switch_channel("private", sender)
-	else:
-		_set_status(Words.text("contact_failed"))
+	# The player may have opened something else meanwhile: never pull them back.
+	var viewing: bool = _channel == "private" and _recipient_id == int(item.get("sender_id", 0))
+	var code: int = int(result.get("_status_code", 0))
+	_requests_changed()
+	if result.get("ok", false) or code in [404, 409]:
+		_requests = _requests.filter(func(row: Dictionary) -> bool: return int(row.get("id", 0)) != int(item.id))
+		if viewing and verb != "accept":
+			open_conversation_list()
+		_sync_request_entry()
+		_on_inbox_changed(_manager.inbox_items(), _manager.unread_count())
+	if viewing and not result.get("ok", false):
+		_set_status(Words.text("request_gone" if code in [404, 409] else "action_failed"))
+	elif viewing and verb != "accept":
+		_set_status(Words.text("request_declined" if verb == "decline" else "request_blocked", {"name": item.get("nickname", "")}))
 
 
 func _resolve_whisper(text: String) -> void:
@@ -850,15 +1092,18 @@ func _process(delta: float) -> void:
 		_fetch_suggestions(_input.text.strip_edges(), AppState.session_epoch(), _revision, _suggest_generation)
 	_contact_poll -= delta
 	if _contact_poll <= 0.0 and not _contact_loading and AppState.user_id() > 0 and NetworkManager.polling_allowed() and _manager.has_method("supports_contact_requests"):
-		_contact_poll = 5.0
+		_contact_poll = 3.0
 		_refresh_requests(AppState.session_epoch())
+		if _list_scroll.visible:
+			_refresh_conversations()
 	_read_elapsed += delta
 	if _read_elapsed < 1.0:
 		return
 	_read_elapsed = 0.0
 	if not is_instance_valid(_messages) or _channel != "private" or _history_loading:
 		return
-	if not _messages.is_visible_in_tree() or not get_window().has_focus():
+	# Windows may report focus for a minimized game, where nobody can read.
+	if not _messages.is_visible_in_tree() or not get_window().has_focus() or get_window().mode == Window.MODE_MINIMIZED:
 		return
 	var scroll: VScrollBar = _messages.get_v_scroll_bar()
 	if scroll.value + scroll.page < scroll.max_value - 4.0:
@@ -908,8 +1153,6 @@ func clear_account() -> void:
 	_contact_menu.clear()
 	_requests_menu.hide()
 	_requests_menu.clear()
-	_request_actions.hide()
-	_request_actions.clear()
 	_channel = ""
 	_recipient_id = 0
 	_last_private_recipient = 0
@@ -931,8 +1174,12 @@ func clear_account() -> void:
 	_suggest_query = ""
 	_suggest_items.clear()
 	_hide_suggestions()
-	_requests.clear()
-	_contact_send.clear()
+	_requests = []
+	_sent_requests.clear()
+	_seen_requests.clear()
+	_conversations = []
+	_contact_intents.clear()
+	_requests_changed()
 	_contact_loading = false
 	_contact_poll = 0.0
 	_buffered.clear()
@@ -944,7 +1191,11 @@ func clear_account() -> void:
 	_set_status("")
 	_status.hide()
 	_recipient_row.hide()
-	_inbox_picker.hide()
+	_request_row.hide()
+	_list_scroll.hide()
+	_clear_list()
+	_messages.show()
+	_refresh_private_view()
 	_update_send_state()
 
 func refresh_language() -> void:
@@ -957,6 +1208,9 @@ func refresh_language() -> void:
 	_recipient.tooltip_text = Words.text("private_recipient")
 	_close_private.tooltip_text = Words.text("close_private")
 	_requests_button.text = Words.text("requests", {"count": _requests.size()})
+	for button: Button in _request_row.get_children():
+		button.text = Words.text(str(button.name).to_lower())
+	_clear_list()
 	if _channel == "private" and _contacts.has(_recipient_id):
 		_recipient.text = Words.text("private_to", {"name": _contacts[_recipient_id]})
 	_on_inbox_changed(_manager.inbox_items(), _manager.unread_count())
@@ -1003,6 +1257,8 @@ func _set_status(message: String) -> void:
 func _message_key(data: Dictionary) -> String:
 	# Room chat and durable/system chat use independent database sequences.
 	var metadata: Variant = data.get("system_metadata")
+	if data.has("request_key"):
+		return "request:" + str(data.request_key)
 	if metadata is Dictionary and metadata.get("kind") == "battle_result":
 		return "result:" + str(metadata.get("event_id", data.get("id", "")))
 	var identifier: int = int(data.get("id", 0))
@@ -1011,10 +1267,20 @@ func _message_key(data: Dictionary) -> String:
 	return "room:%d:%d" % [int(data.room_id), identifier] if int(data.get("room_id", 0)) > 0 else "chat:%d" % identifier
 
 
+## The server sends UTC; the player reads the clock on the wall.
+static func local_time(timestamp: String) -> String:
+	if timestamp.length() < 16:
+		return ""
+	var bias: int = int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	var local: String = Time.get_datetime_string_from_unix_time(Time.get_unix_time_from_datetime_string(timestamp.substr(0, 19)) + bias)
+	var clock: String = local.substr(11, 5)
+	return clock if local.substr(0, 10) == Time.get_date_string_from_system() else "%s.%s %s" % [local.substr(8, 2), local.substr(5, 2), clock]
+
+
 func _render_timestamp(data: Dictionary) -> void:
 	var timestamp: String = str(data.get("created_at", ""))
 	var received: bool = timestamp.length() < 16
-	var clock: String = str(data.get("_client_received_time", "")).substr(0, 5) if received else timestamp.substr(11, 5)
+	var clock: String = str(data.get("_client_received_time", "")).substr(0, 5) if received else local_time(timestamp)
 	if clock.is_empty():
 		return
 	_messages.push_color(Color("82949e"))

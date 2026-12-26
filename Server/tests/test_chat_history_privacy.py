@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy import select
 
+from app.database.models.chat_contact import ContactPermission
 from app.database.models.models import ChatMessage
 from app.database.models.user import User
 from app.utils.jwt import create_access_token
@@ -82,6 +83,9 @@ async def test_private_socket_rejects_invalid_payloads_then_accepts_valid_messag
 
     (a, b, _), _ = conversations
     replies = []
+    # Archived messages are not consent: a fresh valid message needs it explicitly.
+    async_session.add(ContactPermission(low_id=min(a.id, b.id), high_id=max(a.id, b.id)))
+    await async_session.commit()
 
     class Socket:
         query_params = {"token": "test"}

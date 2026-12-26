@@ -1251,13 +1251,14 @@ Hand-maintained current-runtime addition; the generated schema/routes above rema
 | POST | `/chat/session` | Bearer auth; returns signed owner-bound `session`, committed integer `cursor`, `session_id`; new login creates a new boundary |
 | GET | `/chat/live` | Bearer auth; query `session`, `channel=general/trade/private`, nonnegative `after`; returns ascending canonical `items`, `cursor`, `has_more`, at most 200; private participant filter enforced before LIMIT |
 | GET | `/chat/live-inbox` | Bearer auth plus owner-bound session; unread private previews strictly after this session's floor |
+| GET | `/chat/conversations` | Bearer auth; the viewer's own private conversations, newest first: `user_id`, `nickname`, `latest_text`, `created_at`; at most 100 |
 | WS | `/ws/live` | Query access `token`, signed `session`, ordinary `channel`, `after`; invalid purpose/owner/channel rejected; current account and access expiry checked |
 
 Send frame: `{nonce: UUID, text: 1..2000 characters, to: positive recipient ID for private}`. Successful commit emits `{type: stored, id, nonce}`; rejected input emits `{type: error, text}`. Canonical message frames include durable ID/channel/sender/recipient/text/server timestamp/display fields; control `{type: cursor, cursor}` frames are not messages. Repeated identical UUID intent returns the same row; conflicting body/channel/recipient is rejected.
 
 Live delivery reads PostgreSQL in short transactions every 150 ms; SHARE table locks prevent a cursor from skipping lower allocated IDs still held by legacy insert transactions. Locks end before socket IO. This does not depend on an in-process connection dictionary or optional Redis. Only the one-process local topology was runtime-qualified; no multi-worker throughput claim is made.
 
-The Godot client retains per-channel cursors/cache within one authenticated session, deduplicates canonical IDs, recovers the initialization race and reconnect backlog, and reauthenticates on token renewal. Logout/new login clears account caches. Eight failed reconnect attempts expose an explicit same-UUID retry for unconfirmed sends. Input clears only after stored confirmation. Existing archived history records/routes remain intact and separate from default live chat; tactical room chat keeps its own membership-checked transport.
+The Godot client retains per-channel cursors/cache within one authenticated session, deduplicates canonical IDs, recovers the initialization race and reconnect backlog, and reauthenticates on token renewal. Logout/new login clears account caches. Eight failed reconnect attempts expose an explicit same-UUID retry for unconfirmed sends. Input clears only after stored confirmation. Public channels start afresh with each login. Private conversations do not: the client reads `/chat/inbox` (now with `created_at`), `/chat/conversations` and `/chat/private-history`, so messages stored while the player was away are announced after login and stay unread until opened; tactical room chat keeps its own membership-checked transport.
 
 Client presentation revision `raid_boss.vault_warden_v1` explicitly resolves only canonical `mvp_vault_warden` with its saved local Oscar key. Canonical content `mvp-vault-warden-r1`, frozen server snapshots, nonfatal/reward/respawn authorities and combat reach are unchanged. See `docs/closed-test` for measured live-path evidence and scope limits.
 
@@ -1404,7 +1405,10 @@ supported modes. An eligible stranger can submit one pending preview of at
 most 240 characters per pair. Requests are recipient-scoped, expire for
 visibility and acceptance after seven days, and have sender/recipient hourly
 limits and a one-day declined-request cooldown. A sender contacting a declined,
-blocked or otherwise unavailable target receives a neutral failure. Only the recipient
+blocked or otherwise unavailable target receives a neutral failure. The `sent`
+list of `GET /chat/contact-requests` returns the caller's own undelivered
+requests as `pending` or `not_accepted`; declined, blocked and expired requests
+are deliberately indistinguishable. Only the recipient
 may accept, decline or block a request. Acceptance adds symmetric permission
 and promotes the preview once into the ordinary private message/receipt
 tables. Both `/ws/live` and legacy `/ws/private` enforce the same block and
