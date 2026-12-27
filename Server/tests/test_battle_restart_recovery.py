@@ -108,12 +108,30 @@ async def battle(client, people, mode, *, bet=True):
             assert (await ready(client, room, headers)).status_code == 200
     job = (await ok(client.get(f"/battle/room/{room}", headers=a)))["execution"]["job_id"]
     if bet:
-        quote = await ok(client.get(f"/betting/fixed/jobs/{job}", headers=fan))
-        offer = next(o for o in quote["offers"] if o["market_type"] == "pvp_outcome")
-        await ok(client.post("/betting/fixed/tickets", headers=fan, json=dict(
-            offer_id=offer["id"], outcome="a", stake=100, expected_odds=offer["odds"]["a"],
-            odds_version=offer["odds_version"], request_key=str(uuid4()))))
+        await place_bet(client, fan, job)
     return room, job
+
+
+async def place_bet(client, fan, job):
+    """A spectator stakes 100 coins on team a; in a raid these are the raiders."""
+    quote = await ok(client.get(f"/betting/fixed/jobs/{job}", headers=fan))
+    offer = next(o for o in quote["offers"] if o["market_type"] == "pvp_outcome")
+    await ok(client.post("/betting/fixed/tickets", headers=fan, json=dict(
+        offer_id=offer["id"], outcome="a", stake=100, expected_odds=offer["odds"]["a"],
+        odds_version=offer["odds_version"], request_key=str(uuid4()))))
+
+
+async def raid(session, client, monkeypatch, worker):
+    """A frozen raid with a spectator's bet, and the limits it was frozen under."""
+    from tests.test_raid_combat_bridge import _admitted_raid
+    monkeypatch.setenv("FIXED_BETTING_WINDOW_SECONDS", "15")
+    fan, _ = await _player(session, "fan", 0)
+    linkage, job_id, hero = await _admitted_raid(session, client, monkeypatch, worker)
+    before = await books()
+    await place_bet(client, fan, job_id)
+    stored = (await job_row(job_id)).policy_json
+    policy = ExecutionPolicy(**{key: stored[key] for key in ExecutionPolicy.__dataclass_fields__ if key in stored})
+    return linkage.id, job_id, hero, policy, before
 
 
 async def open_window(job_id):
@@ -160,12 +178,21 @@ async def books():
         out = {"users": [tuple(row) for row in await db.execute(text(
             "SELECT id, balance, reserved FROM users ORDER BY id"))]}
         for table in ("fixed_bet_receipts", "currency_transactions", "wallet_postings", "battle_results",
-                      "hero_progress_events", "item_instances", "combat_execution_outbox", "chat_messages"):
+                      "hero_progress_events", "item_instances", "combat_execution_outbox", "chat_messages",
+                      "raid_reward_settlements", "raid_settlement_effects"):
             out[table] = await db.scalar(text(f"SELECT count(*) FROM {table}"))
         out["tickets"] = [tuple(row) for row in await db.execute(text(
             "SELECT id, state, payout FROM fixed_bet_tickets ORDER BY id"))]
         out["trust"] = await db.scalar(text("SELECT coalesce(sum(trust_points), 0) FROM hero_pair_trust"))
         return out
+
+
+async def raid_hero_is_free(hero):
+    from app.database.models.raid_canonical import RaidHeroReservation
+    async with AsyncSessionLocal() as db:
+        states = (await db.scalars(select(RaidHeroReservation.state).where(RaidHeroReservation.hero_id == hero))).all()
+        assert set(states) == {"RELEASED"}
+        assert await db.scalar(text("SELECT count(*) FROM hero_activity_claims WHERE hero_id=:hero"), {"hero": hero}) == 0
 
 
 async def cancelled_for_everyone(client, people, mode, room, before, code):
@@ -372,33 +399,74 @@ async def test_matchmaking_ticket_survives_a_new_version_and_new_limits(async_se
 
 
 async def test_raid_of_another_version_is_cancelled_once(async_session, test_client, monkeypatch):
-    from app.database.models.raid_canonical import RaidCombatLinkage, RaidHeroReservation
+    from app.database.models.raid_canonical import RaidCombatLinkage
     from app.services.raid_combat_bridge import RaidCombatBridgeService
-    from tests.test_raid_combat_bridge import _admitted_raid
     with other_server_version():
-        linkage, job_id, hero = await _admitted_raid(async_session, test_client, monkeypatch, "old-bridge")
-    fan, _ = await _player(async_session, "fan", 0)
-    offer = (await ok(test_client.get(f"/betting/fixed/jobs/{job_id}", headers=fan)))["offers"][0]
-    outcome, odds = next(iter(offer["odds"].items()))
-    before = await books()
-    await ok(test_client.post("/betting/fixed/tickets", headers=fan, json=dict(
-        offer_id=offer["id"], outcome=outcome, stake=100, expected_odds=odds,
-        odds_version=offer["odds_version"], request_key=str(uuid4()))))
-    policy = ExecutionPolicy(**{key: value for key, value in (await job_row(job_id)).policy_json.items()
-                                if key in ExecutionPolicy.__dataclass_fields__})
+        linkage_id, job_id, hero, policy, before = await raid(async_session, test_client, monkeypatch, "old-bridge")
     [job] = await restart(policy, job_id, seconds=60)
     assert (job.state, job.last_error) == ("TECHNICAL_CANCELLED", "EXECUTION_SOURCE_MISMATCH")
-    linkage_id = linkage.id
     for _ in range(2):
         async with AsyncSessionLocal() as db:
             await RaidCombatBridgeService(db, worker_id="new-bridge").run_once()
         async with AsyncSessionLocal() as db:
             row = await db.get(RaidCombatLinkage, linkage_id)
             assert (row.status, row.outcome) == ("FAILED_TERMINAL", "TECHNICAL_FAILURE")
-            states = (await db.scalars(select(RaidHeroReservation.state).where(RaidHeroReservation.hero_id == hero))).all()
-            assert set(states) == {"RELEASED"}
-            assert await db.scalar(text("SELECT count(*) FROM hero_activity_claims WHERE hero_id=:hero"), {"hero": hero}) == 0
             assert await db.scalar(text("SELECT count(*) FROM raid_reward_settlements")) == 0
+        await raid_hero_is_free(hero)
         after = await books()
         assert after["users"] == before["users"] and after["tickets"][-1][1:] == ("REFUNDED", 100)
         assert after["fixed_bet_receipts"] == before["fixed_bet_receipts"] + 2
+
+
+@pytest.mark.parametrize("moment", ["running", "computed"])
+async def test_interrupted_raid_finishes_and_pays_once(async_session, test_client, monkeypatch, moment):
+    """The server dies during a raid. The next one ends it the same way and pays for it once."""
+    from app.database.models.raid_canonical import RaidCombatLinkage
+    from app.services.raid_combat_bridge import RaidCombatBridgeService
+    from app.services.raid_settlement_worker import RaidSettlementWorkerService
+    monkeypatch.setattr(settings, "RAID_SETTLEMENT_ENABLED", True)
+    monkeypatch.setattr(settings, "RAID_SETTLEMENT_WORKER_ENABLED", True)
+    monkeypatch.setattr(settings, "BATTLE_EXECUTION_LEASE_SECONDS", 60)
+    linkage_id, job_id, hero, policy, before = await raid(async_session, test_client, monkeypatch, "stopped-bridge")
+    lease = await claimed(policy, job_id)
+    await call(policy, "start", lease)
+    battle_input = await call(policy, "load_payload", lease)
+    work = asyncio.ensure_future(asyncio.to_thread(execute, battle_input, secret=lease.secret))
+    while moment == "computed" and not work.done():
+        await call(policy, "heartbeat", lease)  # a live server keeps its battle, however slow it is
+        await asyncio.wait({work}, timeout=policy.heartbeat_seconds)
+    artifact, _ = await work
+    if moment == "computed":
+        await call(policy, "stage", lease, artifact)
+
+    async def raid_workers():
+        """One pass of both: end the raid whose battle is over, then pay for it."""
+        async with AsyncSessionLocal() as db:
+            await RaidCombatBridgeService(db, worker_id="new-bridge").run_once()
+        async with AsyncSessionLocal() as db:
+            await RaidSettlementWorkerService(db, worker_id="new-cashier").run_once()
+        async with AsyncSessionLocal() as db:
+            return await db.get(RaidCombatLinkage, linkage_id)
+    assert (await raid_workers()).status == "IN_PROGRESS"
+    await lease_ends(job_id)
+    [job] = await restart(policy, job_id)
+    assert (job.state, job.attempt_count, job.artifact_checksum) == (
+        "COMPLETED", 2, checksum(artifact["body"])), job.last_error
+    ended = await raid_workers()
+    assert (ended.status, ended.outcome) == ("COMPLETED", "RAIDERS_VICTORY")
+    await raid_hero_is_free(hero)
+    paid = await books()
+    async with AsyncSessionLocal() as db:
+        raider = await db.scalar(text("SELECT owner_id FROM heroes WHERE id=:hero"), {"hero": hero})
+    start = {row[0]: row[1:] for row in before["users"]}
+    changed = {uid: (balance - start[uid][0], reserved - start[uid][1])
+               for uid, balance, reserved in paid["users"] if (balance, reserved) != start[uid]}
+    # Exact sums: a second payment of either kind changes them.
+    assert changed.pop(raider, None) == (100, 0), "the raid pays its only raider 100 coins"
+    assert list(changed.values()) == [(80, 0)], "100 coins staked at 1.80 return 180"
+    assert paid["tickets"][-1][1:] == ("WON", 180)
+    assert paid["raid_settlement_effects"] == before["raid_settlement_effects"] + 1
+    assert paid["fixed_bet_receipts"] == before["fixed_bet_receipts"] + 2
+    await restart(policy, job_id)
+    await raid_workers()
+    assert await books() == paid, "another start pays nothing again"
