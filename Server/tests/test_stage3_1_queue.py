@@ -282,6 +282,19 @@ def bench_policy():
         max_runtime_seconds=settings.BATTLE_EXECUTION_MAX_RUNTIME_SECONDS)
 
 
+def hold_import(monkeypatch):
+    # A quick computer imports before the match is due. The block then starts,
+    # and a block which has begun is never preempted. So drop the answer of the
+    # real import. The child says nothing more without work: the worker keeps
+    # reading its pipe, as during a longer import, until it gives the slot up.
+    from app.services.battle_execution import training_worker
+    receive=training_worker._frame
+    async def frame(stream):
+        reply=await receive(stream)
+        return await receive(stream) if reply.get("prepared") else reply
+    monkeypatch.setattr(training_worker,"_frame",frame)
+
+
 async def _bench_case(mode,number,async_session,test_client,monkeypatch,native):
     from app.services.battle_execution.dispatcher import Dispatcher
     from app.services.battle_execution.database import DatabaseTarget
@@ -327,6 +340,7 @@ async def _bench_case(mode,number,async_session,test_client,monkeypatch,native):
                     from combat_execution_jobs where job_id=:job"""),dict(job=job.job_id,lead=advance))
         await wait_deadline(lead)
         if mixed and lead:
+            hold_import(monkeypatch)
             task=asyncio.create_task(practice._work(block))
             await wait_deadline(0)
         start=time.perf_counter()
@@ -337,8 +351,14 @@ async def _bench_case(mode,number,async_session,test_client,monkeypatch,native):
         if mixed:
             if task is None:
                 task=asyncio.create_task(practice._work(block))
-            await task
+            # The worker looks for a due match every 0.4 s. Without a limit, one
+            # which ignores it would wait half an hour for the held import.
+            await asyncio.wait_for(task,60)
             assert practice.process is None and practice.metrics["yields"]==1,practice.metrics
+            if lead:
+                # The slot was given up during the import, not before or after it.
+                assert practice.metrics["launches"]==1,practice.metrics
+                assert practice.metrics["imports_s"]==practice.metrics["blocks"]==0,practice.metrics
             assert await practice._claim() is None
         record["handoff_s"]=time.perf_counter()-start
         record["host_before_battle"]=dispatch.host_group.sample()
