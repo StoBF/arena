@@ -114,8 +114,11 @@ class ExecutionStore:
         if row is None:
             raise ExecutionError("EXECUTION_SCHEMA_UNAVAILABLE", "admission mutex")
         if row.policy_checksum != self.policy.sha256:
-            if row.policy_checksum is not None and await self._count((*PENDING, *ACTIVE, "RECOVERY_BLOCKED")):
-                raise ExecutionError("EXECUTION_POLICY_MISMATCH", "global policy can rotate only when idle")
+            # Only a leased battle can belong to a dispatcher that still runs under
+            # the previous limits. Waiting jobs survive a restart with new limits
+            # and keep their own frozen ceilings; see _limit.
+            if row.policy_checksum is not None and await self._count(ACTIVE):
+                raise ExecutionError("EXECUTION_POLICY_MISMATCH", "global policy can rotate only without leased battles")
             row.policy_checksum, row.policy_json = self.policy.sha256, self.policy.as_dict()
             await self.session.flush()
 
@@ -294,10 +297,9 @@ class ExecutionStore:
                 raise ExecutionError("EXECUTION_ADMISSION_REJECTED", "candidate changed under lock")
             now = await self._now()
             if job.source_sha256 != source_sha256:
-                await self._transition(job, "RECOVERY_BLOCKED", now, "EXECUTION_SOURCE_MISMATCH")
-                from app.services.fixed_betting import FixedBettingService
-                await FixedBettingService(self.session).settle(job, refund_reason="RECOVERY_BLOCKED")
-                await self.session.flush()
+                # Another server version must never compute this battle, and the
+                # version that froze it is gone: no winner, heroes and bets return.
+                await self._cancel_or_quarantine(job, now, "EXECUTION_SOURCE_MISMATCH")
                 continue
             self._identity(job)
             if (now - job.created_at).total_seconds() >= self._limit(job, "max_job_age_seconds") or (
@@ -675,16 +677,12 @@ class ExecutionStore:
         await self._cancel(job, await self._now(), "MATCH_ABANDONED")
         return job
 
-    async def fail(self, lease, code, *, retryable=True, recovery_blocked=False):
+    async def fail(self, lease, code, *, retryable=True):
         job = await self._locked(lease)
         original_expiry = job.lease_expires_at
         now = await self._now()
         code = str(code)[:128]
-        if recovery_blocked:
-            await self._transition(job, "RECOVERY_BLOCKED", now, code)
-            from app.services.fixed_betting import FixedBettingService
-            await FixedBettingService(self.session).settle(job, refund_reason="RECOVERY_BLOCKED")
-        elif retryable and job.attempt_count < self._limit(job, "max_attempts"):
+        if retryable and job.attempt_count < self._limit(job, "max_attempts"):
             await self._transition(job, "RETRY_PENDING", now, code)
             job.queued_at = now
         else:
@@ -715,6 +713,9 @@ class ExecutionStore:
             and_(job_type.state.in_(ACTIVE), job_type.started_at.is_not(None),
                  elapsed_limit(job_type.started_at, "max_runtime_seconds")),
             and_(job_type.state.in_(ACTIVE), job_type.lease_expires_at <= db_now),
+            # Left by server versions that blocked such battles and kept the
+            # heroes. Integrity conflicts are excluded below.
+            job_type.state == "RECOVERY_BLOCKED",
         )
         jobs = (await self.session.scalars(select(CombatExecutionJob).where(
             CombatExecutionJob.state.in_((*ACTIVE, *PENDING, "RECOVERY_BLOCKED")),
@@ -728,9 +729,12 @@ class ExecutionStore:
             queue_aged = job.state in PENDING and (now-job.queued_at).total_seconds() >= self._limit(job, "max_queue_age_seconds")
             runtime = job.state in ACTIVE and job.started_at is not None and (now-job.started_at).total_seconds() >= self._limit(job, "max_runtime_seconds")
             expired = job.state in ACTIVE and job.lease_expires_at <= now
-            if not (aged or queue_aged or runtime or expired):
+            blocked = job.state == "RECOVERY_BLOCKED"
+            if not (aged or queue_aged or runtime or expired or blocked):
                 continue
-            if aged or queue_aged or job.attempt_count >= self._limit(job, "max_attempts"):
+            if blocked:
+                await self._cancel_or_quarantine(job, now, job.last_error or "EXECUTION_RECOVERY_BLOCKED")
+            elif aged or queue_aged or job.attempt_count >= self._limit(job, "max_attempts"):
                 await self._cancel_or_quarantine(job, now, "EXECUTION_AGE_EXHAUSTED" if aged or queue_aged else "EXECUTION_ATTEMPTS_EXHAUSTED")
             else:
                 await self._transition(job, "RETRY_PENDING", now, "EXECUTION_RUNTIME_EXHAUSTED" if runtime else "EXECUTION_LEASE_EXPIRED")

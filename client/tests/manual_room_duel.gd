@@ -160,7 +160,7 @@ func snapshot() -> Dictionary:
 	out["selected"] = arena.call("_selected_room_hero_ids")
 	var feedback: Label = arena.get("_arena_feedback")
 	out["feedback"] = feedback.text if feedback.is_visible_in_tree() else ""
-	for key in ["RoomStatusLabel", "ReadyBtn", "JoinRoomBtn", "CreateRoomBtn", "LeaveRoomBtn", "BackToArenaBtn", "ResultTitle", "ArenaSkipReplay"]:
+	for key in ["RoomStatusLabel", "ReadyBtn", "JoinRoomBtn", "CreateRoomBtn", "LeaveRoomBtn", "BackToArenaBtn", "ResultTitle", "BattleResultSummary", "ArenaSkipReplay"]:
 		var control := find_control(key)
 		if control != null and control.is_visible_in_tree():
 			out[key] = {"text": control.get("text"), "tip": control.tooltip_text, "disabled": control is BaseButton and control.disabled}

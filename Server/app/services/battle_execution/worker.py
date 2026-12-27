@@ -144,9 +144,11 @@ async def _run_attempt(config, *, lifecycle_hook=None):
         return result
     except (Exception, InfrastructureAbort) as exc:
         code = getattr(exc, "code", str(exc) if isinstance(exc, InfrastructureAbort) else "EXECUTION_WORKER_FAILURE")
-        blocked = code in {"EXECUTION_SOURCE_MISMATCH", "EXECUTION_PREFIX_MISMATCH"}
+        # Another attempt under changed code or a diverging prefix cannot give the
+        # same battle, so it is cancelled instead of retried.
+        hopeless = code in {"EXECUTION_SOURCE_MISMATCH", "EXECUTION_PREFIX_MISMATCH"}
         try:
-            await operation("fail", code, retryable=not blocked, recovery_blocked=blocked)
+            await operation("fail", code, retryable=not hopeless)
         except Exception:
             # A stale attempt cannot change the durable fate. Reaper owns it.
             pass

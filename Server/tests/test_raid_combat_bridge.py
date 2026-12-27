@@ -104,14 +104,13 @@ async def test_raid_bridge_rejects_missing_boss(async_session, test_user, monkey
     assert exc.value.code == "RAID_BOSS_DEFINITION_MISSING"
 
 
-async def _committed_package(db, client, monkeypatch, worker):
-    """Stop at a real durable boundary: Combat committed, Raid not yet finalized."""
+async def _admitted_raid(db, client, monkeypatch, worker):
+    """An ordinary Raid whose battle is frozen in the shared queue, not yet fought."""
     from app.database.models.combat_execution import CombatExecutionJob
     from app.database.session import AsyncSessionLocal
     from app.services.raid_lifecycle import ActorContext, RaidRoomService
     from tests.test_raid_lifecycle import admin
     from tests.test_stage2_consent import view, vote
-    from tests.test_stage2_journey import run_job
     from tests.test_stage2_profiles import healthy
 
     if db.bind.dialect.name != "postgresql":
@@ -158,6 +157,14 @@ async def _committed_package(db, client, monkeypatch, worker):
         job_id = await reader.scalar(select(CombatExecutionJob.job_id).where(
             CombatExecutionJob.battle_uuid == admitted.combat_battle_uuid))
         assert job_id
+    return link, job_id, hid
+
+
+async def _committed_package(db, client, monkeypatch, worker):
+    """Stop at a real durable boundary: Combat committed, Raid not yet finalized."""
+    from tests.test_stage2_journey import run_job
+
+    link, job_id, hid = await _admitted_raid(db, client, monkeypatch, worker)
     payload, _ = await run_job(job_id, handoff=False)
     assert payload["physical_sources"][0]["hero_id"] == hid
     assert "arena_policy" not in payload

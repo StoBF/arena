@@ -138,6 +138,19 @@ func _arena_apply_terminal(arena: Variant) -> void:
 	_check(arena._result_title.text == "BATTLE INTERRUPTED", "technical null winner is not shown as draw")
 	_check(not arena._result_details.text.contains("999") and not arena._result_details.text.contains("draw"), "technical result suppresses combat reward and draw summary")
 	_check(arena._result_details.text.contains("verified part"), "recovery replay described as partial")
+	arena._result_summary = Label.new()
+	arena._render_result_details({}, [])
+	_check(arena._result_summary.text.contains("could not finish"), "ordinary cancellation keeps its explanation")
+	var updated := _status("TECHNICAL_CANCELLED", 5)
+	updated.error_code = "EXECUTION_SOURCE_MISMATCH"
+	var cancelled_status: Variant = arena._execution_status
+	arena._execution_status = Status.new()
+	_check(arena._execution_status.accept(updated, 7).applied, "cancellation after a server update accepted")
+	arena._render_result_details({}, [])
+	_check(arena._result_summary.text.contains("server was updated") and arena._result_summary.text.contains("bets were returned"), "server update is explained to the player")
+	arena._result_summary.free()
+	arena._result_summary = null
+	arena._execution_status = cancelled_status
 	arena._render_result_details({}, ["invented final HP"])
 	_check(not arena._result_details.text.contains("final HP"), "partial checkpoint cannot become final-state summary")
 	arena._handle_room_cancelled("late_legacy")

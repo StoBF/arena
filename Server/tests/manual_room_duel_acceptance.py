@@ -57,11 +57,13 @@ class Client:
         part.write_text(json.dumps(dict(do=what, **arguments)), encoding="utf-8")
         part.replace(command)
         deadline = time.monotonic() + 120
-        while not answer.exists():
-            if self.process.poll() is not None or time.monotonic() > deadline:
-                raise RuntimeError(f"client {self.side} stopped answering, exit={self.process.poll()}")
+        while True:
+            try:
+                return json.loads(answer.read_text(encoding="utf-8"))
+            except (FileNotFoundError, PermissionError):  # Not written yet, or Windows still holds it.
+                if self.process.poll() is not None or time.monotonic() > deadline:
+                    raise RuntimeError(f"client {self.side} stopped answering, exit={self.process.poll()}") from None
             time.sleep(.05)
-        return json.loads(answer.read_text(encoding="utf-8"))
 
     def state(self):
         return self.send("state")

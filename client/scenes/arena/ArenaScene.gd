@@ -1641,11 +1641,17 @@ func _render_result_details(result: Dictionary, final_state_lines: Array) -> voi
 	if _result_summary != null:
 		if _execution_status.technical_cancelled():
 			_result_title.add_theme_color_override("font_color", Palette.GOLD)
-			_result_summary.text = _ui_copy(
-				"The server could not finish this battle. No winner or rewards were assigned. Check your heroes, then return to the arena to try again.",
-				"Сервер не зміг завершити цей бій. Переможця й нагород не визначено. Перевірте стан героїв і поверніться на Арену, щоб повторити спробу.",
-				"Serwer nie mógł zakończyć bitwy. Nie przyznano zwycięstwa ani nagród. Sprawdź bohaterów i wróć na arenę, aby spróbować ponownie.")
 			var code: Variant = _execution_status.snapshot().get("error_code")
+			if code is String and code == "EXECUTION_SOURCE_MISMATCH":
+				_result_summary.text = _ui_copy(
+					"The server was updated during this battle, so the battle was cancelled. There is no winner. Your heroes are free again and all bets were returned. You can start a new battle.",
+					"Сервер оновили під час цього бою, тому бій скасовано. Переможця немає. Ваші герої знову вільні, усі ставки повернено. Можна починати новий бій.",
+					"Serwer został zaktualizowany podczas tej bitwy, dlatego ją anulowano. Nie ma zwycięzcy. Twoi bohaterowie są znów wolni, a wszystkie zakłady zwrócono. Możesz rozpocząć nową bitwę.")
+			else:
+				_result_summary.text = _ui_copy(
+					"The server could not finish this battle. No winner or rewards were assigned. Check your heroes, then return to the arena to try again.",
+					"Сервер не зміг завершити цей бій. Переможця й нагород не визначено. Перевірте стан героїв і поверніться на Арену, щоб повторити спробу.",
+					"Serwer nie mógł zakończyć bitwy. Nie przyznano zwycięstwa ani nagród. Sprawdź bohaterów i wróć na arenę, aby spróbować ponownie.")
 			if code is String and not code.is_empty():
 				_result_details.text += "\n" + _ui_copy("Diagnostic code: ", "Код діагностики: ", "Kod diagnostyczny: ") + code
 		else:

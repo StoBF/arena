@@ -23,6 +23,10 @@ logger = logging.getLogger(__name__)
 PERMANENT_ADMISSION_ERRORS = frozenset({"EXECUTION_CONSENT_REQUIRED", "EXECUTION_SNAPSHOT_REJECTED", "INVALID_EXECUTION_INPUT",
     "UNSUPPORTED_EXECUTION_INPUT", "EXECUTION_INPUT_BUDGET", "EXECUTION_IDEMPOTENCY_CONFLICT",
     "MVP_REWARD_POLICY_REJECTED", "EXECUTION_AUTHORITY_DISABLED"})
+# The room keeps its heroes and a later sweep submits it. A policy mismatch ends
+# when the battle interrupted under the previous limits gives up its lease.
+TEMPORARY_ADMISSION_ERRORS = frozenset({"QUEUE_FULL", "EXECUTION_QUEUE_FULL", "EXECUTION_ADMISSION_FULL",
+    "EXECUTION_POLICY_MISMATCH"})
 
 
 def policy_from_request(request, mode=None) -> ExecutionPolicy:
@@ -103,7 +107,12 @@ async def bind_room(session: AsyncSession, room: BattleRoom, policy: ExecutionPo
     binding = await binding_for_room(session, room.id)
     if binding is not None:
         if binding.policy_checksum != policy.sha256:
-            raise HTTPException(409, detail={"code": "EXECUTION_POLICY_MISMATCH"})
+            if binding.job_id is not None or not policy.enabled:
+                raise HTTPException(409, detail={"code": "EXECUTION_POLICY_MISMATCH"})
+            # Nothing is frozen yet: a room opened before a restart with new
+            # limits simply continues under the current ones.
+            binding.policy_checksum = policy.sha256
+            await session.flush()
         return binding
     if not policy.enabled:
         raise HTTPException(503, detail={"code": "EXECUTION_DISABLED"})
@@ -241,7 +250,7 @@ async def admit_automatic_duel(db: AsyncSession, room: BattleRoom, policy: Execu
             async with db.begin_nested():
                 await submit_locked_room(db, room, policy)
         except ExecutionError as exc:
-            if exc.code not in {"QUEUE_FULL", "EXECUTION_QUEUE_FULL", "EXECUTION_ADMISSION_FULL"}:
+            if exc.code not in TEMPORARY_ADMISSION_ERRORS:
                 raise HTTPException(409, detail={"code": exc.code, "message": exc.detail}) from exc
             await db.refresh(room)
             binding = await binding_for_room(db,room.id)
@@ -318,7 +327,6 @@ async def sweep_due_planning(session: AsyncSession, policy: ExecutionPolicy, *, 
         select(BattleRoom).join(ExecutionRoomBinding, ExecutionRoomBinding.room_id == BattleRoom.id)
         .where(BattleRoom.status == BattleRoomStatus.planning,
                ExecutionRoomBinding.job_id.is_(None),
-               ExecutionRoomBinding.policy_checksum == policy.sha256,
                or_(ExecutionRoomBinding.admission_error_code.is_(None),
                    ExecutionRoomBinding.admission_error_code.in_(("EXECUTION_AUTHORITY_DISABLED","EXECUTION_QUEUE_FULL"))),
                or_(BattleRoom.planning_ends_at <= now, all_ready))
@@ -348,7 +356,7 @@ async def sweep_due_planning(session: AsyncSession, policy: ExecutionPolicy, *, 
                     logger.warning("execution.planning_admission_blocked room_id=%s code=%s", room_id, exc.code)
                     notifications.append({"event": "battle_execution_admission_blocked", "room_id": room_id,
                                           "execution_admission_error": exc.code})
-            elif exc.code in {"QUEUE_FULL", "EXECUTION_QUEUE_FULL", "EXECUTION_ADMISSION_FULL"}:
+            elif exc.code in TEMPORARY_ADMISSION_ERRORS:
                 binding = await binding_for_room(session,room_id)
                 binding.admission_error_code = "EXECUTION_QUEUE_FULL"
             else:
