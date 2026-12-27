@@ -1,10 +1,6 @@
 import pytest
-import asyncio
 from decimal import Decimal
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker
-from app.database.session import Base
-from app.database.models.models import Item, Stash, Auction, AuctionLot, Bid, AutoBid
+from app.database.models.models import AuctionOutbox, Item, ItemInstance, Stash, AuctionLot
 from app.database.models.user import User
 from app.database.models.hero import Hero
 from app.services.auction import AuctionService
@@ -12,46 +8,29 @@ from app.services.auction_lot import AuctionLotService
 from app.services.bid import BidService
 from datetime import datetime, timedelta
 from fastapi import HTTPException
+from sqlalchemy import select
+from tests.test_mvp_physical_trading import setup as physical_listing
 
-DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
-@pytest.fixture(scope="module")
-def event_loop():
-    loop = asyncio.get_event_loop()
-    yield loop
+@pytest.fixture
+def db(async_session):
+    """The disposable PostgreSQL of this test run."""
+    return async_session
 
-@pytest.fixture(scope="module")
-async def db():
-    engine = create_async_engine(DATABASE_URL, echo=False)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    async with async_session() as session:
-        yield session
-    await engine.dispose()
+
+async def announced(db, auction_id):
+    """Item auctions announce a change through a durable row of the same transaction."""
+    return list(await db.scalars(select(AuctionOutbox.event_type).where(
+        AuctionOutbox.auction_id == auction_id).order_by(AuctionOutbox.id)))
+
 
 @pytest.mark.asyncio
 async def test_create_auction_and_bid(db):
-    # verify bidding emits cache invalidation
-    from app.core.events import subscribe, clear_subscribers
-    events = []
-    async def h(k):
-        events.append(k)
-    clear_subscribers()
-    subscribe("cache_invalidate", h)
-
     user1 = User(username="seller", email="seller@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
-    user2 = User(username="buyer", email="buyer@example.com", balance=Decimal("2000"), reserved=Decimal("0"))
-    db.add_all([user1, user2])
-    await db.commit()
-    await db.refresh(user1)
-    await db.refresh(user2)
     item = Item(name="Quantum Core", description="", type="resource", slot_type="gadget")
-    db.add(item)
+    db.add_all([user1, item])
     await db.commit()
-    await db.refresh(item)
-    stash = Stash(user_id=user1.id, item_id=item.id, quantity=5)
-    db.add(stash)
+    db.add(Stash(user_id=user1.id, item_id=item.id, quantity=5))
     await db.commit()
     service = AuctionService(db)
     auction = await service.create_auction(seller_id=user1.id, item_id=item.id, start_price=Decimal("100"), duration=1, quantity=3)
@@ -60,25 +39,33 @@ async def test_create_auction_and_bid(db):
     long_auction = await service.create_auction(seller_id=user1.id, item_id=item.id, start_price=Decimal("100"), duration=48, quantity=1)
     max_span = long_auction.end_time - long_auction.created_at
     assert max_span <= timedelta(hours=24)
-    # Ставка
+    # A stash lot names no physical item, so it takes no new bids.
     bid_service = BidService(db)
-    events.clear()  # clear events accumulated from auction creations above
-    bid = await bid_service.place_bid(bidder_id=user2.id, auction_id=auction.id, amount=Decimal("150"))
+    buyer = User(username="buyer", email="buyer@example.com", balance=Decimal("2000"), reserved=Decimal("0"))
+    db.add(buyer)
+    await db.commit()
+    with pytest.raises(HTTPException) as retired:
+        await bid_service.place_bid(bidder_id=buyer.id, auction_id=auction.id, amount=Decimal("150"))
+    assert retired.value.detail["code"] == "LEGACY_AUCTION_BID_RETIRED"
+    await db.rollback()
+
+    # Ставка на конкретний предмет
+    ids = await physical_listing(db)
+    bid = await bid_service.place_bid(bidder_id=ids["buyer"], auction_id=ids["auction"], amount=Decimal("150"))
     assert bid.amount == Decimal("150")
-    assert events == ["auctions:active*"]
-    events.clear()
+    assert await announced(db, ids["auction"]) == ["AUCTION_LISTED", "BID_PLACED"]
     # Закриття аукціону
-    closed = await service.close_auction(auction.id)
-    # status changed to the enum value FINISHED
-    assert closed.status == "finished"
+    closed = await service.close_auction(ids["auction"])
+    await db.commit()
+    assert (closed.status, closed.winner_id) == ("sold", ids["buyer"])
     # Перевірка передачі предмета
-    stash_buyer = await db.get(Stash, 1)
-    assert stash_buyer is not None
+    instance = await db.get(ItemInstance, ids["instance"], populate_existing=True)
+    assert instance.owner_user_id == ids["buyer"]
     # Перевірка балансу
-    await db.refresh(user2)
-    await db.refresh(user1)
-    assert user2.reserved == Decimal("0")
-    assert user1.balance > Decimal("1000")
+    seller = await db.get(User, ids["seller"], populate_existing=True)
+    buyer = await db.get(User, ids["buyer"], populate_existing=True)
+    assert (seller.balance, seller.reserved) == (Decimal("1150"), Decimal("0"))
+    assert (buyer.balance, buyer.reserved) == (Decimal("850"), Decimal("0"))
 
 @pytest.mark.asyncio
 async def test_auctionlot_and_bid(db):
@@ -99,6 +86,7 @@ async def test_auctionlot_and_bid(db):
     db.add(hero)
     await db.commit()
     await db.refresh(hero)
+    await db.commit()  # The service announces only a transaction it commits itself.
     service = AuctionLotService(db)
     lot = await service.create_auction_lot(hero_id=hero.id, seller_id=user1.id, starting_price=Decimal("500"), duration=1)
     assert lot.hero_id == hero.id
@@ -131,50 +119,26 @@ async def test_auctionlot_and_bid(db):
 
 @pytest.mark.asyncio
 async def test_autobid(db):
-    user1 = User(username="auto1", email="auto1@example.com", balance=Decimal("5000"), reserved=Decimal("0"))
-    user2 = User(username="auto2", email="auto2@example.com", balance=Decimal("5000"), reserved=Decimal("0"))
-    db.add_all([user1, user2])
+    ids = await physical_listing(db)
+    autobid1 = await BidService(db).set_auto_bid(user_id=ids["buyer"], auction_id=ids["auction"], max_amount=Decimal("900"))
     await db.commit()
-    await db.refresh(user1)
-    await db.refresh(user2)
-    item = Item(name="NanoCell", description="", type="resource", slot_type="gadget")
-    db.add(item)
-    await db.commit()
-    await db.refresh(item)
-    stash = Stash(user_id=user1.id, item_id=item.id, quantity=2)
-    db.add(stash)
-    await db.commit()
-    service = AuctionService(db)
-    auction = await service.create_auction(seller_id=user1.id, item_id=item.id, start_price=Decimal("100"), duration=1, quantity=1)
-    bid_service = BidService(db)
-    autobid1 = await bid_service.set_auto_bid(user_id=user2.id, auction_id=auction.id, max_amount=Decimal("1000"))
-    assert autobid1.max_amount == Decimal("1000")
-    # (Тут можна додати логіку proxy-bid, якщо реалізовано)
+    assert autobid1.max_amount == Decimal("900")
+    # The proxy bids the smallest step at once and holds the rest of its maximum.
+    buyer = await db.get(User, ids["buyer"], populate_existing=True)
+    assert (buyer.balance, buyer.reserved) == (Decimal("1000"), Decimal("900"))
 
 @pytest.mark.asyncio
 async def test_bid_edge_cases(db):
-    user1 = User(username="fail1", email="fail1@example.com", balance=Decimal("100"), reserved=Decimal("0"))
-    user2 = User(username="fail2", email="fail2@example.com", balance=Decimal("100"), reserved=Decimal("0"))
-    db.add_all([user1, user2])
-    await db.commit()
-    await db.refresh(user1)
-    await db.refresh(user2)
-    item = Item(name="FailItem", description="", type="resource", slot_type="gadget")
-    db.add(item)
-    await db.commit()
-    await db.refresh(item)
-    stash = Stash(user_id=user1.id, item_id=item.id, quantity=1)
-    db.add(stash)
-    await db.commit()
-    service = AuctionService(db)
-    auction = await service.create_auction(seller_id=user1.id, item_id=item.id, start_price=Decimal("100"), duration=1, quantity=1)
+    ids = await physical_listing(db)
     bid_service = BidService(db)
     # Недостатньо коштів
-    with pytest.raises(HTTPException):
-        await bid_service.place_bid(bidder_id=user2.id, auction_id=auction.id, amount=Decimal("200"))
+    with pytest.raises(HTTPException) as poor:
+        await bid_service.place_bid(bidder_id=ids["buyer"], auction_id=ids["auction"], amount=Decimal("1000.01"))
     # Не можна ставити на свій лот
-    with pytest.raises(HTTPException):
-        await bid_service.place_bid(bidder_id=user1.id, auction_id=auction.id, amount=Decimal("110")) 
+    assert poor.value.detail["code"] == "INSUFFICIENT_AVAILABLE_BALANCE"
+    with pytest.raises(HTTPException) as own:
+        await bid_service.place_bid(bidder_id=ids["seller"], auction_id=ids["auction"], amount=Decimal("110"))
+    assert own.value.detail["code"] == "AUCTION_SELLER_CANNOT_BID"
 
 @pytest.mark.asyncio
 async def test_cache_event_emitted(db):
@@ -216,27 +180,21 @@ async def test_cache_event_emitted(db):
     await db.refresh(item)
     stash = Stash(user_id=user.id, item_id=item.id, quantity=1)
     db.add(stash)
-    await db.commit()
+    await db.commit()  # The service announces only a transaction it commits itself.
 
     service = AuctionService(db)
     auction = await service.create_auction(seller_id=user.id, item_id=item.id, start_price=Decimal("10"), duration=1, quantity=1)
     assert keys == ["auctions:active*"]
     keys.clear()
 
-    # cancelling should also emit
+    # cancelling is announced by a durable row
     await service.cancel_auction(auction.id, seller_id=user.id)
-    assert keys == ["auctions:active*"]
-    assert cache_store == {}  # cache should be invalidated
-    keys.clear()
+    assert await announced(db, auction.id) == ["LEGACY_CLOSED"]
 
-    # closing finished auction should emit (we need a fresh one)
+    # and so is closing (we need a fresh one)
     auction2 = await service.create_auction(seller_id=user.id, item_id=item.id, start_price=Decimal("5"), duration=1, quantity=1)
-    # ignore cache event from creation of auction2
-    keys.clear()
     await service.close_auction(auction2.id)
-    assert keys == ["auctions:active*"]
-    assert cache_store == {}
-    keys.clear()
+    assert await announced(db, auction2.id) == ["LEGACY_CLOSED"]
 
     # hero lot operations via AuctionLotService
     lot_service = AuctionLotService(db)
@@ -244,6 +202,8 @@ async def test_cache_event_emitted(db):
     db.add(hero)
     await db.commit()
     await db.refresh(hero)
+    await db.commit()
+    keys.clear()
 
     lot = await lot_service.create_auction_lot(hero_id=hero.id, seller_id=user.id, starting_price=Decimal("20"), duration=1)
     assert keys == ["auctions:active*", "auctions:active_lots*"]
@@ -381,6 +341,7 @@ async def test_relist_after_buyout_three_rows(db):
         seller_id=user2.id,
         starting_price=Decimal("20"),
         duration=1,
+        expected_owner_epoch=hero.owner_epoch,  # Changed by the sale.
     )
     assert lot2.hero_id == hero.id
     assert lot2.seller_id == user2.id
@@ -388,32 +349,16 @@ async def test_relist_after_buyout_three_rows(db):
 
 @pytest.mark.asyncio
 async def test_bid_idempotency(db):
-    user1 = User(username="seller2", email="seller2@example.com", balance=Decimal("1000"), reserved=Decimal("0"))
-    user2 = User(username="buyer2", email="buyer2@example.com", balance=Decimal("2000"), reserved=Decimal("0"))
-    db.add_all([user1, user2])
-    await db.commit()
-    await db.refresh(user1)
-    await db.refresh(user2)
-    item = Item(name="Item2", description="", type="resource", slot_type="gadget")
-    db.add(item)
-    await db.commit()
-    await db.refresh(item)
-    stash = Stash(user_id=user1.id, item_id=item.id, quantity=1)
-    db.add(stash)
-    await db.commit()
-
-    auction_svc = AuctionService(db)
-    auction = await auction_svc.create_auction(seller_id=user1.id, item_id=item.id, start_price=Decimal("50"), duration=1, quantity=1)
+    ids = await physical_listing(db)
     bid_svc = BidService(db)
     req_id = "abc-123"
-    bid1 = await bid_svc.place_bid(bidder_id=user2.id, auction_id=auction.id, amount=Decimal("60"), request_id=req_id)
+    bid1 = await bid_svc.place_bid(bidder_id=ids["buyer"], auction_id=ids["auction"], amount=Decimal("60"), request_id=req_id)
     # repeat with same request_id should return same object
-    bid2 = await bid_svc.place_bid(bidder_id=user2.id, auction_id=auction.id, amount=Decimal("60"), request_id=req_id)
+    bid2 = await bid_svc.place_bid(bidder_id=ids["buyer"], auction_id=ids["auction"], amount=Decimal("60"), request_id=req_id)
     assert bid1.id == bid2.id
-    # and user2 reserved should only reflect single bid
-    await db.refresh(user2)
-    assert user2.reserved == Decimal("60")
-
+    # and the buyer's reserve should only reflect a single bid
+    buyer = await db.get(User, ids["buyer"], populate_existing=True)
+    assert buyer.reserved == Decimal("60")
 
 @pytest.mark.asyncio
 async def test_buyout_transfers_hero_and_balances(db):

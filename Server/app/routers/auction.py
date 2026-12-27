@@ -30,6 +30,7 @@ from app.database.session import get_session
 from app.auth import get_current_user_info, require_current_operator
 from app.core.redis_cache import redis_cache
 from app.core.market_money import finite_market_json
+from app.core.action_limits import limit_bids, limit_lots
 
 router = APIRouter(prefix="/auctions", tags=["Auction"], dependencies=[Depends(finite_market_json)])
 logger = logging.getLogger(__name__)
@@ -126,6 +127,7 @@ async def auction_lot_public_with_hero_read(db: AsyncSession, lot) -> AuctionLot
 
 @router.post(
     "/",
+    dependencies=[limit_lots],
     response_model=AuctionOut,
     summary="Create a new auction",
     description="Canonical item listing requires item_instance_id and expected_version. Template/aggregate item_id listings are retired."
@@ -233,6 +235,7 @@ async def list_auctions(
 
 @router.post(
     "/{auction_id}/buyout",
+    dependencies=[limit_lots],
     response_model=AuctionOut,
     summary="Buy out an item auction",
     description="Instant purchase at buyout_price for stash or unique-instance item auctions. Requires buyout_price set on the listing.",
@@ -249,6 +252,7 @@ async def buyout_item_auction(auction_id: int, db: AsyncSession = Depends(get_se
 
 @router.post(
     "/{auction_id}/cancel",
+    dependencies=[limit_lots],
     response_model=AuctionOut,
     summary="Cancel an auction",
     description="Cancels an auction if the authenticated user is the seller."
@@ -261,6 +265,7 @@ async def cancel_auction(auction_id: int, db: AsyncSession = Depends(get_session
 
 @router.post(
     "/{auction_id}/close",
+    dependencies=[limit_lots],
     response_model=AuctionOut,
     summary="Close an auction",
     description="Closes an auction and determines the winner."
@@ -281,6 +286,7 @@ async def close_auction(auction_id: int, db: AsyncSession = Depends(get_session)
 
 @router.post(
     "/lots",
+    dependencies=[limit_lots],
     response_model=AuctionLotPublicOut,
     summary="Create a new hero auction lot",
     description="Creates a new auction lot for a hero."
@@ -514,6 +520,7 @@ async def get_auction(auction_id: int, db: AsyncSession = Depends(get_session), 
 
 @router.post(
     "/lots/{lot_id}/close",
+    dependencies=[limit_lots],
     response_model=AuctionLotPublicOut,
     summary="Close a hero auction lot",
     description="Closes a hero auction lot and determines the winner."
@@ -531,6 +538,7 @@ async def close_auction_lot(lot_id: int, db: AsyncSession = Depends(get_session)
 
 @router.post(
     "/lots/{lot_id}/buyout",
+    dependencies=[limit_lots],
     response_model=AuctionLotPublicOut,
     summary="Buy out a hero auction lot immediately",
     description="Immediately purchases a hero auction lot at the buyout price."
@@ -548,6 +556,7 @@ async def buyout_auction_lot(lot_id: int, db: AsyncSession = Depends(get_session
 
 @router.post(
     "/lots/{lot_id}/delete",
+    dependencies=[limit_lots],
     response_model=AuctionLotOut,
     summary="Delete a hero auction lot",
     description="Deletes a hero auction lot if no bids have been placed."
@@ -565,6 +574,7 @@ async def delete_auction_lot(lot_id: int, db: AsyncSession = Depends(get_session
 
 @router.post(
     "/autobid",
+    dependencies=[limit_bids],
     response_model=AutoBidOut,
     summary="Set an autobid for an auction or lot",
     description="Sets or updates an autobid for the authenticated user."

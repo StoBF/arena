@@ -267,8 +267,10 @@ func _submit_saved_listing() -> void:
 			_pending_operation.clear()
 		_status.text = str(result.get("error", Words.text("market_rejected")))
 	else:
+		# Also after "too many attempts": the command stays saved for the player's own retry.
 		_retry_allowed = bool(checked.get("retry_allowed", false))
-		_status.text = Words.text("market_" + str(checked.get("state", "check_status")))
+		var limited := Words.limit_notice(result)
+		_status.text = limited if not limited.is_empty() else Words.text("market_" + str(checked.get("state", "check_status")))
 	_sync_listing_controls()
 
 

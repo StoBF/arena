@@ -4,6 +4,20 @@ const Operation := preload("res://scripts/auction/MarketOperation.gd")
 const Words := preload("res://scripts/ui/experience/ExperienceText.gd")
 const OWNER := 71
 
+## What the server answers when one player sends too many actions.
+const LIMITED := {"ok": false, "_status_code": 429, "detail": {"code": "TOO_MANY_ACTIONS", "retry_after_seconds": 7, "message": "Too many attempts. Wait 7 s and try again."}}
+
+class BettingFixture extends "res://scripts/arena/BettingPanel.gd":
+	var posts: Array[Dictionary] = []
+	var answer: Dictionary = {}
+	var quote := {"available_balance": "1000", "can_bet": true, "offers": [{"id": 5, "market_type": "pvp_outcome", "state": "OPEN", "deadline": "2099-01-01T00:00:00", "odds": {"a": "1.8000", "b": "1.8000"}, "odds_version": "v1", "limits": {"min_stake": 1, "max_stake": 1000, "account_liability": 5000, "market_payout": 50000}}]}
+	func refresh() -> void:
+		apply_quote(quote)
+	func _post_ticket(ticket: Dictionary) -> Dictionary:
+		posts.append(ticket.duplicate(true))
+		await get_tree().process_frame
+		return answer.duplicate(true)
+
 class MarketFixture extends "res://scenes/auction/AuctionScene.gd":
 	var origin := "http://127.0.0.1:1"
 	var gets: Array[String] = []
@@ -12,6 +26,7 @@ class MarketFixture extends "res://scenes/auction/AuctionScene.gd":
 	var bids: Array = []
 	var settlement: Dictionary = {}
 	var response_status := 0
+	var limited := false
 	var get_headers: Array[Dictionary] = []
 	var lose_response := false
 	var commit_post := true
@@ -45,6 +60,9 @@ class MarketFixture extends "res://scenes/auction/AuctionScene.gd":
 		return result
 	func _market_post(endpoint: String, payload: Dictionary, headers: PackedStringArray) -> Dictionary:
 		posts.append({"endpoint": endpoint, "payload": payload.duplicate(true), "headers": headers})
+		if limited:
+			await get_tree().process_frame
+			return LIMITED.duplicate(true)
 		if commit_post:
 			if endpoint.ends_with("/buyout"):
 				var path := endpoint.trim_suffix("/buyout")
@@ -69,6 +87,7 @@ class ListingFixture extends "res://scenes/hero/HeroSellDialog.gd":
 	var read_responses: Dictionary = {}
 	var commit_post := true
 	var lose_response := false
+	var limited := false
 	func _market_origin() -> String:
 		return origin
 	func _market_get(endpoint: String, _headers: PackedStringArray = PackedStringArray()) -> Dictionary:
@@ -77,6 +96,9 @@ class ListingFixture extends "res://scenes/hero/HeroSellDialog.gd":
 		return read_responses[endpoint].duplicate(true) if read_responses.has(endpoint) else (saved.duplicate(true) if not saved.is_empty() else {"ok": false, "_status_code": 404})
 	func _market_post(endpoint: String, payload: Dictionary, headers: PackedStringArray) -> Dictionary:
 		posts.append({"endpoint": endpoint, "payload": payload.duplicate(true), "headers": headers})
+		if limited:
+			await get_tree().process_frame
+			return LIMITED.duplicate(true)
 		if commit_post:
 			saved = {"ok": true, "id": 900, "seller_id": 71, "hero_id": payload.get("hero_id", null), "item_instance_id": payload.get("item_instance_id", null), "status": "active"}
 		await get_tree().process_frame
@@ -161,6 +183,7 @@ func _run() -> void:
 	config.set_value("pending", Operation.GenerationIdentity.scope_key("origin", OWNER), {"bad": true})
 	config.save(store.storage_path)
 	_check(not store.load_pending("origin", OWNER).ok and not store.begin("origin", OWNER, intent).ok, "corrupt pending state blocks fresh intent")
+	await _check_too_many_attempts()
 	var market := _market()
 	await market._select_historical_lot("hero", 7)
 	_check(market._detail_known and market._selected_hero_info_panel._name_label.text.contains("Saved generated hero"), "normal detail GET renders full saved hero instead of slim list summary")
@@ -416,6 +439,59 @@ func _exercise_retained_intent(scene: MarketFixture, command: Dictionary, owner:
 		Words.Language.set_locale(locale)
 		_check(Words.text("market_recoverable") != "market_recoverable" and Words.text("market_check_status") != "market_check_status" and Words.text("market_conflict") != "market_conflict", "recoverable/pending/conflict labels available in " + locale)
 	fresh.queue_free()
+	await get_tree().process_frame
+
+
+func _check_too_many_attempts() -> void:
+	var words := {"en": "Too many attempts, wait 7 s.", "uk": "Забагато спроб, зачекай 7 с.", "pl": "Zbyt wiele prób, poczekaj 7 s."}
+	for locale: String in words:
+		Words.Language.set_locale(locale)
+		_check(Words.limit_notice(LIMITED) == words[locale], "wait message in " + locale)
+	Words.Language.set_locale("uk")
+	_check(Words.limit_notice({"ok": false, "_status_code": 429, "error": "Rate limit exceeded: 5 per 1 minute"}).is_empty() and Words.limit_notice({"ok": false, "_status_code": 400, "detail": "no"}).is_empty(), "other refusals keep their own text")
+	for action: String in ["bid", "buyout"]:
+		var market := _market()
+		await market._select_historical_lot("hero", 7)
+		market._bid_amount_field.text = "150.00"
+		market.limited = true
+		await market._begin_market_command(action)
+		_check(market._status_label.text == words.uk, action + ": the player reads how long to wait")
+		await _settle()
+		_check(market.posts.size() == 1 and market._retry_allowed and not market._pending_operation.is_empty(), action + ": the game does not repeat the refused command by itself")
+		market.limited = false
+		await market._retry_pending()
+		_check(market.posts.size() == 2 and market.posts[0] == market.posts[1] and market._last_market_operation.accepted, action + ": the player's own retry sends the same command")
+		market.queue_free()
+	var dialog := _listing()
+	dialog.open_for_hero_details(_hero())
+	dialog._starting_field.text = "100.00"
+	dialog.limited = true
+	await dialog._on_list_pressed()
+	await _settle()
+	_check(dialog._status.text == words.uk and dialog.posts.size() == 1 and not dialog._list_btn.disabled, "listing: wait message, no automatic repeat, retry is possible")
+	dialog.limited = false
+	await dialog._on_list_pressed()
+	_check(dialog.posts.size() == 2 and dialog.posts[0] == dialog.posts[1] and dialog._pending_operation.is_empty(), "listing: the player's own retry sends the same command")
+	dialog.queue_free()
+	var bets := BettingFixture.new()
+	add_child(bets)
+	bets.refresh()
+	bets.answer = LIMITED
+	bets._review()
+	bets._send()
+	bets._send()
+	await _settle()
+	_check(bets.posts.size() == 1 and bets._status.text == words.uk, "battle bet: one request and the wait message")
+	bets.refresh()
+	_check(bets._status.text == words.uk, "battle bet: the message outlives the two-second refresh")
+	bets._limit_until = 0
+	bets.refresh()
+	_check(bets._status.text.is_empty() and bets.posts.size() == 1, "battle bet: the message goes away, nothing was sent again")
+	bets.answer = {"ok": true, "locked_odds": "1.8000"}
+	bets._review()
+	await bets._send()
+	_check(bets.posts.size() == 2 and bets.posts[0] == bets.posts[1], "battle bet: the player's own retry keeps the same request key")
+	bets.queue_free()
 	await get_tree().process_frame
 
 

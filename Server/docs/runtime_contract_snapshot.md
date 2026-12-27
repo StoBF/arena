@@ -1450,3 +1450,24 @@ it does not perform an atomic swap or merge. Isolated PostgreSQL checks cover
 selected-cell, stale/occupied, partial coordinates and concurrent craft-reserve
 versus move. The client does not change authoritative location on hover.
 
+## Limits on player actions (hand-maintained, closed test)
+
+Bids, lots and coin bets are limited per account, never per address, in a
+sliding window kept in server memory. Redis is not needed. The limit runs
+before the login check reaches the database.
+
+| Setting | Default | Routes |
+|---|---|---|
+| `PLAYER_ACTION_WINDOW_SECONDS` | 10 | length of the window |
+| `PLAYER_BIDS_PER_WINDOW` | 10 | `POST /bids/`, `DELETE /bids/{bid_id}`, `POST /auctions/autobid` |
+| `PLAYER_LOT_ACTIONS_PER_WINDOW` | 10 | `POST` create, buyout, cancel, close and delete under `/auctions` and `/auctions/lots` |
+| `PLAYER_COIN_BETS_PER_WINDOW` | 10 | `POST /betting/fixed/tickets` |
+
+A refusal is HTTP 429 with `detail.code` = `TOO_MANY_ACTIONS` and
+`detail.retry_after_seconds`. It changes nothing and is not counted itself.
+The client keeps the command and its idempotency key for the player's own
+retry; it never repeats one by itself. Several server processes would each
+count separately.
+
+`/ws/auctions` is registered only with `AUCTION_WS_ENABLED=true`; the client
+does not use it.

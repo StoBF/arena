@@ -22,6 +22,7 @@ const WORDS := {
 	"market_refresh": ["Refresh market", "Оновити ринок", "Odśwież rynek"],
 	"market_history": ["Recent operations", "Нещодавні операції", "Ostatnie operacje"],
 	"market_reconcile": ["Check pending operation", "Звірити незавершену операцію", "Sprawdź oczekującą operację"],
+	"too_many_actions": ["Too many attempts, wait %d s.", "Забагато спроб, зачекай %d с.", "Zbyt wiele prób, poczekaj %d s."],
 	"market_retry": ["Retry the same operation", "Повторити ту саму операцію", "Ponów tę samą operację"],
 	"market_pending": ["Outcome unconfirmed. Check the saved operation before another transaction.", "Результат не підтверджено. Звірте збережену операцію перед іншою угодою.", "Wynik niepotwierdzony. Sprawdź zapisaną operację przed kolejną transakcją."],
 	"market_recoverable": ["The purchase can be retried at the same price. Use Retry the same operation.", "Купівлю можна повторити за тією самою ціною. Натисніть «Повторити ту саму операцію».", "Zakup można ponowić w tej samej cenie. Użyj Ponów tę samą operację."],
@@ -350,6 +351,13 @@ static func text(key: String) -> String:
 	var entry: Array = WORDS.get(key, [key, key, key])
 	var index: int = ["en", "uk", "pl"].find(Language.current_locale())
 	return str(entry[maxi(0, index)])
+
+## The server refused an action because this player sent too many; "" for any other answer.
+static func limit_notice(response: Dictionary) -> String:
+	var detail: Variant = response.get("detail")
+	if int(response.get("_status_code", 0)) != 429 or not detail is Dictionary or detail.get("code") != "TOO_MANY_ACTIONS":
+		return ""
+	return text("too_many_actions") % int(detail.get("retry_after_seconds", 1))
 
 static func scalar(value: Variant, fallback: String = "—") -> String:
 	if value == null or value is Dictionary or value is Array:

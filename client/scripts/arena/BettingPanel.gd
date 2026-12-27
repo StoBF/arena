@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Coin-only single tickets. Confirmation retains the exact server quote.
 signal watch_room(room_id: int)
 const Board := preload("res://scripts/arena/PreparationBoard.gd")
+const Words := preload("res://scripts/ui/experience/ExperienceText.gd")
 var _toggle: Button
 var _body: VBoxContainer
 var _matches: OptionButton
@@ -22,6 +23,8 @@ var _loading := false
 var _job_id := ""
 var _room_id := 0
 var _request: Dictionary = {}
+var _limit_notice := ""
+var _limit_until := 0
 
 func _ready() -> void:
 	name = "SpectatorBetting"
@@ -153,6 +156,9 @@ func apply_quote(response: Dictionary) -> void:
 		_market.add_item(_caption(str(offer.market_type)))
 		if str(offer.market_type) == selected_kind: _market.select(_market.item_count-1)
 	_status.text = Board.copy("Participants cannot bet on their match.", "Учасники не можуть ставити на свій матч.", "Uczestnicy nie mogą obstawiać własnego meczu.") if response.get("disabled_reason") == "PARTICIPANT_CANNOT_BET" else ""
+	# The quote is read again every two seconds; the notice must outlive that.
+	if _status.text.is_empty() and Time.get_ticks_msec() < _limit_until:
+		_status.text = _limit_notice
 	_select_market()
 
 func _select_market() -> void:
@@ -209,7 +215,7 @@ func _send() -> void:
 	if _busy: return
 	_busy = true
 	_preview()
-	var response: Dictionary = await NetworkManager.post_json("/betting/fixed/tickets",_request)
+	var response: Dictionary = await _post_ticket(_request)
 	_busy = false
 	if not is_inside_tree(): return
 	if response.get("ok",false):
@@ -219,8 +225,15 @@ func _send() -> void:
 		var detail: Variant = response.get("detail",{})
 		var code := str(detail.get("code",response.get("error","UNCONFIRMED"))) if detail is Dictionary else str(detail)
 		_status.text = Board.copy("Not accepted: ", "Не прийнято: ", "Nie przyjęto: ")+code
+		_limit_notice = Words.limit_notice(response)
+		if not _limit_notice.is_empty():
+			_status.text = _limit_notice
+			_limit_until = Time.get_ticks_msec() + int(detail.get("retry_after_seconds", 1)) * 1000
 		if code == "ODDS_CHANGED": _request = {}
 	await refresh()
+
+func _post_ticket(ticket: Dictionary) -> Dictionary:
+	return await NetworkManager.post_json("/betting/fixed/tickets",ticket)
 
 func _caption(key: String) -> String:
 	var captions := {"pvp_outcome":["Match outcome","Результат матчу","Wynik meczu"],"first_knockdown":["First knocked-down team","Перша команда з нокдауном","Pierwsza powalona drużyna"],"raid_outcome":["Raid party outcome","Результат рейдової групи","Wynik drużyny rajdu"],"a":["Team A","Команда A","Drużyna A"],"b":["Team B","Команда B","Drużyna B"],"draw":["Draw","Нічия","Remis"],"none":["No knockdown","Без нокдаунів","Bez powalenia"],"victory":["Party victory","Перемога групи","Zwycięstwo drużyny"],"defeat":["Party defeat","Поразка групи","Porażka drużyny"]}

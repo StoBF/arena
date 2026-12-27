@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import get_current_user_info
+from app.core.action_limits import limit_coin_bets
 from app.database.session import get_session
 from app.database.models.combat_execution import CombatExecutionJob
 from app.database.models.fixed_betting import FixedBetTicket
@@ -54,7 +55,7 @@ async def room_offers(room_id: int, user=Depends(get_current_user_info), db: Asy
     return await offers(job.job_id, user, db)
 
 
-@router.post("/tickets")
+@router.post("/tickets", dependencies=[limit_coin_bets])
 async def place(body: TicketIn, user=Depends(get_current_user_info), db: AsyncSession = Depends(get_session)):
     try:
         ticket = await FixedBettingService(db).place(account_id=user["user_id"], **body.model_dump())

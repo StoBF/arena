@@ -10,12 +10,14 @@ from app.services.bid import BidService
 from app.database.session import get_session
 from app.auth import get_current_user_info
 from app.core.market_money import finite_market_json
+from app.core.action_limits import limit_bids
 
 router = APIRouter(prefix="/bids", tags=["Bids"], dependencies=[Depends(finite_market_json)])
 
 
 @router.post(
     "/",
+    dependencies=[limit_bids],
     response_model=BidOut,
     summary="Place a new bid (item or hero)",
     description="Places a new bid on a specified auction (item) or auction lot (hero). Only authenticated users can place bids. Supports idempotent requests via request_id UUID field."
@@ -81,6 +83,7 @@ async def read_bid(bid_id: int, db: AsyncSession = Depends(get_session), current
 
 @router.delete(
     "/{bid_id}",
+    dependencies=[limit_bids],
     response_model=BidOut,
     summary="Delete a bid",
     description="Deletes a bid by its ID. Only the owner or an admin can delete bids."

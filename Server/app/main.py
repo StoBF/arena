@@ -608,7 +608,6 @@ app.include_router(raid_router)
 app.include_router(craft_router)
 app.include_router(pvp_router)
 app.include_router(server_router)
-app.include_router(auctions_ws_router, tags=["Auction WS"])
 app.include_router(battle_room_router)
 app.include_router(battle_rooms_router)
 app.include_router(resources_router)
@@ -653,6 +652,8 @@ def include_optional_routers(target: FastAPI, options=settings) -> None:
         target.include_router(announcement.delete_router)
     if options.SYSTEM_CHAT_WS_ENABLED:
         target.include_router(chat.system_ws_router, tags=["Chat"])
+    if options.AUCTION_WS_ENABLED:
+        target.include_router(auctions_ws_router, tags=["Auction WS"])
 
 
 include_optional_routers(app)

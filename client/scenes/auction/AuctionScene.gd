@@ -1031,8 +1031,10 @@ func _submit_pending_operation() -> void:
 		if _same_market_owner(context) and selected_revision == _detail_revision:
 			_status_label.text = str(result.get("error", ExperienceWords.text("market_rejected")))
 	else:
+		# Also after "too many attempts": the command stays saved for the player's own retry.
 		_retry_allowed = bool(checked.get("retry_allowed", false))
-		_status_label.text = ExperienceWords.text("market_" + str(checked.get("state", "check_status")))
+		var limited := ExperienceWords.limit_notice(result)
+		_status_label.text = limited if not limited.is_empty() else ExperienceWords.text("market_" + str(checked.get("state", "check_status")))
 	_update_transaction_controls()
 
 

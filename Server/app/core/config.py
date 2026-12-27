@@ -120,6 +120,14 @@ def _env_bool(name: str, default: str = "false") -> bool:
     return os.getenv(name, default).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _env_positive(name: str, default: int) -> int:
+    """A mistyped limit must stop the start, not silently switch the limit off."""
+    raw = os.getenv(name, str(default)).strip()
+    if not raw.isdecimal() or int(raw) < 1:
+        raise ValueError(f"Некоректне налаштування {name}: вкажіть ціле число від 1.")
+    return int(raw)
+
+
 class Settings:
     # Reads DATABASE_URL from environment; falls back to a persistent on-disk SQLite DB.
     # In-memory SQLite loses all data on process restart, so never use it as the default.
@@ -283,6 +291,19 @@ class Settings:
     ANNOUNCEMENT_CREATE_ENABLED: bool = _env_bool("ANNOUNCEMENT_CREATE_ENABLED", "false")
     ANNOUNCEMENT_DELETE_ENABLED: bool = _env_bool("ANNOUNCEMENT_DELETE_ENABLED", "false")
     SYSTEM_CHAT_WS_ENABLED: bool = _env_bool("SYSTEM_CHAT_WS_ENABLED", "false")
+    # Each open /ws/auctions connection holds its own Redis subscription, without
+    # any limit on connections, and a disabled account can still open one.
+    AUCTION_WS_ENABLED: bool = _env_bool("AUCTION_WS_ENABLED", "false")
+
+    # Limits per player (account, not address) in any PLAYER_ACTION_WINDOW_SECONDS.
+    # The game sends one action per click and locks the button until the answer,
+    # so a person stays well below one action a second. See app.core.action_limits.
+    PLAYER_ACTION_WINDOW_SECONDS: int = _env_positive("PLAYER_ACTION_WINDOW_SECONDS", 10)
+    PLAYER_BIDS_PER_WINDOW: int = _env_positive("PLAYER_BIDS_PER_WINDOW", 10)
+    # Creating, buying out, closing and cancelling lots together.
+    PLAYER_LOT_ACTIONS_PER_WINDOW: int = _env_positive("PLAYER_LOT_ACTIONS_PER_WINDOW", 10)
+    # Coin bets on battles.
+    PLAYER_COIN_BETS_PER_WINDOW: int = _env_positive("PLAYER_COIN_BETS_PER_WINDOW", 10)
 
     # Raid safety freeze.  All raid mutation surfaces are fail-closed until a
     # separately approved canonical authority is deployed.  These switches
