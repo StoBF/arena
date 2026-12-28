@@ -9,7 +9,9 @@ var _pending_replay_launch_payload: Dictionary = {}
 
 signal session_changed(user_id: int)
 signal tokens_changed()
+signal account_changed()
 var _session_epoch: int = 0
+var _account_request: int = 0 # The newest account answer in use, by request number.
 
 
 func store_tokens(access: String, refresh: String, same_session: bool = false) -> void:
@@ -64,6 +66,7 @@ func set_user(data: Dictionary) -> void:
 		str(data.get("id", "?")),
 		str(data.get("nickname", data.get("email", "?"))),
 	])
+	account_changed.emit()
 
 
 ## Strips HTTP/meta keys from NetworkManager's parsed GET /auth/me payload and stores the profile.
@@ -71,6 +74,13 @@ func set_user(data: Dictionary) -> void:
 func consume_authenticated_me_response(me: Dictionary) -> Dictionary:
 	if not me.get("ok", false):
 		return {}
+	# Requests are numbered when sent. The answer to an older one may arrive after
+	# a newer one; it must not bring the old balance back.
+	var request: int = int(me.get("_request_id", 0))
+	if request > 0:
+		if request < _account_request:
+			return _user.duplicate(true)
+		_account_request = request
 	var profile: Dictionary = me.duplicate(true)
 	for meta_key: String in ["ok", "_status_code", "_raw", "error", "detail"]:
 		profile.erase(meta_key)
@@ -98,6 +108,11 @@ func user_id() -> int:
 
 func balance() -> String:
 	return str(_user.get("balance", "0"))
+
+
+## Coins held by the server for open bets and bids. They are still part of balance().
+func reserved() -> String:
+	return str(_user.get("reserved", "0"))
 
 
 func set_active_hero_id(hero_id: int) -> void:

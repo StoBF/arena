@@ -110,6 +110,7 @@ func _ready() -> void:
 		nav.add_child(button)
 		_buttons[route] = button
 	EventBus.scene_change_requested.connect(set_route)
+	AppState.account_changed.connect(_show_balance)
 	set_route(UIManager._current_scene_name)
 
 func _process(delta: float) -> void:
@@ -131,6 +132,9 @@ func _text(key: String) -> String:
 	var index := maxi(0, ["en", "uk", "pl"].find(Language.current_locale()))
 	return str(CAPTIONS.get(key, [key, key, key])[index])
 
+func _show_balance() -> void:
+	_balance.text = "◈ " + AppState.balance()
+
 func _refresh_captions() -> void:
 	if _title == null:
 		return
@@ -139,7 +143,7 @@ func _refresh_captions() -> void:
 	_back.visible = _route != "PlayerHub"
 	_logout.text = _text("logout")
 	_settings.tooltip_text = _text("Settings")
-	_balance.text = "◈ " + AppState.balance()
+	_show_balance()
 	_locale.select(maxi(0, ["en", "uk", "pl"].find(Language.current_locale())))
 	for route: String in _buttons:
 		var button: Button = _buttons[route]

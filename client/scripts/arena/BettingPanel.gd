@@ -5,6 +5,7 @@ const Board := preload("res://scripts/arena/PreparationBoard.gd")
 const Words := preload("res://scripts/ui/experience/ExperienceText.gd")
 var _toggle: Button
 var _body: VBoxContainer
+var _account: Label
 var _matches: OptionButton
 var _market: OptionButton
 var _outcome: OptionButton
@@ -20,6 +21,7 @@ var _available := "0"
 var _allowed := false
 var _busy := false
 var _loading := false
+var _account_unsure := false # The last read of the account failed.
 var _job_id := ""
 var _room_id := 0
 var _request: Dictionary = {}
@@ -74,6 +76,9 @@ func _ready() -> void:
 	_stake.prefix = Board.copy("Stake", "Ставка", "Stawka") + " "
 	_stake.value_changed.connect(func(_value: float) -> void: _preview())
 	_body.add_child(_stake)
+	_account = _label()
+	_show_account()
+	AppState.account_changed.connect(_show_account)
 	_quote = _label()
 	_rules = _label()
 	_confirm = Button.new()
@@ -85,11 +90,27 @@ func _ready() -> void:
 	_history = _label()
 	var timer := Timer.new()
 	timer.wait_time = 2.0
-	timer.timeout.connect(func() -> void:
-		if is_visible_in_tree() and _body.visible and NetworkManager.polling_allowed(): refresh()
-	)
+	timer.timeout.connect(_poll)
 	add_child(timer)
 	timer.start()
+
+## A folded panel still follows an open bet, so the top row learns how it ended.
+## While a battle is being watched the panel is off screen and nothing is asked:
+## a changed balance would give the result away.
+func _poll() -> void:
+	if not is_visible_in_tree() or not NetworkManager.polling_allowed(): return
+	if _body.visible: refresh()
+	elif _account_unsure or float(AppState.reserved()) > 0.0: _read_account()
+
+## The server's account goes to AppState; the top row and this panel both show that.
+func _read_account() -> void:
+	if not NetworkManager.protected_session_available(): return
+	var me: Dictionary = await NetworkManager.get_json(ApiRoutes.AUTH_ME)
+	_account_unsure = not me.get("ok",false) or int(me.get("id",0)) != AppState.user_id()
+	if not _account_unsure: AppState.consume_authenticated_me_response(me)
+
+func _show_account() -> void:
+	_account.text = Words.text("reward_current_account") % [AppState.balance(),AppState.reserved()]
 
 func _label() -> Label:
 	var label := Label.new()
@@ -104,6 +125,7 @@ func refresh_text() -> void:
 	_stake.prefix = Board.copy("Stake", "Ставка", "Stawka") + " "
 	_confirm.text = Board.copy("Review bet", "Перевірити ставку", "Sprawdź zakład")
 	_watch.text = Board.copy("Watch selected room", "Спостерігати за кімнатою", "Obserwuj wybrany pokój")
+	_show_account()
 	for index in range(_market.item_count):
 		_market.set_item_text(index,_caption(str(_offers[index].market_type)))
 	for index in range(_outcome.item_count):
@@ -123,12 +145,14 @@ func refresh() -> void:
 		_matches.clear()
 		var listed := false
 		for entry: Dictionary in list.get("matches",[]):
-			_matches.add_item("#%s · %s · %s" % [entry.get("room_id","Raid"),entry.get("mode",""),entry.get("state","")])
+			var room := "#"+_whole(entry.room_id) if entry.get("room_id") != null else Board.copy("Raid","Рейд","Rajd")
+			_matches.add_item("%s · %s · %s" % [room,entry.get("mode",""),entry.get("state","")])
 			_matches.set_item_metadata(_matches.item_count-1,entry)
 			if str(entry.job_id) == _job_id:
 				_matches.select(_matches.item_count-1)
 				listed = true
 		if not listed: _choose_next_match()
+	_read_account() # Not awaited: a slow answer must not hold up the rest or the next read.
 	if not _job_id.is_empty():
 		var response: Dictionary = await NetworkManager.get_json("/betting/fixed/jobs/"+_job_id)
 		if response.get("ok",false): apply_quote(response)
@@ -141,10 +165,15 @@ func refresh() -> void:
 	if history.get("ok",false):
 		var lines := PackedStringArray([Board.copy("Recent tickets", "Останні квитки", "Ostatnie kupony")])
 		for ticket: Dictionary in history.get("tickets",[]):
-			lines.append("#%s · %s × %s · %s · %s" % [ticket.id,ticket.stake,ticket.locked_odds,ticket.state,ticket.get("payout","—")])
+			var payout := _whole(ticket.payout) if ticket.get("payout") != null else Board.copy("no payout yet","виплати ще немає","jeszcze bez wypłaty")
+			lines.append("#%s · %s × %s · %s · %s" % [_whole(ticket.id),_whole(ticket.stake),ticket.locked_odds,ticket.state,payout])
 		_history.text = "\n".join(lines)
 	_loading = false
 	_preview()
+
+## JSON turns every number into a fraction: 5 arrives as 5.0.
+func _whole(value: Variant) -> String:
+	return str(int(value)) if value is float and value == floorf(value) else str(value)
 
 ## The chosen battle has left the server's list. Its quote must not stay on screen.
 func _choose_next_match() -> void:
@@ -203,7 +232,7 @@ func _preview() -> void:
 	var odds_units := int(parts[0]) * 10000 + int(fraction)
 	var total := (stake * odds_units) / 10000
 	_quote.text = Board.copy("Available: %s coins\nStake %d → total %d · profit %d\nCloses %s UTC", "Доступно: %s монет\nСтавка %d → разом %d · прибуток %d\nЗакриття %s UTC", "Dostępne: %s monet\nStawka %d → zwrot %d · zysk %d\nZamknięcie %s UTC") % [_available,stake,total,total-stake,str(offer.deadline).replace("T"," ").left(19)]
-	_rules.text = Board.copy("Fixed test prices, not win probabilities. One ticket per market. Total return rounds down and includes stake.\nStake limit %s; account liability %s; market payout %s.", "Фіксовані тестові ціни, не ймовірності перемоги. Один квиток на ринок. Загальне повернення округлюється вниз і включає ставку.\nЛіміт ставки %s; відповідальність рахунку %s; виплата ринку %s.", "Stałe kursy testowe, nie prawdopodobieństwa. Jeden kupon na rynek. Zwrot zaokrąglany w dół, zawiera stawkę.\nLimit stawki %s; konta %s; wypłat rynku %s.") % [offer.limits.max_stake,offer.limits.account_liability,offer.limits.market_payout]
+	_rules.text = Board.copy("Fixed test prices, not win probabilities. One ticket per market. Total return rounds down and includes stake.\nStake limit %s; account liability %s; market payout %s.", "Фіксовані тестові ціни, не ймовірності перемоги. Один квиток на ринок. Загальне повернення округлюється вниз і включає ставку.\nЛіміт ставки %s; відповідальність рахунку %s; виплата ринку %s.", "Stałe kursy testowe, nie prawdopodobieństwa. Jeden kupon na rynek. Zwrot zaokrąglany w dół, zawiera stawkę.\nLimit stawki %s; konta %s; wypłat rynku %s.") % [_whole(offer.limits.max_stake),_whole(offer.limits.account_liability),_whole(offer.limits.market_payout)]
 	_rules.text += "\n"+Board.copy("Technical failure, abandonment or invalid result: full stake refund. Changed quotes require a new confirmation.","Технічний збій, скасування чи недійсний результат: повне повернення ставки. Змінений коефіцієнт потребує нового підтвердження.","Błąd techniczny, anulowanie lub nieważny wynik: pełny zwrot stawki. Nowy kurs wymaga ponownego potwierdzenia.")
 	if str(offer.market_type)=="first_knockdown":
 		_rules.text += "\n"+Board.copy("Affected team; ordered by tick then event sequence. No qualifying event: No knockdown.","Команда постраждалого; порядок за тіком, потім номером події. Без відповідної події: Без нокдаунів.","Drużyna powalonego; kolejność według taktu i numeru zdarzenia. Brak zdarzenia: Bez powalenia.")
@@ -248,6 +277,9 @@ func _send() -> void:
 			_status.text = _limit_notice
 			_limit_until = Time.get_ticks_msec() + int(detail.get("retry_after_seconds", 1)) * 1000
 		if code == "ODDS_CHANGED": _request = {}
+	# Anything already under way began before the bet and does not know about it.
+	_read_account()
+	while _loading: await get_tree().process_frame
 	await refresh()
 
 func _post_ticket(ticket: Dictionary) -> Dictionary:
