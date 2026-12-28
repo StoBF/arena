@@ -121,14 +121,14 @@ func refresh() -> void:
 		return
 	if list.get("ok",false):
 		_matches.clear()
+		var listed := false
 		for entry: Dictionary in list.get("matches",[]):
 			_matches.add_item("#%s · %s · %s" % [entry.get("room_id","Raid"),entry.get("mode",""),entry.get("state","")])
 			_matches.set_item_metadata(_matches.item_count-1,entry)
-			if str(entry.job_id) == _job_id: _matches.select(_matches.item_count-1)
-		if _job_id.is_empty() and _matches.item_count > 0:
-			var first: Dictionary = _matches.get_item_metadata(0)
-			_job_id = str(first.job_id)
-			_room_id = int(first.room_id) if first.get("room_id") != null else 0
+			if str(entry.job_id) == _job_id:
+				_matches.select(_matches.item_count-1)
+				listed = true
+		if not listed: _choose_next_match()
 	if not _job_id.is_empty():
 		var response: Dictionary = await NetworkManager.get_json("/betting/fixed/jobs/"+_job_id)
 		if response.get("ok",false): apply_quote(response)
@@ -145,6 +145,24 @@ func refresh() -> void:
 		_history.text = "\n".join(lines)
 	_loading = false
 	_preview()
+
+## The chosen battle has left the server's list. Its quote must not stay on screen.
+func _choose_next_match() -> void:
+	_job_id = ""
+	_room_id = 0
+	apply_quote({})
+	_quote.text = ""
+	_rules.text = ""
+	if _matches.item_count == 0: return
+	var next := 0
+	for index in range(_matches.item_count):
+		if str(_matches.get_item_metadata(index).get("state","")) == "QUEUED": # Still takes bets.
+			next = index
+			break
+	_matches.select(next)
+	var match_data: Dictionary = _matches.get_item_metadata(next)
+	_job_id = str(match_data.job_id)
+	_room_id = int(match_data.room_id) if match_data.get("room_id") != null else 0
 
 func apply_quote(response: Dictionary) -> void:
 	var selected_kind := str(_offers[_market.selected].get("market_type","")) if _market.selected >= 0 and _market.selected < _offers.size() else ""
