@@ -436,17 +436,16 @@ class AuctionService(BaseService):
                     Auction.settlement_reason == "expired")), Auction.end_time <= now)
             .with_for_update(skip_locked=True)
         )
-        for auction in result.scalars().all():
-            if auction.item_instance_id is not None:
-                # Capture the scalar identity before settlement.  A failed
-                # settlement rolls back/expunges the request transaction and
-                # can expire ORM attributes; logging ``auction.id`` from the
-                # except block would then trigger an async lazy load and emit
-                # a misleading MissingGreenlet traceback during web startup.
-                auction_id = int(auction.id)
+        # Capture the scalar identities before any settlement.  A failed one
+        # rolls back and can expire ORM attributes; reading them afterwards
+        # would trigger an async lazy load and a misleading MissingGreenlet.
+        expired = [(int(auction.id), auction.item_instance_id is not None, auction.winner_id)
+                   for auction in result.scalars().all()]
+        for auction_id, physical, winner_id in expired:
+            if physical:
                 try:
                     await AuctionSettlementService(self.session).settle(
-                        auction_id, reason="expired", buyer_id=int(auction.winner_id) if auction.winner_id else None,
+                        auction_id, reason="expired", buyer_id=int(winner_id) if winner_id else None,
                     )
                 except Exception as exc:
                     # The settlement service records a retryable
@@ -457,7 +456,7 @@ class AuctionService(BaseService):
                         auction_id, str(exc),
                     )
             else:
-                await self.close_auction(auction.id)
+                await self._close_in_sweep("auction", auction_id, self.close_auction)
         from app.services.auction_lot import AuctionLotService
         result = await self.session.execute(
             select(AuctionLot)
@@ -466,5 +465,18 @@ class AuctionService(BaseService):
         )
         lot_ids = [lot.id for lot in result.scalars().all()]
         for lid in lot_ids:
-            await AuctionLotService(self.session).close_auction_lot(lid)
-        return
+            await self._close_in_sweep("lot", lid, AuctionLotService(self.session).close_auction_lot)
+
+    async def _close_in_sweep(self, kind, row_id, close):
+        """Close one expired row; a failure must not hold back the others.
+
+        ``close`` works in its own savepoint inside the sweep transaction, so a
+        failure undoes only that row. It stays active for the next sweep.
+        """
+        try:
+            await close(row_id)
+        except Exception as exc:
+            logger.warning(
+                "[AUCTION_EXPIRE] closing failed %s_id=%s error=%s", kind, row_id, exc,
+                exc_info=not isinstance(exc, HTTPException),
+            )

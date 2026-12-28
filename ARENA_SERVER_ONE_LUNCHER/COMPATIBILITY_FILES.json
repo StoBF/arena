@@ -168,7 +168,7 @@
   "Server/app/services/announcement.py": "21aa5979f790c67ada427c62e30bff28aa2e8ec9ab18e1fe30d51c1572a21b59",
   "Server/app/services/arena_approach.py": "e86821a849915ae235ac8e47d21b9653f948cc1ce44b064464c6e3b1882bfec3",
   "Server/app/services/arena_policy.py": "6ec267bcf516896c260df0c082bf71c476f5fb2ccb03d1142123f9d19029bc83",
-  "Server/app/services/auction.py": "57ead82794dff4a56a19a2c14d4ded82afd83a2456ea85636b50d604801b9807",
+  "Server/app/services/auction.py": "157dbf70501c0ac7682081a8ba3cc31c8d21a80756b6200bc648f231c0b98d30",
   "Server/app/services/auction_lot.py": "6595e576e323fb5245e354bc216976d90648c00d46fc22c347f6fde914c1cad5",
   "Server/app/services/auction_outbox.py": "e04a216bd6b24d5c85534cf8f5e02fb1da73e9168a8c18b5e6f07987f42d3964",
   "Server/app/services/auction_settlement.py": "df15e8adf74d80646123841ef9cd794f21b8f50d6d5a3164348cb2ac6dec6626",
