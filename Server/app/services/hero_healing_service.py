@@ -265,19 +265,18 @@ class HeroHealingService(BaseService):
             hero = await self.authorize(hero_id, user_id, lock=True)
             return await self._resolve_locked(hero, utcnow_naive())
 
-    async def tick(self):
-        """Trusted optional sweeper; caller owns transaction and scheduling."""
+    async def due_hero_ids(self):
+        return list((await self.db.scalars(select(HeroHealOrder.hero_id).where(
+            HeroHealOrder.status == HealStatus.in_progress, HeroHealOrder.completes_at <= utcnow_naive())
+            .distinct().order_by(HeroHealOrder.hero_id))).all())
+
+    async def close_due(self, hero_id):
+        """Trusted command of app.tasks.healing, which owns transaction and scheduling."""
         async with self._txn():
-            now = utcnow_naive()
-            ids = list((await self.db.scalars(select(HeroHealOrder.hero_id).where(
-                HeroHealOrder.status == HealStatus.in_progress, HeroHealOrder.completes_at <= now)
-                .distinct().order_by(HeroHealOrder.hero_id))).all())
-            completed = []
-            for hero_id in ids:
-                hero = await self.db.scalar(select(Hero).where(Hero.id == hero_id).with_for_update(of=Hero).execution_options(populate_existing=True))
-                if hero is not None:
-                    completed.extend(await self._resolve_locked(hero, now))
-            return completed
+            # A hero held by another command is closed by that command or the next pass.
+            hero = await self.db.scalar(select(Hero).where(Hero.id == hero_id)
+                .with_for_update(of=Hero, skip_locked=True).execution_options(populate_existing=True))
+            return [] if hero is None else await self._resolve_locked(hero, utcnow_naive())
 
     async def project(self, hero):
         """Internal read model for a hero whose caller already checked visibility."""

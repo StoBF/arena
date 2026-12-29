@@ -130,6 +130,7 @@ var _replay_launch_resolver: CombatReplayLaunchResolverScript = CombatReplayLaun
 var _match_check_timer: Timer = null
 var _room_list_refresh_timer: Timer = null
 var _room_refresh_timer: Timer = null
+var _healing_timer: Timer = null
 var _signals_connected: bool = false
 var _room_ws: WebSocketPeer = null
 var _room_ws_connected: bool = false
@@ -406,7 +407,30 @@ func _apply_arena_roster(data: Dictionary) -> bool:
 		_render_heroes_in_list(_arena_roster, _hero_list)
 		_refresh_preparation_board()
 		_update_ready_button_state()
+	_wait_for_healing()
 	return true
+
+
+func _wait_for_healing() -> void:
+	# A treatment ends without any action here, so ask again right after its end.
+	# Once a minute covers a treatment sped up elsewhere and a computer that slept.
+	var wait := INF
+	for hero in _arena_roster:
+		if str(hero.get("activity", "")) == "healing":
+			var left: Variant = hero.get("healing_remaining_sec")
+			wait = minf(wait, 60.0 if left == null else clampf(float(left) + 2.0, 5.0, 60.0))
+	if is_inf(wait):
+		_healing_timer.stop()
+	else:
+		_healing_timer.start(wait)
+
+
+func _on_healing_timer() -> void:
+	if not _arena_roster.any(func(hero: Dictionary) -> bool: return str(hero.get("activity", "")) == "healing"):
+		return
+	_healing_timer.start(10.0) # Replaced by the answer; kept when there is none.
+	if NetworkManager.polling_allowed():
+		_fetch_arena_options()
 
 
 func _arena_heroes() -> Array:
@@ -964,6 +988,11 @@ func _setup_timers() -> void:
 	_room_refresh_timer.one_shot = false
 	_room_refresh_timer.timeout.connect(_on_room_refresh_timer)
 	add_child(_room_refresh_timer)
+
+	_healing_timer = Timer.new()
+	_healing_timer.one_shot = true
+	_healing_timer.timeout.connect(_on_healing_timer)
+	add_child(_healing_timer)
 
 
 func _setup_canonical_hero_selection_panel() -> void:
@@ -4594,6 +4623,8 @@ func _cleanup_arena_for_playerhub_exit() -> void:
 		_room_refresh_timer.stop()
 	if _match_check_timer:
 		_match_check_timer.stop()
+	if _healing_timer:
+		_healing_timer.stop()
 
 
 	var had_room_ws: bool = _room_ws != null or _room_ws_room_id > 0 or _room_ws_connected

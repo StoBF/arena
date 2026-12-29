@@ -298,9 +298,10 @@ async def test_worker_completion_restart_and_new_paid_cycle(health, monkeypatch)
     async with AsyncSession(db.bind, expire_on_commit=False) as restarted:
         restarted_svc = HeroHealingService(restarted)
         assert not (await restarted_svc.get_hero_heal_status(hid, uid))["is_healing"]
-        await restarted_svc.tick()
+        assert hid in await restarted_svc.due_hero_ids()
+        await restarted_svc.close_due(hid)
         await restarted.commit()
-        assert await restarted_svc.tick() == []
+        assert await restarted_svc.close_due(hid) == []
         part = await restarted.scalar(select(HeroBodyPart).where(HeroBodyPart.hero_id==hid, HeroBodyPart.part_name=="head"))
         part.status = BodyPartStatus.INJURED
         await restarted.commit()

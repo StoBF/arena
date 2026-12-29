@@ -34,6 +34,7 @@ from app.routers import training
 from app.tasks.cleanup import delete_old_heroes_task, cleanup_contact_previews_task
 from app.tasks.auctions import close_expired_auctions_task, run_auction_sweep_once
 from app.tasks.crafting import craft_completion_task, new_worker_state
+from app.tasks.healing import close_finished_healing_task
 from app.services.tactical_room_cleanup import cleanup_stale_tactical_rooms
 from app.routers.health import router as health_router
 from app.routers.control_center import router as control_center_router
@@ -300,12 +301,14 @@ async def lifespan(app: FastAPI):
     cleanup_task = asyncio.create_task(delete_old_heroes_task()) if database_ready else None
     contact_cleanup_task = asyncio.create_task(cleanup_contact_previews_task()) if database_ready else None
     auctions_task = asyncio.create_task(close_expired_auctions_task()) if database_ready else None
+    healing_task = asyncio.create_task(close_finished_healing_task()) if database_ready else None
     crafting_task = asyncio.create_task(craft_completion_task(worker_state=app.state.crafting_worker_state)) if (
         database_ready and app.state.startup_checks["crafting_configuration"] and settings.CRAFT_WORKER_ENABLED
     ) else None
     app.state.cleanup_task = cleanup_task
     app.state.contact_cleanup_task = contact_cleanup_task
     app.state.auctions_task = auctions_task
+    app.state.healing_task = healing_task
     app.state.crafting_task = crafting_task
     app.state.startup_checks["background_tasks"] = bool(
         database_ready and cleanup_task is not None and auctions_task is not None
@@ -319,7 +322,7 @@ async def lifespan(app: FastAPI):
         app.state.shutdown_in_progress = True
         app.state.startup_complete = False
         app.state.startup_checks["background_tasks"] = False
-        for task in (cleanup_task, contact_cleanup_task, auctions_task, crafting_task):
+        for task in (cleanup_task, contact_cleanup_task, auctions_task, healing_task, crafting_task):
             if task is None:
                 continue
             task.cancel()

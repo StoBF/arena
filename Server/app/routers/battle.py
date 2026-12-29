@@ -1,7 +1,9 @@
 
+import math
+
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Path
 from pydantic import BaseModel, Field, condecimal
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import noload
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +12,8 @@ from typing import List, Optional
 from app.database.models.battle import BattleQueueEntry
 from app.database.models.battle_room import BattleRoomMode
 from app.services.arena_approach import ArenaApproach, STANCE, require_supported, save_ticket_order
+from app.core.time import utcnow_naive
+from app.database.models.game_systems import HealStatus, HeroHealOrder
 from app.database.models.hero import Hero, HeroActivityClaim, HeroCondition, HeroSkill, HeroStats
 from app.services.combat import CombatService, reject_unverified_battle
 from app.database.session import get_session
@@ -88,6 +92,10 @@ async def _arena_roster(db: AsyncSession, user_id: int) -> list[dict]:
     queue, room, raid and other domain writers. This is a read hint only:
     every admission still locks and revalidates the hero and ownership epoch.
     """
+    # The last treatment decides: the hero stays busy until every part is done.
+    healed_at = select(func.max(HeroHealOrder.completes_at)).where(
+        HeroHealOrder.hero_id == Hero.id, HeroHealOrder.status == HealStatus.in_progress).scalar_subquery()
+    now = utcnow_naive()
     rows = (await db.execute(select(
         Hero.id, Hero.owner_id, Hero.owner_epoch, Hero.name, Hero.primary_role,
         Hero.hero_generation_level, Hero.current_hp, Hero.condition, Hero.is_dead,
@@ -95,6 +103,7 @@ async def _arena_roster(db: AsyncSession, user_id: int) -> list[dict]:
         HeroActivityClaim.kind.label("activity"), HeroActivityClaim.operation_id,
         HeroStats.health, HeroStats.stamina, HeroStats.defense, HeroStats.vision,
         HeroStats.speed, HeroStats.agility, HeroStats.willpower, HeroStats.luck,
+        healed_at.label("healed_at"),
     ).select_from(Hero).outerjoin(HeroStats, HeroStats.hero_id == Hero.id)
       .outerjoin(HeroActivityClaim, HeroActivityClaim.hero_id == Hero.id)
       .where(Hero.owner_id == user_id, Hero.is_deleted.is_(False)).order_by(Hero.id))).mappings()
@@ -104,6 +113,9 @@ async def _arena_roster(db: AsyncSession, user_id: int) -> list[dict]:
         operation = hero.pop("operation_id")
         hero["activity_room_id"] = (int(operation) if hero["activity"] == "room"
                                     and operation and operation.isdecimal() else None)
+        healed = hero.pop("healed_at")
+        hero["healing_remaining_sec"] = (None if healed is None
+                                         else max(0, math.ceil((healed - now).total_seconds())))
         hero["available_for_gameplay"] = not (
             hero["is_dead"] or hero["is_permadead"] or hero["is_on_auction"]
             or hero["condition"] == HeroCondition.DEAD or hero["activity"] is not None)

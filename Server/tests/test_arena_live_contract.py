@@ -125,6 +125,7 @@ def test_authenticated_projection_and_ten_seat_query_bound():
             "condition, is_dead, is_permadead, is_on_auction, is_deleted)",
             "hero_stats (hero_id, health, stamina, defense, vision, speed, agility, willpower, luck)",
             "hero_activity_claims (hero_id, kind, operation_id)",
+            "hero_heal_orders (hero_id, status, completes_at)",
             "hero_skills (hero_id, skill_code, power_value, cooldown_value, stamina_cost_value, slot_index)",
             f"{HeroTag.__tablename__} (hero_id, tag_code)",
             "equipment (hero_id, slot, item_id)", "items (id, name)",
