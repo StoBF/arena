@@ -436,6 +436,9 @@ func _status(session: Dictionary) -> void:
 		_line(Words.word("battle" if waiting in ["combat", "battle", "arena", "raid"] else "wait") + (" · " + Words.word("pending") if session.get("started_at") == null else ""))
 	if session.get("completed_at") != null:
 		_line(Words.word("completed") + ": " + _timestamp(session.completed_at))
+	# Only while the free lesson is really back: another hero may have used it since.
+	if session.state == "FAILED" and _data.quota == "AVAILABLE":
+		_line(Words.word("failed_few" if session.get("wait_reason") == "NO_VERIFIED_OPPORTUNITIES" else "failed_other"), Palette.ORANGE, "LessonFailure")
 	var report: Variant = session.get("report")
 	if session.state != "COMPLETED" or not report is Dictionary:
 		return

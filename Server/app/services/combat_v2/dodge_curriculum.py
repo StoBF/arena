@@ -13,11 +13,16 @@ CONTROL = "contact"
 ARMS = {"heavy":"rule", "hook":"rule_hook", "always":"explore", "contact":"rule_contact"}
 
 
-def lesson_protocol(snapshot):
-    """The immutable version and complete personal projection determine the curriculum."""
+def lesson_protocol(snapshot, retry=0):
+    """The immutable version and complete personal projection determine the curriculum.
+
+    A lesson that met too few openings is not delivered. The same seeds would meet
+    the same openings for ever, so each repeat practises on new ones. Zero keeps the
+    original plan byte for byte.
+    """
     from app.services.combat_v2.dodge_learning import protocol
     plan = protocol()
-    scope = digest([EXERCISE, snapshot])
+    scope = digest([EXERCISE, snapshot, retry] if retry else [EXERCISE, snapshot])
     # Each pool uses its own role/stat projection; the same short
     # layouts prevent the distance stratum from being an outcome label.
     for index, row in enumerate(plan["episodes"]):
@@ -36,6 +41,8 @@ def lesson_protocol(snapshot):
                 selection_rule="strictly greater selection utility, otherwise prefer the more conservative threshold",
                 sampling="personal mirrored melee and first-step openings, coach windup tick 0 or 1. Variant preview only; no effect or resolution selection. Include unfiltered near and distant controls.",
                 rationale="one lucky save is insufficient; ignore the largest observed gain in each cell. Require independent promotion evidence, positive paired lower limits versus normal defense and the development rule, and support for both timing strata.")
+    if retry:
+        plan["retry"] = retry
     return plan
 
 

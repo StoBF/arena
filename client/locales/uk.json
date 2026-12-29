@@ -396,6 +396,7 @@
   "arena_busy_queue": "Зайнятий: шукає бій",
   "arena_busy_raid": "Зайнятий у рейді",
   "arena_busy_healing": "Зайнятий: лікується",
+  "arena_busy_practice": "Зайнятий: на уроці",
   "arena_busy_listing": "Виставлений на аукціон",
   "arena_busy_dead": "Загинув",
   "arena_busy_help": "{hero}: {reason}. Оберіть іншого героя або завершіть цю дію."

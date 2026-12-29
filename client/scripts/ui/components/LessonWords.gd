@@ -38,6 +38,14 @@ const WORDS := {
 	"COMPLETED": ["Lesson complete", "Урок завершено", "Lekcja zakończona"],
 	"FAILED": ["Lesson not delivered", "Урок не надано", "Lekcja nie została zrealizowana"],
 	"CANCELLED": ["Cancelled", "Скасовано", "Anulowano"],
+	"failed_few": [
+		"The hero had too few chances to dodge. The free lesson was not used. Start again, the exercises will be different, or choose another hero.",
+		"Герой мав замало нагод ухилитися. Безкоштовний урок не витрачено. Почніть ще раз, вправи будуть іншими, або оберіть іншого героя.",
+		"Bohater miał za mało okazji do uniku. Bezpłatna lekcja nie została wykorzystana. Zacznij jeszcze raz, ćwiczenia będą inne, albo wybierz innego bohatera."],
+	"failed_other": [
+		"The lesson could not be finished. The free lesson was not used. You can start again.",
+		"Урок не вдалося завершити. Безкоштовний урок не витрачено. Можна почати ще раз.",
+		"Nie udało się ukończyć lekcji. Bezpłatna lekcja nie została wykorzystana. Możesz zacząć ponownie."],
 	"wait": ["Waiting for a free worker", "Очікування вільного виконавця", "Oczekiwanie na wykonawcę"],
 	"battle": ["Waiting for a battle to finish", "Очікування завершення бою", "Oczekiwanie na koniec walki"],
 	"pending": ["Start estimate pending", "Час старту уточнюється", "Czas rozpoczęcia do ustalenia"],

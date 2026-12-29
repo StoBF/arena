@@ -81,7 +81,7 @@ static func hero_block(hero: Dictionary, room_id: int) -> String:
 	if activity == "room":
 		var held := int(hero.get("activity_room_id", 0)) if hero.get("activity_room_id") != null else 0
 		return "" if held > 0 and held == room_id else text("arena_busy_room", {"room": held}) if held > 0 else text("arena_hero_unavailable")
-	if activity in ["queue", "raid", "healing", "listing"]:
+	if activity in ["queue", "raid", "healing", "listing", "practice"]:
 		return text("arena_busy_" + activity)
 	return text("arena_busy_listing") if hero.get("is_on_auction", false) == true else text("arena_hero_unavailable")
 

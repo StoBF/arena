@@ -442,6 +442,7 @@
   "arena_busy_queue": "Busy: searching for a battle",
   "arena_busy_raid": "Busy in a raid",
   "arena_busy_healing": "Busy: healing",
+  "arena_busy_practice": "Busy: in a lesson",
   "arena_busy_listing": "Up for auction",
   "arena_busy_dead": "Fallen",
   "arena_busy_help": "{hero}: {reason}. Choose another hero or finish that activity."

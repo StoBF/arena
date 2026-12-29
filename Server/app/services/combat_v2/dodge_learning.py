@@ -284,7 +284,7 @@ def _report(rows,candidate,protocol):
 def run_block(snapshot,hero_id,protocol,state):
     """Deterministic block: no clock/input leakage; selection ends before sealed access."""
     v2=protocol.get("exercise")==timed.EXERCISE
-    expected=digest(lesson_protocol(snapshot)) if v2 else _protocol_digest()
+    expected=digest(lesson_protocol(snapshot,protocol.get("retry",0))) if v2 else _protocol_digest()
     if type(hero_id) is not int or snapshot["hero_id"]!=hero_id or digest(protocol)!=expected:
         raise ValueError("TRAINING_BINDING_INVALID")
     binding=digest([snapshot,hero_id,expected])

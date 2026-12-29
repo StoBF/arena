@@ -414,11 +414,15 @@ func _apply_arena_roster(data: Dictionary) -> bool:
 func _wait_for_healing() -> void:
 	# A treatment ends without any action here, so ask again right after its end.
 	# Once a minute covers a treatment sped up elsewhere and a computer that slept.
+	# A lesson takes about half a minute and its end is not known in advance.
 	var wait := INF
 	for hero in _arena_roster:
-		if str(hero.get("activity", "")) == "healing":
+		var activity := str(hero.get("activity", ""))
+		if activity == "healing":
 			var left: Variant = hero.get("healing_remaining_sec")
 			wait = minf(wait, 60.0 if left == null else clampf(float(left) + 2.0, 5.0, 60.0))
+		elif activity == "practice":
+			wait = minf(wait, 10.0)
 	if is_inf(wait):
 		_healing_timer.stop()
 	else:
@@ -426,7 +430,7 @@ func _wait_for_healing() -> void:
 
 
 func _on_healing_timer() -> void:
-	if not _arena_roster.any(func(hero: Dictionary) -> bool: return str(hero.get("activity", "")) == "healing"):
+	if not _arena_roster.any(func(hero: Dictionary) -> bool: return str(hero.get("activity", "")) in ["healing", "practice"]):
 		return
 	_healing_timer.start(10.0) # Replaced by the answer; kept when there is none.
 	if NetworkManager.polling_allowed():

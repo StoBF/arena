@@ -1,6 +1,6 @@
 extends Node
-## The Arena stays open while a treatment ends on the server: the hero must become
-## selectable without a click. The server is replaced by queued roster answers.
+## The Arena stays open while a treatment or a lesson ends on the server: the hero must
+## become selectable without a click, and until then the list says what he is doing. The server is replaced by queued roster answers.
 const Text := preload("res://scripts/arena/ArenaText.gd")
 var checks := 0
 var failures := 0
@@ -31,6 +31,13 @@ func locked(arena: Node, id: int) -> bool:
 		if int(list.get_item_metadata(index)) == id:
 			return list.is_item_disabled(index)
 	return true
+
+func shown(arena: Node, id: int) -> String:
+	var list: ItemList = arena._lobby.hero_list
+	for index in list.item_count:
+		if int(list.get_item_metadata(index)) == id:
+			return list.get_item_text(index)
+	return ""
 
 func asks_within(arena: Node, seconds: float) -> bool:
 	# Game time, not the clock: a busy computer must not change the result.
@@ -72,6 +79,24 @@ func _run() -> void:
 	check(arena._lobby.selected_hero_id == 42 and not arena._lobby.find_button.disabled, "the healed hero can look for a battle")
 	check(not await asks_within(arena, 70.0), "nobody is treated: nothing more is asked")
 
+	# A lesson has no known end, so it is checked every ten seconds.
+	arena._apply_arena_roster({"ok": true, "roster": [hero(41, "Free"), hero(42, "Pupil", "practice")]})
+	check(locked(arena, 42), "a hero in a lesson cannot be chosen")
+	arena.answers = [[hero(41, "Free"), hero(42, "Pupil", "practice")], [hero(41, "Free"), hero(42, "Pupil")]]
+	check(await asks_within(arena, 12.0) and locked(arena, 42), "the open Arena asks whether the lesson has ended")
+	check(await asks_within(arena, 12.0) and not locked(arena, 42), "the hero is free after the lesson without a click")
+	check(not await asks_within(arena, 30.0), "the lesson is over: nothing more is asked")
+
+	# The list names the reason in every language, also for a server value it does not know.
+	for row: Array in [["en", "Busy: in a lesson", "Busy: healing", "Unavailable"], ["uk", "Зайнятий: на уроці", "Зайнятий: лікується", "Недоступний"],
+			["pl", "Zajęty: na lekcji", "Zajęty: leczenie", "Niedostępny"]]:
+		Text.locale = row[0]
+		arena._apply_arena_roster({"ok": true, "roster": [hero(41, "Free"), hero(42, "Pupil", "practice"), hero(43, "Treated", "healing", 3600.0), hero(44, "Other", "unknown")]})
+		check(shown(arena, 41) == "Free", row[0] + ": a free hero has no reason")
+		for index in 3:
+			check(shown(arena, 42 + index).ends_with(" · " + row[1 + index]), row[0] + ": the list says why the hero is busy: " + shown(arena, 42 + index))
+	Text.locale = "en"
+
 	# The same inside a room, where the hero is a button on the board.
 	arena._enter_matched_room({"id": 12.0, "mode": "one_v_one", "status": "waiting", "state_version": 2.0, "team_a_ids": [7.0], "team_b_ids": [8.0],
 		"team_a_hero_ids": [], "team_b_hero_ids": [], "team_a_heroes": [], "team_b_heroes": []})
@@ -81,6 +106,9 @@ func _run() -> void:
 	check(busy in chip.call().text, "the board says why the hero is busy")
 	arena.answers = [[hero(42, "Treated")]]
 	check(await asks_within(arena, 9.0) and busy not in chip.call().text, "the board shows the healed hero as free")
+
+	arena._apply_arena_roster({"ok": true, "roster": [hero(42, "Pupil", "practice")]})
+	check(Text.text("arena_busy_practice") in chip.call().text, "the board says that the hero is in a lesson")
 
 	# A treatment of an hour is checked once a minute, in case it was sped up or the computer slept.
 	arena._apply_arena_roster({"ok": true, "roster": [hero(42, "Treated", "healing", 3600.0)]})

@@ -23,6 +23,7 @@ from app.services.item_commands import ItemCommand
 RULESET = "pvp_legacy_r1_5"
 CAPABILITY = "active_dodge"
 ACTIVE = ("QUEUED", "LEASED", "RUNNING")
+NO_OPENINGS = "NO_VERIFIED_OPPORTUNITIES"
 
 
 def reject(code, status=409):
@@ -64,10 +65,13 @@ def public_report(report):
     def counts(name):
         group = report[name]
         return dict(opportunities=group["eligible"], successes=group["confirmed"])
+    # A new tactic that was never used made nothing worse: it only has no proven gain.
+    unused = report["reason"] == "regression" and not report["attempts"]
     return dict(opportunities=report["opportunities"], attempts=report["attempts"],
                 successes=report["confirmed"], false_reactions=report["false_reactions"],
                 late=report["late"], insufficient_stamina=report["insufficient_stamina"],
-                mastery=report["mastery"], promoted=report["promoted"], reason=report["reason"],
+                mastery=report["mastery"], promoted=report["promoted"],
+                reason="no_benefit" if unused else report["reason"],
                 before=counts("before"),after=counts("after"))
 
 
@@ -106,7 +110,9 @@ async def _capture(db, hero):
     # Bind this particular generated hero's practice schedule to the offer.
     # Already accepted lessons keep their exact frozen protocol, including v1.
     projection = snapshot.model_dump(mode="json")
-    rules = lesson_protocol(projection)
+    retry = await db.scalar(text("""SELECT count(*) FROM training_sessions
+        WHERE hero_id=:h AND state='FAILED' AND last_error=:reason"""),{"h":hero.id,"reason":NO_OPENINGS})
+    rules = lesson_protocol(projection,retry)
     if type(rules.get("blocks")) is not int or not 1<=rules["blocks"]<=128:
         reject("EXERCISE_CONFIGURATION_INVALID",503)
     current_policy = await progress(db,hero.id)
@@ -352,7 +358,7 @@ async def finish_block(db,row,result):
             or report["opportunities"]<protocol["min_opportunities"]
             or report["training_opportunities"]<protocol["min_training"]
             or report["controls"]<protocol["min_controls"]):
-        await fail_lesson(db,row,"NO_VERIFIED_OPPORTUNITIES")
+        await fail_lesson(db,row,NO_OPENINGS)
         return True
     op=await _attempt(db,row)
     try:

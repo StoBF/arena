@@ -405,6 +405,7 @@
   "arena_busy_queue": "Zajęty: szuka walki",
   "arena_busy_raid": "Zajęty w rajdzie",
   "arena_busy_healing": "Zajęty: leczenie",
+  "arena_busy_practice": "Zajęty: na lekcji",
   "arena_busy_listing": "Wystawiony na aukcję",
   "arena_busy_dead": "Poległ",
   "arena_busy_help": "{hero}: {reason}. Wybierz innego bohatera lub zakończ tę czynność."

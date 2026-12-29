@@ -183,7 +183,8 @@ func show_heroes(heroes: Array) -> void:
 		if role != null:
 			label += " · " + Stats.role(role)
 		if not available:
-			label += " · " + Text.text("arena_hero_unavailable")
+			var reason := Text.hero_block(hero, 0)
+			label += " · " + (reason if not reason.is_empty() else Text.text("arena_hero_unavailable"))
 		hero_list.add_item(label)
 		hero_list.set_item_metadata(index, hero_id)
 		hero_list.set_item_tooltip(index, label)
