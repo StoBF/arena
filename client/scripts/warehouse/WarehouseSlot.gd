@@ -8,6 +8,8 @@ signal drop_item(slot_index: int, drag_data: Dictionary)
 signal keyboard_activated(slot_index: int, item: Dictionary)
 signal keyboard_cancelled
 
+const MIN_SIZE := 40
+
 var slot_index: int = -1
 var item: Dictionary = {}
 var filtered_out: bool = false
@@ -106,8 +108,9 @@ func _drop_data(_at_position: Vector2, data: Variant) -> void:
 func _build_ui() -> void:
 	if _name_label != null:
 		return
-	custom_minimum_size = Vector2(52, 52)
-	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	# The warehouse shares its width between the cells and sets their height.
+	custom_minimum_size = Vector2(MIN_SIZE, MIN_SIZE)
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
@@ -115,7 +118,6 @@ func _build_ui() -> void:
 	add_theme_stylebox_override("focus", _slot_style(Color(0, 0, 0, 0), Color("f2c15a")))
 	var icon_root := Control.new()
 	icon_root.name = "IconRoot"
-	icon_root.custom_minimum_size = Vector2(44, 44)
 	add_child(icon_root)
 	_placeholder = ColorRect.new()
 	_placeholder.name = "Placeholder"

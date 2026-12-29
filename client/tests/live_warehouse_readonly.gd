@@ -166,7 +166,7 @@ func _warehouse_stage(label: String) -> bool:
 	if not check(_normalize(warehouse.get("_inventory_slots")) == baseline, label + ": ordinary Warehouse state matches real HTTP"): return false
 	var cells: Node = warehouse.get("_grid")
 	var positions: Array = []
-	var valid := cells.get_child_count() == 100 and int(cells.get("columns")) == 5
+	var valid := cells.get_child_count() == 100 and int(cells.get("columns")) == 20
 	for index in range(cells.get_child_count()):
 		var cell: Control = cells.get_child(index)
 		var item: Dictionary = cell.get("item")

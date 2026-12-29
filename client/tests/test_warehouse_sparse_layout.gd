@@ -115,22 +115,23 @@ func _run() -> void:
 	for filter_case in [["all", 4], ["equipment", 2], ["resources", 1], ["recipes", 2]]:
 		_assert_projection(scene, str(filter_case[0]), int(filter_case[1]))
 
-	for resolution in [Vector2i(1366, 768), Vector2i(1920, 1080)]:
+	# The first size is a 1366x768 game window without its 120px command deck.
+	for resolution in [Vector2i(1366, 648), Vector2i(1920, 1080)]:
 		get_tree().root.size = resolution
 		scene._current_filter = "all"
 		scene._render_storage_grid()
 		await _settle()
 		_check(_cell_identities(scene) == cell_identities, "resize and redraw retain every native slot control at " + str(resolution))
 		_assert_rendered_identity(scene, 23, 3)
-		_check(scene._grid.columns == 5, "visual rows use canonical five-column mapping at " + str(resolution))
-		_check(scene._storage_scroll.get_v_scroll_bar().visible, "sparse physical100-cell layout scrolls at " + str(resolution))
+		_check(scene._grid.columns == 20, "the screen shows twenty columns at " + str(resolution))
+		_check(scene._storage_scroll.get_v_scroll_bar().visible == (resolution.y < 1080), "only the low window needs vertical scrolling at " + str(resolution))
 		_check(not scene._storage_scroll.get_h_scroll_bar().visible, "canonical grid fits without horizontal clipping at " + str(resolution))
 		if scene._grid.get_child_count() == 100:
 			var last: Control = scene._grid.get_child(99)
 			scene._storage_scroll.ensure_control_visible(last)
 			await _settle()
 			_check(scene._storage_scroll.get_global_rect().encloses(last.get_global_rect()), "final physical cell99 is reachable and fully visible at " + str(resolution))
-			_check(last.size.x >= 52 and last.size.y >= 52, "last target retains clear52px dimensions")
+			_check(last.size.x >= 40 and last.size.y >= 40, "last target keeps at least 40px dimensions")
 			var saved_scroll := scene._storage_scroll.scroll_vertical
 			scene._render_storage_grid()
 			await _settle()

@@ -15,10 +15,14 @@ const MarketListingScene := preload("res://scenes/hero/HeroSellDialog.tscn")
 const EquipmentPresentation := preload("res://scripts/warehouse/EquipmentPresentation.gd")
 
 const GRID_SLOT_COUNT := 100
-const GRID_COLUMNS := 5 # Physical columns match the canonical server coordinates.
-const CELL_SIZE := 52
-const CELL_GAP := 6
-const STORAGE_SCROLL_RAIL := 16
+# The server keeps a cell as x 0-4 and y 0-19: cell number = 5 * y + x.
+# Screen columns are presentation only and never take part in an address.
+const ADDRESS_COLUMNS := 5
+const SCREEN_COLUMNS := 20
+const NARROW_SCREEN_COLUMNS := 10 # Only when 20 cells of the minimum size do not fit.
+const MIN_CELL_SIZE := WarehouseSlotScript.MIN_SIZE
+const CELL_GAP := 4
+const NARROW_CELL_GAP := 2
 const HERO_SLOT_MIN := 5
 const EQUIPMENT_SLOTS := [
 	{"key": "helmet", "label": "Helmet"},
@@ -59,6 +63,9 @@ var _current_filter: String = "all"
 var _selected_recipe: Dictionary = {}
 var _status_lines: Array[String] = [] # Retained for fixture compatibility; never rendered as a console.
 var _feedback_label: Label
+var _root_margin: MarginContainer
+var _storage_panel: PanelContainer
+var _storage_margin: MarginContainer
 var _storage_scroll: ScrollContainer
 var _storage_render_queued := false
 var _storage_visible_capacity := 0
@@ -145,6 +152,8 @@ func _build_ui() -> void:
 	theme = ThemeController.grid_theme
 	_build_background()
 	var root_margin := MarginContainer.new()
+	_root_margin = root_margin
+	resized.connect(_queue_storage_render)
 	root_margin.name = "WarehouseMargin"
 	root_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for edge: String in ["left", "top", "right", "bottom"]:
@@ -308,6 +317,8 @@ func _build_storage_panel() -> Control:
 	var panel: PanelContainer = _panel("StoragePanel")
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var margin: MarginContainer = _inner_margin()
+	_storage_panel = panel
+	_storage_margin = margin
 	panel.add_child(margin)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.name = "StorageBox"
@@ -349,18 +360,20 @@ func _build_storage_panel() -> Control:
 	_storage_scroll = scroll
 	scroll.name = "StorageScroll"
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.custom_minimum_size.y = CELL_SIZE
+	scroll.custom_minimum_size.y = MIN_CELL_SIZE
 	scroll.resized.connect(_queue_storage_render)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# Cells always fit the width, so there is nothing to scroll sideways. DISABLED
+	# would let the present cells hold the panel open while the window gets narrower.
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
 
 	_grid = GridContainer.new()
 	_grid.name = "StorageGrid"
-	_grid.columns = GRID_COLUMNS
-	_grid.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_grid.add_theme_constant_override("h_separation", 6)
-	_grid.add_theme_constant_override("v_separation", 6)
+	_grid.columns = SCREEN_COLUMNS
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grid.add_theme_constant_override("h_separation", CELL_GAP)
+	_grid.add_theme_constant_override("v_separation", CELL_GAP)
 	scroll.add_child(_grid)
 	return panel
 
@@ -891,16 +904,26 @@ func _render_equipment() -> void:
 func _render_storage_grid() -> void:
 	if _grid == null or _storage_scroll == null:
 		return
+	# In a narrow window the hero panel is wider than the page and the chat covers
+	# the rest. Storage stays inside the page, so every cell can be reached.
+	var page_end := size.x + _root_margin.offset_right - _root_margin.get_theme_constant("margin_right")
+	var covered := ceili(_storage_panel.get_global_rect().end.x - get_global_rect().position.x - page_end)
+	_storage_margin.add_theme_constant_override("margin_right", 6 + maxi(0, covered))
 	var viewport_size := _storage_scroll.size
-	if viewport_size.x < CELL_SIZE or viewport_size.y < CELL_SIZE:
+	if viewport_size.x < MIN_CELL_SIZE or viewport_size.y < MIN_CELL_SIZE:
 		return
 	# A visible cell is a saved warehouse position, including gaps between items.
-	var columns := GRID_COLUMNS
-	var rows := maxi(1, int(floor((viewport_size.y + CELL_GAP) / float(CELL_SIZE + CELL_GAP))))
+	var layout := _storage_layout(viewport_size, _storage_scroll.get_v_scroll_bar().get_combined_minimum_size().x)
+	var columns := int(layout.columns)
+	var gap := int(layout.gap)
+	var cell_height := int(layout.cell_height)
+	var rows := maxi(1, int(floor((viewport_size.y + gap) / float(cell_height + gap))))
 	_storage_visible_capacity = mini(GRID_SLOT_COUNT, columns * rows)
 	var projection := _storage_projection(_current_filter, _storage_visible_capacity, columns)
 	_storage_occupied_count = int(projection.occupied_count)
 	_grid.columns = columns
+	_grid.add_theme_constant_override("h_separation", gap)
+	_grid.add_theme_constant_override("v_separation", gap)
 	for index: int in range(projection.slots.size()):
 		var slot: Dictionary = projection.slots[index]
 		var canonical := int(slot.slot_index)
@@ -918,11 +941,33 @@ func _render_storage_grid() -> void:
 			cell.keyboard_cancelled.connect(_cancel_storage_selection)
 			_grid.add_child(cell)
 		cell.setup(canonical, item, icon_info, bool(slot.get("filtered_out", false)))
+		cell.custom_minimum_size.y = cell_height
 		cell.set_action_pending(_inventory_action_pending or _craft_busy or not _pending_craft.is_empty() or not _craft_storage_ok or not _equipment_state_known)
 	_grid.set_meta("occupied_count", _storage_occupied_count)
 	_grid.set_meta("visible_capacity", _storage_visible_capacity)
 	_grid.set_meta("display_columns", columns)
 	_storage_scroll.call_deferred("queue_sort")
+
+
+## Columns share the panel width equally. Cells stay square while all rows fit the
+## height, then get lower down to the minimum; after that the panel scrolls down.
+static func _storage_layout(view: Vector2, scroll_bar_width: float) -> Dictionary:
+	var columns := SCREEN_COLUMNS
+	var gap := CELL_GAP
+	var width := view.x - scroll_bar_width
+	if width < columns * MIN_CELL_SIZE + (columns - 1) * gap:
+		gap = NARROW_CELL_GAP
+	if width < columns * MIN_CELL_SIZE + (columns - 1) * gap:
+		columns = NARROW_SCREEN_COLUMNS
+	var rows := ceili(GRID_SLOT_COUNT / float(columns))
+	var cell_width := floori((view.x - (columns - 1) * gap) / columns)
+	var fitting_height := floori((view.y - (rows - 1) * gap) / rows)
+	return {"columns": columns, "gap": gap, "cell_height": maxi(MIN_CELL_SIZE, mini(cell_width, fitting_height))}
+
+
+## The only way from a cell number to the coordinates sent to the server.
+static func _warehouse_address(slot_index: int) -> Dictionary:
+	return {"warehouse_x": slot_index % ADDRESS_COLUMNS, "warehouse_y": floori(slot_index / float(ADDRESS_COLUMNS))}
 
 
 func _queue_storage_render() -> void:
@@ -1512,10 +1557,9 @@ func _on_storage_drop_item(target_slot_index: int, drag_data: Dictionary) -> voi
 	context["warehouse_destination"] = true
 	_inventory_action_pending = true
 	_sync_equipment_controls()
-	var result: Dictionary = await _equipment_post(ApiRoutes.INVENTORY_MOVE, {
-		"warehouse_x": target_slot_index % GRID_COLUMNS, "warehouse_y": int(target_slot_index / GRID_COLUMNS),
-		"item_instance_id": int(dragged_item.id), "expected_version": version,
-	})
+	var command := {"item_instance_id": int(dragged_item.id), "expected_version": version}
+	command.merge(_warehouse_address(target_slot_index))
+	var result: Dictionary = await _equipment_post(ApiRoutes.INVENTORY_MOVE, command)
 	await _finish_equipment_action(context, result)
 
 
@@ -1639,8 +1683,7 @@ func _unequip_slot(slot_key: String, target_slot_index: int = -1, expected_insta
 	if int(_selected_hero.get("owner_epoch", 0)) > 0:
 		command["expected_owner_epoch"] = int(_selected_hero.owner_epoch)
 	if target_slot_index != -1:
-		command["warehouse_x"] = target_slot_index % GRID_COLUMNS
-		command["warehouse_y"] = int(target_slot_index / GRID_COLUMNS)
+		command.merge(_warehouse_address(target_slot_index))
 	var result: Dictionary = await _equipment_post(ApiRoutes.EQUIPMENT_UNEQUIP, command)
 	await _finish_equipment_action(context, result)
 
@@ -2226,7 +2269,9 @@ func _recover_selected_overflow() -> void:
 	var context := _equipment_context()
 	_inventory_action_pending = true
 	_sync_equipment_controls()
-	var result: Dictionary = await _equipment_post(ApiRoutes.INVENTORY_MOVE, {"item_instance_id": item_instance_id, "expected_version": version, "warehouse_x": target_slot % GRID_COLUMNS, "warehouse_y": int(target_slot / GRID_COLUMNS)})
+	var command := {"item_instance_id": item_instance_id, "expected_version": version}
+	command.merge(_warehouse_address(target_slot))
+	var result: Dictionary = await _equipment_post(ApiRoutes.INVENTORY_MOVE, command)
 	await _finish_equipment_action(context, result)
 
 

@@ -93,7 +93,8 @@ func _run() -> void:
 	await _layout()
 	_check(scene._modal_overlay.visible and int(scene._selected_recipe.get("id", 0)) == 1, "synthetic viewport reselect after close and resize reopens same recipe widget")
 	scene._hide_recipe_modal()
-	get_tree().root.size = Vector2i(1366, 768)
+	# A 1366x768 game window without its 120px command deck, which this fixture lacks.
+	get_tree().root.size = Vector2i(1366, 648)
 	await _layout()
 	scene._render_storage_grid()
 	await _layout()
