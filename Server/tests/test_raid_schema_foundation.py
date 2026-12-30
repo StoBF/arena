@@ -39,6 +39,15 @@ async def clean_canonical(async_session):
     # IntegrityError assertions intentionally exercise constraint failures;
     # ensure the connection is usable even if a test exits before rollback.
     await async_session.rollback()
+    # TRUNCATE does not run the row-level trigger that frees a hero from a raid.
+    # Release the reservations first, as the game does, or the test heroes stay
+    # claimed by the raid and PostgreSQL refuses to delete them.
+    await async_session.execute(text("""
+        UPDATE raid_hero_reservations SET state='RELEASED', released_at=clock_timestamp(),
+            terminal_at=clock_timestamp(), release_reason='fixture teardown'
+        WHERE state <> 'RELEASED'
+    """))
+    await async_session.commit()
     await async_session.execute(text("TRUNCATE TABLE " + ", ".join(CANONICAL_TABLES) + " RESTART IDENTITY CASCADE"))
     await async_session.execute(text("DELETE FROM heroes WHERE name LIKE 'raid-schema-test-%'"))
     await async_session.commit()

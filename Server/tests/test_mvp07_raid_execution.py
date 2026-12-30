@@ -125,11 +125,16 @@ async def raid_case(session, client, monkeypatch, *, locked=True, equipped=True,
         assert worker["claimed"] == 1
         lock = await RaidRoomService(session).lock(actors[0], room_id=room.id, operation_key=str(uuid4()))
         result["lock"] = lock.id
-        result["votes"] = dict((await session.execute(text("""
-            SELECT hero_id,readiness_state_version FROM raid_room_participants
-             WHERE room_id=:room AND participant_state='ACTIVE'
-        """), {"room": room.id})).all())
+        result["votes"] = await ready_votes(session, room.id)
     return result
+
+
+async def ready_votes(session, room_id):
+    """Ready is bound to the exact lock and to each hero's readiness version."""
+    return dict((await session.execute(text("""
+        SELECT hero_id,readiness_state_version FROM raid_room_participants
+         WHERE room_id=:room AND participant_state='ACTIVE'
+    """), {"room": room_id})).all())
 
 
 async def start_case(session, case):

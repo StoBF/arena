@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 from uuid import uuid4
 import pytest
 from sqlalchemy import select, text, func
+from sqlalchemy.engine import make_url
 from app.core.config import settings
 from app.core import mvp_raid_profile as local_raid
 from app.database.models.user import User
@@ -111,10 +112,11 @@ async def test_normal_raid_shared_queue_bet_replay_reward(async_session, test_cl
     assert (await test_client.post("/betting/fixed/tickets",headers=ah,json=body)).status_code==403
     bet=await test_client.post("/betting/fixed/tickets",headers=sh,json=body)
     assert bet.status_code==200,bet.text
-    from demo_owned import DATA,HOST,PORT,USER,url_for
-    dispatcher=Dispatcher(database_url=url_for("arena_gate2ec_unit_test"),
-        database_target=DatabaseTarget(HOST,PORT,"arena_gate2ec_unit_test",USER),policy=POLICY,
-        expected_data_directory=str(DATA))
+    # The same owned UNIT database that material_snapshot() has verified above.
+    url=make_url(settings.DATABASE_URL)
+    dispatcher=Dispatcher(database_url=url.render_as_string(hide_password=False),
+        database_target=DatabaseTarget(url.host,url.port,url.database,url.username),policy=POLICY,
+        expected_data_directory=str(local_raid.OWNED_DATA))
     started=time.monotonic()
     durations=[]
     try:
@@ -233,7 +235,10 @@ async def _continuous_reward_tail(db,client,a,ah,b,bh,ch,hero_id,recipe_id,mater
     await post("/inventory/move",bh,dict(item_instance_id=physical,expected_version=owner["version"],warehouse_x=3,warehouse_y=4))
     owner=await get(f"/inventory/ownership/{physical}",bh)
     assert (owner["warehouse_x"],owner["warehouse_y"])==(3,4)
-    await post("/equipment/",bh,dict(item_instance_id=physical,expected_version=owner["version"],hero_id=hero_id,slot="helmet"))
+    # Like the Godot client, confirm the item properties that the Warehouse shows.
+    shown=next(row["item"] for row in (await get("/inventory/grid",bh))["slots"] if row["item"] and row["item"]["id"]==physical)
+    await post("/equipment/",bh,dict(item_instance_id=physical,expected_version=owner["version"],hero_id=hero_id,slot="helmet",
+        expected_property_revision=shown["property_revision"],expected_template_revision=shown["template"]["property_revision"]))
     email=(await db.get(User,b)).email
     async def relogin(headers):
         await post("/auth/logout",headers)

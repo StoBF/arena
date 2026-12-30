@@ -1,6 +1,6 @@
 """Integration tests for the isolated successor patch against disposable PostgreSQL.
 
-These tests require the separate shadow server and clean_test wrapper; they
+These tests require the owned UNIT database that the raid profile accepts; they
 must not be run against the retained demo database.
 """
 import asyncio
@@ -11,19 +11,12 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select, text
 
-from app.core import mvp_raid_profile as local
 from app.core.config import settings
 from app.database.models.raid_canonical import RaidBossIncarnation
 from app.database.session import AsyncSessionLocal
 from app.services.raid_lifecycle import RaidIncarnationService, RaidLifecycleWorkerService, RaidRoomService, ActorContext
 from tests.test_mvp09b_raid_successor import FINANCIAL, NOW, history, rows
-from tests.test_mvp07_raid_execution import cleanup_local_raids, start_case
-
-
-@pytest.fixture(autouse=True)
-def ensure_owned_data(monkeypatch):
-    from demo_owned import DATA
-    monkeypatch.setattr(local, "OWNED_DATA", DATA)
+from tests.test_mvp07_raid_execution import cleanup_local_raids, ready_votes, start_case
 
 
 @pytest.mark.asyncio
@@ -83,6 +76,8 @@ async def test_normal_room_lock_and_bridge_freeze_r2_and_reject_runtime_drift(as
     case = await history(async_session, monkeypatch)
     monkeypatch.setenv("MVP_WARDEN_R2_SUCCESSOR", "explicit-local-r2-v1")
     monkeypatch.setattr(settings, "RAID_COMBAT_BRIDGE_ENABLED", True)
+    # The real kernel runs inside execute(); the default queue is tested elsewhere.
+    monkeypatch.setattr(settings, "BOUNDED_RAID_EXECUTION_ENABLED", False)
     await install_mvp_pulses(async_session)
     await async_session.commit()
     hero_ids = []
@@ -111,7 +106,8 @@ async def test_normal_room_lock_and_bridge_freeze_r2_and_reject_runtime_drift(as
     assert str(lock.arena_version) == "1"
     assert lock.snapshot_json["boss_state"]["content_revision"] == "mvp-vault-warden-r2"
     assert lock.snapshot_json["boss_definition"] == current.boss_state_snapshot["boss_definition"]
-    linkage = await start_case(async_session, {"room": room.id, "actors": actors, "heroes": hero_ids})
+    linkage = await start_case(async_session, {"room": room.id, "actors": actors, "heroes": hero_ids,
+        "lock": lock.id, "votes": await ready_votes(async_session, room.id)})
     first = await RaidCombatInputAdapter(async_session).build(linkage)
     second = await RaidCombatInputAdapter(async_session).build(linkage)
     assert (first.initial_state.arena_id, first.initial_state.arena_version, first.initial_state.arena_checksum) == (
@@ -135,12 +131,12 @@ async def test_normal_room_lock_and_bridge_freeze_r2_and_reject_runtime_drift(as
     manifests = list((await async_session.scalars(select(CombatV2ReplayManifest).where(CombatV2ReplayManifest.battle_id == battle.id))).all())
     assert len(manifests) == 1
     assert await rows(async_session, FINANCIAL) == financial_before
-    assert str(result.outcome) == "RAIDERS_VICTORY"
+    assert result.outcome == "RAIDERS_VICTORY"
     from app.services.raid_reward_settlement import RaidRewardSettlementService
     monkeypatch.setattr(settings, "RAID_SETTLEMENT_ENABLED", True)
     settlement = await RaidRewardSettlementService(async_session).settle(linkage.id)
     after_first = await rows(async_session, ("item_instances", "item_ownership", "inventory_slots", "currency_transactions"))
     repeated = await RaidRewardSettlementService(async_session).settle(linkage.id)
-    assert settlement.id == repeated.id and str(settlement.state) == "COMPLETED"
+    assert settlement.id == repeated.id and settlement.state == "COMPLETED"
     assert int(settlement.result_snapshot["effect_count"]) >= 1
     assert await rows(async_session, after_first) == after_first

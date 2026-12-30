@@ -4,17 +4,10 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import text
 
-from app.core import mvp_raid_profile as local
 from app.database.session import AsyncSessionLocal
 from app.services import vault_warden_incarnation_v2 as verifier
 from app.services.raid_lifecycle import RaidIncarnationService
 from tests.test_mvp09b_raid_successor import NOW, history
-
-
-@pytest.fixture(autouse=True)
-def owned_data(monkeypatch):
-    from demo_owned import DATA
-    monkeypatch.setattr(local, "OWNED_DATA", DATA)
 
 
 @pytest.mark.asyncio

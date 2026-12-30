@@ -5,6 +5,7 @@ import hashlib
 from datetime import datetime, timedelta, timezone
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
+from fastapi import HTTPException
 import pytest
 from sqlalchemy import func, select, text
 
@@ -21,7 +22,7 @@ from app.database.session import AsyncSessionLocal
 from app.services import raid_lifecycle as lifecycle
 from app.services.mvp_raid_input import boss_definition
 from app.services.raid_lifecycle import RaidIncarnationService, RaidLifecycleWorkerService, RaidRoomService
-from tests.test_mvp07_raid_execution import cleanup_local_raids, start_case
+from tests.test_mvp07_raid_execution import cleanup_local_raids, ready_votes, start_case
 from tests.test_mvp09_raid_sponsorship import raid_fixture
 from tests.test_crafting_completion import _fixture as crafting_fixture
 from tests.test_sponsorship import active_campaign, operator, reset_ads
@@ -260,6 +261,12 @@ async def test_default_foreign_unrelated_or_changed_content_cannot_spawn(async_s
     if scope == "changed_content":
         with pytest.raises(lifecycle.RaidLifecycleError, match="approved local boss"):
             await RaidIncarnationService(async_session).schedule_due_local_successor(identity_id=case["identity"].id)
+    elif scope == "foreign":
+        # A rejected profile is an explicit error, never a silent "nothing to do".
+        with pytest.raises(HTTPException) as failure:
+            await RaidIncarnationService(async_session).schedule_due_local_successor(identity_id=case["identity"].id)
+        assert failure.value.status_code == 503
+        assert failure.value.detail["code"] == "MVP_RAID_PROFILE_REJECTED"
     else:
         assert await RaidIncarnationService(async_session).schedule_due_local_successor(identity_id=case["identity"].id) is None
     assert await rows(async_session, before) == before
@@ -310,6 +317,9 @@ async def test_successor_two_generated_heroes_normal_lock_runs_real_kernel_once(
     from app.services.raid_combat_bridge import RaidCombatBridgeService
     case = await history(async_session, monkeypatch)
     monkeypatch.setattr(settings, "RAID_COMBAT_BRIDGE_ENABLED", True)
+    # The real kernel runs inside this call. The default queue and its worker
+    # process have their own test in test_mvp07_raid_execution.py.
+    monkeypatch.setattr(settings, "BOUNDED_RAID_EXECUTION_ENABLED", False)
     await install_mvp_pulses(async_session); await async_session.commit()
     heroes = []
     for headers in case["headers"][:2]:
@@ -332,7 +342,8 @@ async def test_successor_two_generated_heroes_normal_lock_runs_real_kernel_once(
     assert lock.snapshot_json["boss_state"]["incarnation_id"] == current.id
     assert "predecessor_incarnation_id" not in lock.snapshot_json["boss_state"]
     assert "predecessor_respawn_at" not in lock.snapshot_json["boss_state"]
-    linkage = await start_case(async_session, {"room":room.id,"actors":actors,"heroes":heroes})
+    linkage = await start_case(async_session, {"room":room.id,"actors":actors,"heroes":heroes,
+        "lock":lock.id,"votes":await ready_votes(async_session, room.id)})
     before = await rows(async_session, FINANCIAL)
     result = await RaidCombatBridgeService(async_session).execute(linkage.id)
     assert str(result.status) == "COMPLETED" and str(result.outcome) in ("RAIDERS_VICTORY", "BOSS_VICTORY")

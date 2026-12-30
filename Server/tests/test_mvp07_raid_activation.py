@@ -7,6 +7,7 @@ import pytest
 
 from app.core.config import settings
 from app.core.mvp_raid_profile import PROFILE, OWNED_DATA, configured, marker, matches_policy, require_owned
+from tests.migration_assertions import current_source_head
 
 
 def local_settings(monkeypatch):
@@ -20,7 +21,7 @@ async def test_local_capability_binds_actual_owned_unit_and_never_claims_public_
     local_settings(monkeypatch)
     context = await require_owned(async_session)
     assert context["database"] == "arena_gate2ec_unit_test"
-    assert context["schema_revision"] == "0053_recipe_widget_policy"
+    assert context["schema_revision"] == current_source_head()
     assert context["development_only"] and context["production_launch_approved"] is False
     assert context["whole_combat_proven"] is False
     assert marker()["permanent_death"] is False and marker()["absorption"] is False
