@@ -3,6 +3,7 @@ extends VBoxContainer
 signal watch_room(room_id: int)
 const Board := preload("res://scripts/arena/PreparationBoard.gd")
 const Words := preload("res://scripts/ui/experience/ExperienceText.gd")
+const HeroHp := preload("res://scripts/ui/components/HeroHp.gd")
 var _toggle: Button
 var _body: VBoxContainer
 var _account: Label
@@ -13,6 +14,7 @@ var _stake: SpinBox
 var _quote: Label
 var _rules: Label
 var _status: Label
+var _closed: Label # Why nobody can bet on this battle; next to it, not below the form.
 var _history: Label
 var _confirm: Button
 var _watch: Button
@@ -54,6 +56,8 @@ func _ready() -> void:
 		refresh()
 	)
 	_body.add_child(_matches)
+	_closed = HeroHp.warning_label("BetsClosedReason")
+	_body.add_child(_closed)
 	var watch := Button.new()
 	_watch = watch
 	watch.text = Board.copy("Watch selected room", "Спостерігати за кімнатою", "Obserwuj wybrany pokój")
@@ -185,7 +189,8 @@ func _choose_next_match() -> void:
 	if _matches.item_count == 0: return
 	var next := 0
 	for index in range(_matches.item_count):
-		if str(_matches.get_item_metadata(index).get("state","")) == "QUEUED": # Still takes bets.
+		var entry: Dictionary = _matches.get_item_metadata(index)
+		if str(entry.get("state","")) == "QUEUED" and entry.get("disabled_reason") == null: # Still takes bets.
 			next = index
 			break
 	_matches.select(next)
@@ -203,6 +208,8 @@ func apply_quote(response: Dictionary) -> void:
 		_market.add_item(_caption(str(offer.market_type)))
 		if str(offer.market_type) == selected_kind: _market.select(_market.item_count-1)
 	_status.text = Board.copy("Participants cannot bet on their match.", "Учасники не можуть ставити на свій матч.", "Uczestnicy nie mogą obstawiać własnego meczu.") if response.get("disabled_reason") == "PARTICIPANT_CANNOT_BET" else ""
+	_closed.visible = response.get("disabled_reason") == "HERO_HP_NOT_FULL"
+	_closed.text = HeroHp.text("bets_closed") if _closed.visible else ""
 	# The quote is read again every two seconds; the notice must outlive that.
 	if _status.text.is_empty() and Time.get_ticks_msec() < _limit_until:
 		_status.text = _limit_notice
@@ -237,7 +244,7 @@ func _preview() -> void:
 	if str(offer.market_type)=="first_knockdown":
 		_rules.text += "\n"+Board.copy("Affected team; ordered by tick then event sequence. No qualifying event: No knockdown.","Команда постраждалого; порядок за тіком, потім номером події. Без відповідної події: Без нокдаунів.","Drużyna powalonego; kolejność według taktu i numeru zdarzenia. Brak zdarzenia: Bez powalenia.")
 	_confirm.disabled = _busy or not _allowed or str(offer.state) != "OPEN" or float(_available) < stake
-	_confirm.tooltip_text = str(offer.state) if str(offer.state) != "OPEN" else _status.text
+	_confirm.tooltip_text = HeroHp.text("bets_closed") if offer.get("reason") == "HERO_HP_NOT_FULL" else str(offer.state) if str(offer.state) != "OPEN" else _status.text
 
 func _review() -> void:
 	if _confirm.disabled: return
@@ -271,7 +278,7 @@ func _send() -> void:
 	else:
 		var detail: Variant = response.get("detail",{})
 		var code := str(detail.get("code",response.get("error","UNCONFIRMED"))) if detail is Dictionary else str(detail)
-		_status.text = Board.copy("Not accepted: ", "Не прийнято: ", "Nie przyjęto: ")+code
+		_status.text = Board.copy("Not accepted: ", "Не прийнято: ", "Nie przyjęto: ")+(HeroHp.text("bets_closed") if code == "HERO_HP_NOT_FULL" else code)
 		_limit_notice = Words.limit_notice(response)
 		if not _limit_notice.is_empty():
 			_status.text = _limit_notice

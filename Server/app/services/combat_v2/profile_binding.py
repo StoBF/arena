@@ -128,6 +128,10 @@ async def preview(db, actor, hero_id, mode):
                             valid_sources=attach(sources[0], await source_terms(db, sources)))
     except (ValueError, ArithmeticError) as error:
         raise HTTPException(409, detail={"code":getattr(error, "code", "HERO_PROFILE_UNAVAILABLE")}) from error
+    from app.services import hero_hp
+    if hero_hp.enabled():
+        # The card shows what the next battle would really start with.
+        info["resources"]["hp"]["starting"] = hero_hp.starting_points(hero, int(snapshot.max_hp))
     return info
 
 

@@ -3,6 +3,7 @@ extends VBoxContainer
 signal hero_selected(hero_id: int)
 const Words := preload("res://scripts/arena/ArenaText.gd")
 const Stats := preload("res://scripts/ui/components/StatPresentation.gd")
+const HeroHp := preload("res://scripts/ui/components/HeroHp.gd")
 const CombatProfileButton := preload("res://scripts/ui/components/CombatProfileButton.gd")
 var _profile_mode := "one_v_one"
 var _room: Dictionary = {}
@@ -14,6 +15,8 @@ var _inspectors: Dictionary = {}
 var _signature := ""
 var _state: Label
 var _compact := false
+var _hp_warning: Label
+var _hp_views: Array = [] # [hero ID, bar fill or label] shown now.
 static var _portraits: Dictionary = {}
 
 class HeroChip extends Button:
@@ -49,24 +52,21 @@ func render(room: Dictionary, heroes: Array, viewer: int, mode: String) -> void:
 		if str(key).begins_with("_") or key == "planning_seconds_remaining": stable.erase(key)
 	if stable.get("execution") is Dictionary:
 		for key in ["queue_age_seconds","wait_seconds"]: stable.execution.erase(key)
-	var signature := str(hash(JSON.stringify([stable, heroes, viewer, mode, Words.current_locale()])))
+	# Returning HP changes with every answer as well: it is written in place.
+	var signature := str(hash(JSON.stringify([_without_hp(stable), _without_hp(heroes), viewer, mode, Words.current_locale()])))
 	if signature == _signature:
 		_state.text = _state_message(room)
+		_collect_heroes(heroes, room)
+		_show_hp()
 		set_compact(_compact)
 		return
 	_signature = signature
 	for node in get_children():
 		remove_child(node)
 		node.queue_free()
-	_heroes.clear()
 	_inspectors.clear()
-	for source: Array in [heroes, room.get("team_a_heroes", []), room.get("team_b_heroes", [])]:
-		for hero: Variant in source:
-			if hero is Dictionary:
-				var id := int(hero.get("id", hero.get("hero_id", 0)))
-				var existing: Dictionary = _heroes.get(id, {}).duplicate()
-				existing.merge(hero, true)
-				_heroes[id] = existing
+	_hp_views.clear()
+	_collect_heroes(heroes, room)
 	theme = ThemeController.grid_theme
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 6)
@@ -74,6 +74,8 @@ func render(room: Dictionary, heroes: Array, viewer: int, mode: String) -> void:
 	_state.add_theme_color_override("font_color", Palette.CYAN)
 	add_child(_state)
 	_state.text = _state_message(room)
+	_hp_warning = HeroHp.warning_label("BoardHpWarning")
+	add_child(_hp_warning)
 	set_compact(_compact)
 	_add_roster("a")
 	var middle := HBoxContainer.new()
@@ -114,6 +116,64 @@ func render(room: Dictionary, heroes: Array, viewer: int, mode: String) -> void:
 		var id := int(_focus[side])
 		if not _heroes.has(id): id = int(ids[0]) if not ids.is_empty() else _chosen(side)
 		_show_details(side, _heroes.get(id, {}))
+	_show_hp()
+
+func _collect_heroes(heroes: Array, room: Dictionary) -> void:
+	_heroes.clear()
+	for source: Array in [heroes, room.get("team_a_heroes", []), room.get("team_b_heroes", [])]:
+		for hero: Variant in source:
+			if hero is Dictionary:
+				var id := int(hero.get("id", hero.get("hero_id", 0)))
+				var existing: Dictionary = _heroes.get(id, {}).duplicate()
+				existing.merge(hero, true)
+				_heroes[id] = existing
+
+static func _without_hp(value: Variant) -> Variant:
+	if value is Array: return value.map(_without_hp)
+	if not value is Dictionary: return value
+	var result := {}
+	for key: Variant in value:
+		if key == "hp_recovery" or key == "current_hp" and value.has("hp_recovery"): continue
+		result[key] = _without_hp(value[key])
+	return result
+
+## The HP each hero would start with, and a warning about the viewer's own team.
+func _show_hp() -> void:
+	_hp_views = _hp_views.filter(func(view: Array) -> bool: return is_instance_valid(view[1]))
+	for view: Array in _hp_views:
+		var hero: Dictionary = _heroes.get(view[0], {})
+		var kept := HeroHp.of(hero)
+		if view[1] is Label:
+			view[1].visible = not kept.is_empty()
+			view[1].text = HeroHp.detail(hero)
+			view[1].tooltip_text = view[1].text
+			view[1].add_theme_color_override("font_color", HeroHp.color(hero))
+		else:
+			view[1].get_parent().visible = not kept.is_empty()
+			view[1].anchor_right = HeroHp.percent(hero) / 100.0
+			view[1].color = HeroHp.color(hero)
+	var mine: Array = []
+	for side: String in ["a", "b"]:
+		for id: Variant in _room.get("team_"+side+"_hero_ids", []) + [_chosen(side)]:
+			var hero: Dictionary = _heroes.get(int(id), {})
+			if _viewer > 0 and int(hero.get("owner_id", hero.get("user_id", 0))) == _viewer: mine.append(hero)
+	HeroHp.show_warning(_hp_warning, mine if str(_room.get("status", "")) in ["waiting", "planning"] or _room.get("hp_notice") == true else [])
+
+func _hp_bar(id: int) -> ColorRect:
+	var bar := ColorRect.new()
+	bar.name = "HpBar"
+	bar.color = Palette.BORDER_NONE
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bar.offset_top = -4
+	bar.hide()
+	var fill := ColorRect.new()
+	fill.name = "Fill"
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bar.add_child(fill)
+	_hp_views.append([id, fill])
+	return bar
 
 func set_compact(compact: bool) -> void:
 	_compact = compact
@@ -211,6 +271,7 @@ func _chip(hero: Dictionary, side: String, slot: bool) -> HeroChip:
 		caption.offset_top = -24
 		caption.offset_bottom = -4
 		chip.add_child(caption)
+	if id > 0: chip.add_child(_hp_bar(id))
 	var own := int(hero.get("owner_id", hero.get("user_id", 0))) == _viewer
 	if own and _can_edit(side) and _blocked(hero).is_empty(): chip.payload = {"hero_id":id,"owner":_viewer}
 	chip.pressed.connect(func() -> void:
@@ -311,6 +372,12 @@ func _show_details(side: String, hero: Dictionary) -> void:
 	box.add_child(name_label)
 	if hero.get("primary_role") != null:
 		box.add_child(_label(Stats.role(hero.primary_role)))
+	var hp := _label("")
+	hp.name = "InspectorHp"
+	hp.hide()
+	box.add_child(hp)
+	_hp_views.append([int(hero.get("id", 0)), hp])
+	_show_hp()
 	var approach := str(_room.get("arena_approaches",{}).get(str(int(hero.get("id",0))),""))
 	if approach in ["pressure","protect"]:
 		box.add_child(_label(Words.text("arena_plan_accepted") + " · " + Words.text("arena_press" if approach=="pressure" else "arena_protect")))

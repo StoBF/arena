@@ -15,7 +15,7 @@ PROFILE = "mvp_raid_nonfatal_v1"
 OWNED_PORT = 55465
 OWNED_ROLE = "arenaecdemo"
 SCHEMA = "0050_raid_sponsorship_context"
-VERIFIED_SCHEMAS = frozenset({SCHEMA, "0053_recipe_widget_policy", "0054_bounded_arena_scheduling", "0055_fixed_coin_betting", "0056_sponsor_board_bindings", "0057_chat_contacts", "0061_stage1_finality", "0062_dodge_lesson"})
+VERIFIED_SCHEMAS = frozenset({SCHEMA, "0053_recipe_widget_policy", "0054_bounded_arena_scheduling", "0055_fixed_coin_betting", "0056_sponsor_board_bindings", "0057_chat_contacts", "0061_stage1_finality", "0062_dodge_lesson", "0063_hero_hp_recovery"})
 DATABASES = frozenset("arena_gate2ec_" + name + "_test" for name in ("demo", "unit", "clean", "staged"))
 OWNED_DATA = Path(__file__).resolve().parents[3] / "artifacts/playable-client-sponsorship/demo-runtime/pgdata"
 

@@ -144,7 +144,7 @@ class RaidSettlementWorkerService:
         if enabled:
             try:
                 revision = (await self.session.execute(text("SELECT version_num FROM alembic_version"))).scalar_one_or_none()
-                if str(revision) not in {"0034_canonical_raid_contribution_reward", "0048_hero_market_commands", "0049_mvp_raid_single_boss", "0050_raid_sponsorship_context", "0053_recipe_widget_policy", "0054_bounded_arena_scheduling", "0055_fixed_coin_betting", "0056_sponsor_board_bindings", "0057_chat_contacts", "0061_stage1_finality", "0062_dodge_lesson"}:
+                if str(revision) not in {"0034_canonical_raid_contribution_reward", "0048_hero_market_commands", "0049_mvp_raid_single_boss", "0050_raid_sponsorship_context", "0053_recipe_widget_policy", "0054_bounded_arena_scheduling", "0055_fixed_coin_betting", "0056_sponsor_board_bindings", "0057_chat_contacts", "0061_stage1_finality", "0062_dodge_lesson", "0063_hero_hp_recovery"}:
                     issues = [*issues, "alembic revision is not a verified Raid settlement revision"]
             except Exception:
                 issues = [*issues, "alembic revision is unavailable"]

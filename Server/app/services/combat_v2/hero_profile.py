@@ -187,11 +187,13 @@ def make_profile(hero, snapshot, source, mode, ruleset, *, advisory, valid_sourc
         "attack_power", "accuracy", "evasion", "initiative", "critical_chance_pct",
         "critical_resistance_pct", "armor_efficiency", "move_speed_cm_per_tick",
         "trauma_resistance_pct", "recovery_speed", "vision_range_cm", "basic_attack_interval_ticks")}
+    from app.services.hero_hp import hero_view
+    recovery = hero_view(hero)
     profile = dict(schema=SCHEMA, mode=mode, ruleset=ruleset, content_revision=digest(content),
         observation_schema=OBSERVATION, hero_id=hero.id, owner_epoch=hero.owner_epoch,
         state_version=hero.state_version, life_version=hero.life_version, stats=stats, derived=derived,
         stored_health=hero.stats.health,
-        resources={"hp":dict(current=hero.current_hp, starting=snapshot.starting_hp, maximum=snapshot.max_hp),
+        resources={"hp":dict(current=recovery["current_hp"] if recovery else hero.current_hp, starting=snapshot.starting_hp, maximum=snapshot.max_hp),
                    "stamina":dict(current=None, starting=snapshot.starting_stamina, maximum=snapshot.stamina_base)},
         actions=actions, contributions=contributions, sources=valid_sources if valid_sources is not None else source["items"],
         team_effects=dict(snapshot.team_directive or {}), temporary_effects=[],

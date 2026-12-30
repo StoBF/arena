@@ -58,6 +58,13 @@ class _ResurrectionCfg:
         self.cost_escalation_per_revival: float = d["cost_escalation_per_revival"]
 
 
+class _HeroHpCfg:
+    def __init__(self, d: Dict):
+        self.full_recovery_seconds: int   = d["full_recovery_seconds"]
+        self.full_restore_gold:     int   = d["full_restore_gold"]
+        self.min_after_battle_pct:  float = d["min_after_battle_pct"]
+
+
 class _HealingCfg:
     def __init__(self, d: Dict):
         self.durations_sec:         Dict  = d["durations_sec"]
@@ -173,6 +180,7 @@ class GameConfig:
     def __init__(self, data: Dict):
         self.hero_generation: _HeroGenCfg      = _HeroGenCfg(data["hero_generation"])
         self.resurrection:    _ResurrectionCfg = _ResurrectionCfg(data["resurrection"])
+        self.hero_hp:         _HeroHpCfg       = _HeroHpCfg(data["hero_hp"])
         self.healing:         _HealingCfg      = _HealingCfg(data["healing"])
         self.betting:         _BettingCfg      = _BettingCfg(data["betting"])
         self.quests:          _QuestsCfg       = _QuestsCfg(data["quests"])

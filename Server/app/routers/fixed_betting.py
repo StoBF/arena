@@ -30,8 +30,10 @@ async def scheduled(user=Depends(get_current_user_info), db: AsyncSession = Depe
     jobs = (await db.scalars(select(CombatExecutionJob).where(CombatExecutionJob.state.in_(
         ("QUEUED", "RETRY_PENDING", "LEASED", "RUNNING", "RESULT_READY")))
         .order_by(CombatExecutionJob.created_at, CombatExecutionJob.job_id).limit(64))).all()
+    closed = await FixedBettingService(db).closed_by_hp(*(j.job_id for j in jobs))
     return {"matches": [{"job_id": j.job_id, "room_id": j.room_id, "mode": j.payload["initial_state"].get("mode"),
-        "arena": j.arena_key, "state": j.state, "deadline": j.eligible_at.isoformat()} for j in jobs]}
+        "arena": j.arena_key, "state": j.state, "deadline": j.eligible_at.isoformat(),
+        **({"disabled_reason": "HERO_HP_NOT_FULL"} if j.job_id in closed else {})} for j in jobs]}
 
 
 @router.get("/jobs/{job_id}")
@@ -41,10 +43,13 @@ async def offers(job_id: str, user=Depends(get_current_user_info), db: AsyncSess
         raise HTTPException(404, "MATCH_NOT_FOUND")
     account = await db.get(User, user["user_id"])
     participants = {p.get("user_id") for p in job.payload["initial_state"].get("participants", [])}
-    return {"offers": await FixedBettingService(db).offers(job_id),
+    service = FixedBettingService(db)
+    reason = ("HERO_HP_NOT_FULL" if await service.closed_by_hp(job_id)
+              else "PARTICIPANT_CANNOT_BET" if user["user_id"] in participants else None)
+    return {"offers": await service.offers(job_id),
         "available_balance": str(account.balance - account.reserved),
-        "can_bet": user["user_id"] not in participants and job.state == "QUEUED",
-        "disabled_reason": "PARTICIPANT_CANNOT_BET" if user["user_id"] in participants else None}
+        "can_bet": reason is None and job.state == "QUEUED",
+        "disabled_reason": reason}
 
 
 @router.get("/rooms/{room_id}")

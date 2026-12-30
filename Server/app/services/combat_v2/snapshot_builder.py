@@ -329,7 +329,10 @@ class CombatSnapshotBuilder(LegacyPvpProjection):
         )
         resolved = resolve_hero_combat(captured, context)
         build_warnings.extend(resolved.warnings)
-        return resolved.to_snapshot()
+        # Only a room battle carries HP over. Practice and profile cards are
+        # built elsewhere and always describe a hero (or a bot) at full HP.
+        from app.services.hero_hp import at_battle_start
+        return at_battle_start(resolved.to_snapshot(), hero)
 
     def _index_orders(
         self,

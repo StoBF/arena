@@ -94,10 +94,15 @@ class FixedBettingService:
             "pvp_outcome": {"a": policy.side_odds, "b": policy.side_odds, "draw": policy.draw_odds},
             "first_knockdown": {"a": policy.side_odds, "b": policy.side_odds, "none": policy.none_odds}}
         limits = {key: getattr(policy, key) for key in ("min_stake", "max_stake", "account_liability", "market_payout")}
+        # Decided once from the frozen start of this battle: a hero who heals or
+        # recovers later still enters this battle with less than full HP.
+        from app.services import hero_hp
+        unhealed = hero_hp.enabled() and hero_hp.frozen_unhealed(job.payload)
         for kind, odds in markets.items():
             self.db.add(FixedBetOffer(job_id=job.job_id, input_checksum=job.input_checksum, market_type=kind,
                 odds_version=policy.version + ":" + checksum({"odds": odds, "limits": limits})[:16],
-                odds=odds, limits=limits, state="OPEN", deadline=job.eligible_at))
+                odds=odds, limits=limits, deadline=job.eligible_at, state="VOID" if unhealed else "OPEN",
+                reason=hero_hp.NOT_FULL if unhealed else None, closed_at=now if unhealed else None))
 
     async def close(self, job):
         offers = (await self.db.scalars(select(FixedBetOffer).where(FixedBetOffer.job_id == job.job_id)
@@ -132,6 +137,8 @@ class FixedBettingService:
             raise BetError("BETTING_DISABLED")
         if offer.input_checksum != job.input_checksum:
             raise BetError("OFFER_INVALIDATED")
+        if offer.state == "VOID" and offer.reason == "HERO_HP_NOT_FULL":
+            raise BetError("HERO_HP_NOT_FULL")
         if offer.state != "OPEN" or job.state != "QUEUED" or await self.now() >= offer.deadline:
             raise BetError("MARKET_CLOSED")
         participants = job.payload["initial_state"].get("participants", [])
@@ -231,6 +238,11 @@ class FixedBettingService:
             offer.outcome = None if invalid else outcomes[offer.market_type]
             offer.closed_at = offer.closed_at or now
         await self.db.flush()
+
+    async def closed_by_hp(self, *job_ids):
+        """Facts stored with the battles; later healing cannot open their bets."""
+        return set(await self.db.scalars(select(FixedBetOffer.job_id).where(FixedBetOffer.job_id.in_(job_ids),
+            FixedBetOffer.state == "VOID", FixedBetOffer.reason == "HERO_HP_NOT_FULL")))
 
     async def offers(self, job_id):
         now = await self.now()

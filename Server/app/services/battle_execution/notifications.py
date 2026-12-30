@@ -22,7 +22,7 @@ REQUIRED_SCHEMA_REVISION = "0045_execution_notifications"
 # These additive presentation/generation migrations leave the committed
 # scheduling contract unchanged. Unknown heads remain fail-closed.
 SUPPORTED_SCHEMA_REVISIONS = frozenset({REQUIRED_SCHEMA_REVISION, "0046_sponsorship_domain",
-    "0047_hero_generation_operations", "0048_hero_market_commands", "0049_mvp_raid_single_boss", "0050_raid_sponsorship_context", "0051_room_snapshot_version", "0052_durable_battle_messages", "0053_recipe_widget_policy", "0054_bounded_arena_scheduling", "0055_fixed_coin_betting", "0056_sponsor_board_bindings", "0057_chat_contacts", "0061_stage1_finality", "0062_dodge_lesson"})
+    "0047_hero_generation_operations", "0048_hero_market_commands", "0049_mvp_raid_single_boss", "0050_raid_sponsorship_context", "0051_room_snapshot_version", "0052_durable_battle_messages", "0053_recipe_widget_policy", "0054_bounded_arena_scheduling", "0055_fixed_coin_betting", "0056_sponsor_board_bindings", "0057_chat_contacts", "0061_stage1_finality", "0062_dodge_lesson", "0063_hero_hp_recovery"})
 
 
 def _milliseconds(value):

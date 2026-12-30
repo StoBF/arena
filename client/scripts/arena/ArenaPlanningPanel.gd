@@ -1,6 +1,7 @@
 extends VBoxContainer
 ## Own-hero editor driven by canonical planning/options responses.
 const Text := preload("res://scripts/arena/ArenaText.gd")
+const HeroHp := preload("res://scripts/ui/components/HeroHp.gd")
 signal edit_state_changed(dirty: bool, saving: bool)
 signal feedback(key: String)
 signal snapshot_received(value: Dictionary)
@@ -165,7 +166,8 @@ func apply_planning(response: Dictionary) -> void:
 		var index := hero_list.item_count
 		var label: String = str(hero.get("name", ""))
 		if hero.get("current_hp", null) != null:
-			label += " · " + Text.text("arena_hp_value", {"hp": hero.current_hp})
+			var kept := HeroHp.badge(hero)
+			label += " · " + (Text.text("arena_hp_value", {"hp": hero.current_hp}) if kept.is_empty() else kept)
 		hero_list.add_item(label)
 		hero_list.set_item_metadata(index, int(hero.id))
 		hero_list.set_item_tooltip(index, label)

@@ -38,7 +38,7 @@ MAX_ARTIFACT_BYTES = 256 * 1024 * 1024
 REQUIRED_SCHEMA_REVISION = "0043_execution_prefix_guard"
 SUPPORTED_SCHEMA_REVISIONS = {REQUIRED_SCHEMA_REVISION, "0044_execution_claim_indexes",
     "0045_execution_notifications", "0046_sponsorship_domain", "0047_hero_generation_operations",
-    "0048_hero_market_commands", "0049_mvp_raid_single_boss", "0050_raid_sponsorship_context", "0051_room_snapshot_version", "0052_durable_battle_messages", "0053_recipe_widget_policy", "0054_bounded_arena_scheduling", "0055_fixed_coin_betting", "0056_sponsor_board_bindings", "0057_chat_contacts", "0061_stage1_finality", "0062_dodge_lesson"}
+    "0048_hero_market_commands", "0049_mvp_raid_single_boss", "0050_raid_sponsorship_context", "0051_room_snapshot_version", "0052_durable_battle_messages", "0053_recipe_widget_policy", "0054_bounded_arena_scheduling", "0055_fixed_coin_betting", "0056_sponsor_board_bindings", "0057_chat_contacts", "0061_stage1_finality", "0062_dodge_lesson", "0063_hero_hp_recovery"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -540,6 +540,10 @@ class ExecutionStore:
         if terminal == "COMPLETED" and "duel_learning" in job.payload:
             from app.services.hero_training import settle_duel
             await settle_duel(self.session, job, body["dodge_counters"])
+        if terminal == "COMPLETED" and job.room_id is not None:
+            # A raid job has no room here; the raid bridge records its heroes.
+            from app.services.hero_hp import record_combat
+            await record_combat(self.session, initial, result.events, now)
         await self._transition(job, terminal, now, result.end_reason if terminal == "TECHNICAL_CANCELLED" else None)
         await self._release_room(job, now, terminal, result=result)
         from app.services.fixed_betting import FixedBettingService

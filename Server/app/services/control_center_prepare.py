@@ -420,7 +420,7 @@ def verify_required_schema(connection, required: str) -> None:
         raise PreparationError("SCHEMA_VERIFY_FAILED", "Немає транзакційних таблиць: " + ", ".join(missing))
     guards = {
         ("users", "wallet_validate_users"), ("heroes", "hero_revisions"),
-        ("heroes", "check_life_authority"), ("hero_activity_claims", "hero_activity_projection_guard"),
+        ("heroes", "check_life_authority"), ("heroes", "hero_hp_marker"), ("hero_activity_claims", "hero_activity_projection_guard"),
         ("battle_room_participants", "activity_lobby_roster"),
         ("battle_rooms_lobby", "activity_lobby_status"),
         ("equipment", "guard_equipment_activity"), ("item_ownership", "check_physical_location"),

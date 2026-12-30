@@ -78,14 +78,14 @@ class PreparationTests(unittest.TestCase):
 
     def test_real_0053_graph_reaches_stage3(self):
         required, path = module.upgrade_path(self.script, ["0053_recipe_widget_policy"])
-        self.assertEqual(required, "0062_dodge_lesson")
+        self.assertEqual(required, "0063_hero_hp_recovery")
         self.assertEqual(path, ["0054_bounded_arena_scheduling", "0055_fixed_coin_betting", "0056_sponsor_board_bindings", "0057_chat_contacts",
-                                "0058_stage1_wallet", "0059_stage1_activity", "0060_stage1_items", "0061_stage1_finality", "0062_dodge_lesson"])
+                                "0058_stage1_wallet", "0059_stage1_activity", "0060_stage1_items", "0061_stage1_finality", "0062_dodge_lesson", "0063_hero_hp_recovery"])
 
     def test_current_schema_has_no_upgrade(self):
-        required, path = module.upgrade_path(self.script, ["0062_dodge_lesson"])
+        required, path = module.upgrade_path(self.script, ["0063_hero_hp_recovery"])
         self.assertEqual(path, [])
-        self.assertEqual(required, "0062_dodge_lesson")
+        self.assertEqual(required, "0063_hero_hp_recovery")
 
     def test_unknown_revision_is_not_stamped_or_adopted(self):
         with self.assertRaises(module.PreparationError) as error:
@@ -94,13 +94,13 @@ class PreparationTests(unittest.TestCase):
 
     def test_multiple_database_heads_are_incompatible(self):
         with self.assertRaises(module.PreparationError) as error:
-            module.upgrade_path(self.script, ["0053_recipe_widget_policy", "0062_dodge_lesson"])
+            module.upgrade_path(self.script, ["0053_recipe_widget_policy", "0063_hero_hp_recovery"])
         self.assertEqual(error.exception.code, "SCHEMA_DIVERGENT")
 
     def test_empty_graph_uses_real_supported_bootstrap(self):
         _, path = module.upgrade_path(self.script, [])
         self.assertEqual(path[0], "0001")
-        self.assertEqual(path[-1], "0062_dodge_lesson")
+        self.assertEqual(path[-1], "0063_hero_hp_recovery")
 
     def test_url_percent_credentials_survive_config_interpolation(self):
         url = "postgresql+psycopg2://fixture:percent%25password@localhost/fixture_test"
@@ -154,9 +154,9 @@ class PreparationTests(unittest.TestCase):
     def test_known_old_schema_backs_up_then_upgrades_same_start(self):
         result, events, migration, engine = self.run_preparation(["0053_recipe_widget_policy"])
         self.assertTrue(result["ok"], result)
-        self.assertEqual(migration.call_count, 9)
+        self.assertEqual(migration.call_count, 10)
         self.assertEqual(result["revision_before"], "0053_recipe_widget_policy")
-        self.assertEqual(result["revision_after"], "0062_dodge_lesson")
+        self.assertEqual(result["revision_after"], "0063_hero_hp_recovery")
         self.assertEqual(result["backup_path"], "D:/fixture/backups/full.sql")
         self.assertTrue(engine.disposed)
         self.assertLess([event["code"] for event in events].index("BACKUP_COMPLETE"), [event["code"] for event in events].index("MIGRATION_RUNNING"))
@@ -174,12 +174,12 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(result["migrated_revisions"], [])
         self.assertEqual(result["backup_path"], "D:/fixture/backups/full.sql")
         self.assertEqual(events[-1]["code"], "SCHEMA_VERIFY_BEFORE_COMMIT")
-        self.assertEqual(migration.call_count, 9)
+        self.assertEqual(migration.call_count, 10)
 
     def test_current_schema_creates_no_backup_and_runs_no_migration(self):
         def unexpected(*args):
             self.fail("Current schema must not create backup")
-        result, _, migration, _ = self.run_preparation(["0062_dodge_lesson"], create_backup=unexpected)
+        result, _, migration, _ = self.run_preparation(["0063_hero_hp_recovery"], create_backup=unexpected)
         self.assertTrue(result["ok"], result)
         self.assertEqual(migration.call_count, 0)
         self.assertIsNone(result["backup_path"])
@@ -198,7 +198,7 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(result["code"], "DATABASE_PLAN_READY")
         self.assertTrue(result["needs_upgrade"])
         self.assertEqual(result["current_revision"], "0053_recipe_widget_policy")
-        self.assertEqual(len(result["pending_revisions"]), 9)
+        self.assertEqual(len(result["pending_revisions"]), 10)
         self.assertEqual(migration.call_count, 0)
         self.assertFalse(any("set_config" in sql for sql in engine.connection.statements))
 
@@ -207,7 +207,7 @@ class PreparationTests(unittest.TestCase):
         checked = []
         with patch.multiple(module, create_engine=lambda *a, **k: engine,
             database_identity=lambda *a: {"database": "fixture_test"},
-            schema_state=lambda *a: (["0062_dodge_lesson"], []),
+            schema_state=lambda *a: (["0063_hero_hp_recovery"], []),
             verify_required_schema=lambda *a: checked.append(a)), patch.object(module.command, "upgrade") as migration:
             result = module.prepare_database({"plan_only": True}, database_url="postgresql+asyncpg://fixture:private@localhost/fixture_test")
         self.assertTrue(result["ok"], result)
@@ -276,12 +276,12 @@ class PreparationTests(unittest.TestCase):
             patch.object(module.command, "upgrade", side_effect=request_stop) as migration, \
             patch.object(module, "verify_required_schema") as verify:
             result = module.prepare_database({}, database_url="postgresql+asyncpg://fixture:private@localhost/fixture_test", cancelled=cancelled)
-        self.assertEqual(migration.call_count, 9)
-        verify.assert_called_once_with(engine.connection, "0062_dodge_lesson")
+        self.assertEqual(migration.call_count, 10)
+        verify.assert_called_once_with(engine.connection, "0063_hero_hp_recovery")
         self.assertTrue(result["cancelled"])
         self.assertFalse(result["ok"])
-        self.assertEqual(result["revision_after"], "0062_dodge_lesson")
-        self.assertEqual(len(result["migrated_revisions"]), 9)
+        self.assertEqual(result["revision_after"], "0063_hero_hp_recovery")
+        self.assertEqual(len(result["migrated_revisions"]), 10)
 
     def test_dispose_failure_preserves_original_migration_error_revision_and_backup(self):
         engine = Engine()
@@ -303,12 +303,12 @@ class PreparationTests(unittest.TestCase):
 
     def test_dispose_failure_after_success_fails_closed_without_rewriting_actual_revision(self):
         with patch.object(Engine, "dispose", side_effect=RuntimeError("cleanup failure private")):
-            result, _, migration, _ = self.run_preparation(["0062_dodge_lesson"])
+            result, _, migration, _ = self.run_preparation(["0063_hero_hp_recovery"])
         self.assertFalse(result["ok"])
         self.assertEqual(result["stage"], "cleanup")
         self.assertEqual(result["code"], "DATABASE_CLEANUP_FAILED")
-        self.assertEqual(result["revision_after"], "0062_dodge_lesson")
-        self.assertEqual(result["current_revision"], "0062_dodge_lesson")
+        self.assertEqual(result["revision_after"], "0063_hero_hp_recovery")
+        self.assertEqual(result["current_revision"], "0063_hero_hp_recovery")
         self.assertEqual(migration.call_count, 0)
         self.assertNotIn("private", result["message"])
 
@@ -462,7 +462,7 @@ class CapabilityContractTests(unittest.TestCase):
     def test_actual_installed_env_uses_exact_connection_without_database_io(self):
         result = module.describe_capabilities()
         self.assertTrue(result["ok"], result)
-        self.assertEqual(result["required_revision"], "0062_dodge_lesson")
+        self.assertEqual(result["required_revision"], "0063_hero_hp_recovery")
         self.assertTrue(result["features"]["supplied_connection"])
 
 

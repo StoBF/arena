@@ -99,7 +99,11 @@ async def _capture(db, hero):
     from app.services.combat_v2.dodge_learning import lesson_protocol
     sources = await capture_sources(db,[hero.id])
     current = (await CombatSnapshotBuilder(db)._load_roster_heroes([hero.id]))[hero.id]
-    if not health_reference(current).full or current.is_dead or current.is_permadead:
+    healthy = health_reference(current).full
+    from app.services import hero_hp
+    if hero_hp.enabled():
+        healthy = hero_hp.is_full(current)
+    if not healthy or current.is_dead or current.is_permadead:
         reject("HERO_NOT_HEALTHY")
     snapshot = preview_snapshot(current,RULESET)
     proof = attach(sources[0],await source_terms(db,sources))

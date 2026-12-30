@@ -1,12 +1,16 @@
 extends Control
 ## The existing M0/HP commands only. No injury, price, timer or recovery simulation.
+## While HP persists after battles the server also sends its share, time and price.
 const Stats := preload("res://scripts/ui/components/StatPresentation.gd")
 const Words := preload("res://scripts/ui/experience/ExperienceText.gd")
 const Style := preload("res://scripts/ui/experience/ExperienceStyle.gd")
 const Sponsor := preload("res://scripts/ui/experience/SponsorPlacement.gd")
+const HeroHp := preload("res://scripts/ui/components/HeroHp.gd")
 var _selector: OptionButton
 var _state: VBoxContainer
 var _status: Label
+var _note: Label
+var _recovery_timer: Timer
 var _refresh: Button
 var _confirm: ConfirmationDialog
 var _heroes: Array = []
@@ -52,7 +56,8 @@ func _build_ui() -> void:
 	_refresh.name = "RefreshMedicalButton"
 	controls.add_child(_refresh)
 	controls.add_child(Style.button(Words.text("back"), func() -> void: UIManager.navigate_to("PlayerHub")))
-	root.add_child(Style.label(Words.text("medical_note"), 14))
+	_note = Style.label(Words.text("medical_note"), 14)
+	root.add_child(_note)
 	_status = Style.label(Words.text("loading"), 14, Style.GOLD)
 	_status.name = "MedicalStatus"
 	root.add_child(_status)
@@ -75,6 +80,10 @@ func _build_ui() -> void:
 	_confirm.confirmed.connect(_execute_confirmed)
 	_confirm.canceled.connect(func() -> void: _confirmation.clear())
 	add_child(_confirm)
+	_recovery_timer = Timer.new()
+	_recovery_timer.one_shot = true
+	_recovery_timer.timeout.connect(_on_recovery_timer)
+	add_child(_recovery_timer)
 
 func _load_data() -> void:
 	_on_heroes_loaded(HeroManager.get_heroes())
@@ -175,9 +184,15 @@ func _render_state(hero: Dictionary, medical: Dictionary) -> void:
 	hp_summary.tooltip_text = Stats.tooltip(hero, "current_hp") + "\n\n" + Stats.tooltip(hero, "max_hp")
 	hp_summary.name = "MedicalHPSummary"
 	box.add_child(hp_summary)
-	var hp := Style.button(Words.text("restore_hp"), func() -> void: _request_confirmation("hp", {}, Words.text("medical_note")))
+	var kept := HeroHp.of(hero)
+	_note.text = Words.text("medical_note") if kept.is_empty() else HeroHp.text("medical_note")
+	var hp: Button
+	if kept.is_empty():
+		hp = Style.button(Words.text("restore_hp"), func() -> void: _request_confirmation("hp", {}, Words.text("medical_note")))
+		hp.disabled = unavailable or _pending
+	else:
+		hp = _paid_restore(hero, kept, unavailable, box)
 	hp.name = "RestoreHPButton"
-	hp.disabled = unavailable or _pending
 	box.add_child(hp)
 	var active_by_part: Dictionary = {}
 	for raw: Variant in medical.get("active_heals", []):
@@ -220,6 +235,33 @@ func _render_state(hero: Dictionary, medical: Dictionary) -> void:
 		if raw is Dictionary:
 			_state.add_child(Style.label("#%s · %s · %s · %s %s\n%s%s" % [Words.scalar(raw.get("order_id")), Words.medical(raw.get("part_name", "—")), Words.medical(raw.get("status", "—")), Words.scalar(raw.get("gold_spent")), Words.text("gold"), str(raw.get("completes_at", "—")), " · " + Words.text("projected") if bool(raw.get("completion_projected", false)) else ""], 12))
 
+func _paid_restore(hero: Dictionary, kept: Dictionary, unavailable: bool, box: VBoxContainer) -> Button:
+	var line := Style.label(HeroHp.detail(hero), 16, HeroHp.color(hero))
+	line.name = "MedicalHPRecovery"
+	box.add_child(line)
+	var price := int(kept.restore_gold) if kept.get("restore_gold") != null else 0
+	if not HeroHp.partial(hero) or price <= 0:
+		_recovery_timer.stop()
+		var full := Style.button(HeroHp.text("restore_full") if not HeroHp.partial(hero) else Words.text("restore_hp"), func() -> void: pass)
+		full.disabled = true
+		# An unanswered payment is settled now; the next loss is a new purchase.
+		for key: String in _operation_keys.keys():
+			if key.begins_with("/healing/%d/restore-hp:" % _hero_id):
+				_operation_keys.erase(key)
+		return full
+	# HP returns by itself: read it again in a minute, or as soon as it is full.
+	_recovery_timer.start(clampf(float(kept.get("seconds_to_full", 60)) + 1.0, 5.0, 60.0))
+	var restore := Style.button(HeroHp.text("restore") % price, func() -> void: _request_confirmation("hp_paid", {"max_gold": price}, HeroHp.text("restore_note") % price))
+	restore.disabled = unavailable or _pending
+	return restore
+
+func _on_recovery_timer() -> void:
+	# An open question or a command under way must keep the quote it was given.
+	if _pending or not _confirmation.is_empty() or not NetworkManager.polling_allowed():
+		_recovery_timer.start(10.0)
+	else:
+		_refresh_state()
+
 func _request_confirmation(kind: String, payload: Dictionary, description: String) -> void:
 	if _pending or _refresh.disabled or _hero_id <= 0:
 		return
@@ -244,6 +286,8 @@ func _execute_confirmed() -> void:
 	var path := "/heroes/%d/heal" % _hero_id
 	if kind == "start":
 		path = "/healing/%d/start" % _hero_id
+	elif kind == "hp_paid":
+		path = "/healing/%d/restore-hp" % _hero_id
 	elif kind == "speedup":
 		path = "/healing/orders/%d/speedup" % int(payload.order_id)
 		payload.erase("order_id")
@@ -262,6 +306,8 @@ func _execute_confirmed() -> void:
 		return
 	_status.show()
 	_last_operation_message = str(result.get("error", Words.text("operation_failed"))) if not result.get("ok", false) else Words.text("operation_confirmed")
+	if kind == "hp_paid" or not HeroHp.refusal(result).is_empty():
+		_last_operation_message = _restore_message(result)
 	_status.text = _last_operation_message
 	if result.get("ok", false):
 		_operation_keys.erase(key)
@@ -276,6 +322,12 @@ func _execute_confirmed() -> void:
 	_pending = false
 	_selector.disabled = false
 	_refresh_state()
+
+func _restore_message(result: Dictionary) -> String:
+	if result.get("ok", false):
+		return HeroHp.text("restored") % int(result.get("charged_gold", 0))
+	var reason := HeroHp.refusal(result)
+	return reason if not reason.is_empty() else Words.text("operation_failed")
 
 func _exit_tree() -> void:
 	_revision += 1

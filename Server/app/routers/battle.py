@@ -92,6 +92,8 @@ async def _arena_roster(db: AsyncSession, user_id: int) -> list[dict]:
     queue, room, raid and other domain writers. This is a read hint only:
     every admission still locks and revalidates the hero and ownership epoch.
     """
+    from app.services import hero_hp
+    hp_columns = hero_hp.columns()
     # The last treatment decides: the hero stays busy until every part is done.
     healed_at = select(func.max(HeroHealOrder.completes_at)).where(
         HeroHealOrder.hero_id == Hero.id, HeroHealOrder.status == HealStatus.in_progress).scalar_subquery()
@@ -99,7 +101,7 @@ async def _arena_roster(db: AsyncSession, user_id: int) -> list[dict]:
     rows = (await db.execute(select(
         Hero.id, Hero.owner_id, Hero.owner_epoch, Hero.name, Hero.primary_role,
         Hero.hero_generation_level, Hero.current_hp, Hero.condition, Hero.is_dead,
-        Hero.is_permadead, Hero.is_on_auction, Hero.is_deleted,
+        Hero.is_permadead, Hero.is_on_auction, Hero.is_deleted, *hp_columns,
         HeroActivityClaim.kind.label("activity"), HeroActivityClaim.operation_id,
         HeroStats.health, HeroStats.stamina, HeroStats.defense, HeroStats.vision,
         HeroStats.speed, HeroStats.agility, HeroStats.willpower, HeroStats.luck,
@@ -110,6 +112,11 @@ async def _arena_roster(db: AsyncSession, user_id: int) -> list[dict]:
     roster = {}
     for row in rows:
         hero = dict(row)
+        recovery = hero_hp.row_view(hero)
+        for column in hp_columns:
+            del hero[column.key]
+        if recovery is not None:
+            hero.update(current_hp=recovery["current_hp"], hp_recovery=recovery)
         operation = hero.pop("operation_id")
         hero["activity_room_id"] = (int(operation) if hero["activity"] == "room"
                                     and operation and operation.isdecimal() else None)

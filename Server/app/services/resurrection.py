@@ -31,10 +31,13 @@ class ResurrectionService(BaseService):
         ).execution_options(populate_existing=True))
         if not hero:
             raise HTTPException(404, "Hero not found")
+        from app.services.hero_hp import hero_view
+        recovery = hero_view(hero)
         return HeroStatusResponse(
             hero_id=hero.id, name=hero.name, condition=hero.condition,
             is_dead=hero.is_dead, is_permadead=hero.is_permadead,
-            current_hp=hero.current_hp, max_hp=health_reference(hero).max_hp,
+            current_hp=recovery["current_hp"] if recovery else hero.current_hp,
+            max_hp=health_reference(hero).max_hp, hp_recovery=recovery,
             resurrection_count=hero.resurrection_count or 0,
             death_cause=hero.death_cause, dead_at=hero.dead_at,
         )

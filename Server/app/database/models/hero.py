@@ -31,7 +31,7 @@ Removed (v1 → v2)
 from sqlalchemy import (
     Column, Integer, String, ForeignKey, UniqueConstraint,
     Boolean, DateTime, Index, Text, Float, BigInteger, FetchedValue,
-    CheckConstraint, ForeignKeyConstraint, text,
+    CheckConstraint, ForeignKeyConstraint, text, func,
     Enum as SAEnum,
 )
 from sqlalchemy.orm import relationship
@@ -223,6 +223,16 @@ class Hero(SoftDeleteMixin, Base):
     max_hp_override = Column(
         Integer, nullable=True, default=None,
         comment="Manual cap; NULL → use derived from stats",
+    )
+    # Read only while HERO_HP_PERSISTENCE_ENABLED is on. A database trigger
+    # restarts the count whenever another writer changes current_hp.
+    battle_hp_ppm = Column(
+        Integer, nullable=True, default=None, server_onupdate=FetchedValue(),
+        comment="HP share after the last battle, parts per million; NULL → use current_hp",
+    )
+    hp_marked_at = Column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+        server_onupdate=FetchedValue(), comment="Server time from which HP recovers",
     )
     condition = Column(
         SAEnum(HeroCondition, name="hero_condition", create_constraint=True),

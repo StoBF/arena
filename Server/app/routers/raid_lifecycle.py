@@ -268,6 +268,14 @@ async def get_room(room_id: str, db: AsyncSession = Depends(get_session)) -> dic
     lock=await db.scalar(select(RaidRoomLockSnapshot).where(RaidRoomLockSnapshot.room_id==room_id))
     if lock is not None and _value(row.state) in ("LOCKED", "READY_COUNTDOWN"):
         result["lock_id"] = lock.id
+        from app.services import hero_hp
+        if hero_hp.enabled():
+            # The locked roster fights with the HP it had at that moment.
+            frozen = {int(c["hero_id"]): c for c in (lock.snapshot_json or {}).get("combatants", [])}
+            for entry in result["participants"]:
+                if "hero" in entry and entry["hero_id"] in frozen:
+                    recovery = hero_hp.frozen_view(frozen[entry["hero_id"]])
+                    entry["hero"].update(current_hp=recovery["current_hp"], hp_recovery=recovery)
     definition=dict((lock.snapshot_json or {}).get("boss_definition") or {}) if lock else {}
     policy=dict(definition.get("policy_snapshot") or (identity.policy_snapshot if identity else {}) or {})
     result["boss"]={"name":definition.get("display_name") or (identity.display_name if identity else "Raid boss"),

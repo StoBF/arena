@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Real matchmaking controls; the caller owns room navigation, never the test driver.
 const Text := preload("res://scripts/arena/ArenaText.gd")
 const Stats := preload("res://scripts/ui/components/StatPresentation.gd")
+const HeroHp := preload("res://scripts/ui/components/HeroHp.gd")
 const CommandId := preload("res://scripts/generation/GenerationOperation.gd")
 signal room_found(room: Dictionary)
 signal resume_available(room: Dictionary)
@@ -11,6 +12,7 @@ var find_button: Button
 var refresh_button: Button
 var cancel_button: Button
 var status_label: Label
+var hp_warning: Label
 var selected_hero_id := 0
 var chosen_team: Array[int] = []
 var approach: OptionButton
@@ -50,6 +52,8 @@ func _ready() -> void:
 	hero_list.item_selected.connect(_select_hero)
 	hero_list.multi_selected.connect(_select_team_member)
 	add_child(hero_list)
+	hp_warning = HeroHp.warning_label("QueueHpWarning")
+	add_child(hp_warning)
 	_approach_row = HBoxContainer.new()
 	add_child(_approach_row)
 	approach = OptionButton.new()
@@ -182,6 +186,8 @@ func show_heroes(heroes: Array) -> void:
 		var role: Variant = hero.get("primary_role", hero.get("role"))
 		if role != null:
 			label += " · " + Stats.role(role)
+		if not HeroHp.of(hero).is_empty():
+			label += " · " + HeroHp.badge(hero)
 		if not available:
 			var reason := Text.hero_block(hero, 0)
 			label += " · " + (reason if not reason.is_empty() else Text.text("arena_hero_unavailable"))
@@ -222,6 +228,7 @@ func _update_buttons() -> void:
 		elif available and not busy and not waiting and hero_id == selected_hero_id:
 			hero_list.select(index)
 	find_button.disabled = busy or waiting or selected_hero_id <= 0 or mode != "one_v_one"
+	HeroHp.show_warning(hp_warning, selected_roster().map(owned_hero))
 	refresh_button.disabled = busy or _polling
 	cancel_button.disabled = busy or not waiting or _queue_id <= 0
 

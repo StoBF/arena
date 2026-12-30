@@ -637,6 +637,8 @@ class RaidCombatBridgeService(BaseService):
         linkage.replay_public_at = linkage.completed_at + timedelta(seconds=(0 if winner == "a" else 86400))
         room.state = CanonicalRaidRoomState.COMPLETED.value; room.state_version += 1; room.is_active_challenge = False
         room.queue_status = RaidQueueStatus.NONE.value
+        from app.services.hero_hp import record_combat
+        await record_combat(self.session, input_data.initial_state, getattr(result, "events", None), team="a")
         await RaidReservationService(self.session).release_room(room.id, reason="bridge-completed")
         incarnation.current_challenge_room_id = None
         if winner == "a":

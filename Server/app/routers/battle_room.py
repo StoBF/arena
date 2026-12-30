@@ -419,6 +419,7 @@ async def _write_full_authority_compatibility_result(
     hero_team: Dict[int, str],
     markers: Any,
     planning_governance: Dict[str, Any],
+    final_combat: tuple | None = None,
 ) -> tuple[bool, Dict[int, Dict[str, Any]]]:
     async with AsyncSessionLocal() as write_db:
         async with write_db.begin():
@@ -492,6 +493,9 @@ async def _write_full_authority_compatibility_result(
             write_db.add(result)
             from app.services.notification import NotificationService
             await NotificationService.record_battle_result(write_db, locked_room, result)
+            if final_combat is not None:
+                from app.services.hero_hp import record_combat
+                await record_combat(write_db, *final_combat)
             await cleanup_room_terminal_state(
                 write_db,
                 locked_room,
@@ -973,10 +977,11 @@ async def _planning_previews(db: AsyncSession, hids: list[int]) -> dict[int, dic
 
     if not hids:
         return {}
+    from app.services import hero_hp
     rows = (await db.execute(select(
         Hero.id, Hero.name, Hero.owner_id, Hero.primary_role, Hero.current_hp, Hero.hero_generation_level,
         HeroStats.health, HeroStats.stamina, HeroStats.defense, HeroStats.speed, HeroStats.agility,
-        HeroStats.willpower, HeroStats.luck,
+        HeroStats.willpower, HeroStats.luck, HeroStats.vision, *hero_hp.columns(),
     ).select_from(Hero).outerjoin(HeroStats, HeroStats.hero_id == Hero.id).where(Hero.id.in_(hids)))).all()
     tags = {row.id: [] for row in rows}
     for hid, code in await db.execute(select(HeroTag.hero_id, HeroTag.tag_code).where(HeroTag.hero_id.in_(hids))):
@@ -993,6 +998,9 @@ async def _planning_previews(db: AsyncSession, hids: list[int]) -> dict[int, dic
             current_hp=row.current_hp, hero_generation_level=row.hero_generation_level, stats=stats,
             skill_codes=[], skills=[], equipment=[], temperament_id=temperament,
             temperament_label=temperament_label(temperament), temperament_hint=temperament_hint(temperament))
+        recovery = hero_hp.row_view(row._mapping)
+        if recovery is not None:
+            previews[row.id].update(current_hp=recovery["current_hp"], hp_recovery=recovery)
     skills = await db.execute(select(HeroSkill.hero_id, HeroSkill.skill_code)
         .where(HeroSkill.hero_id.in_(hids)).order_by(HeroSkill.hero_id, HeroSkill.slot_index))
     for hid, code in skills:
@@ -1157,6 +1165,9 @@ async def _load_combat_hero(db: AsyncSession, hero: Hero,
 
     max_hp = float(hero.max_hp_override or (stats.health if stats else 0) or hero.current_hp or 100)
     hp = float(min(hero.current_hp or max_hp, max_hp))
+    from app.services import hero_hp
+    if hero_hp.enabled():
+        hp = float(hero_hp.starting_points(hero, int(max_hp)))
     attack = float(stats.stamina if stats else 10)
     defense = float(stats.defense if stats else 5)
     speed = float(stats.speed if stats else 10)
@@ -1690,6 +1701,7 @@ async def _simulate_and_persist_inner(room_id: int) -> None:
                     hero_team=hero_team,
                     markers=markers,
                     planning_governance=planning_governance,
+                    final_combat=(initial_state, getattr(completed_battle_result, "events", None)),
                 )
                 if not wrote_result:
                     return
@@ -1746,6 +1758,11 @@ async def _simulate_and_persist_inner(room_id: int) -> None:
             db.add(result)
             from app.services.notification import NotificationService
             await NotificationService.record_battle_result(db, room, result)
+            from app.services import hero_hp
+            if authoritative_projection is not None:
+                await hero_hp.record_combat(db, initial_state, getattr(completed_battle_result, "events", None))
+            else:
+                await hero_hp.record(db, {int(e.hero_id): (int(e.hp), int(e.max_hp)) for e in team_a + team_b})
             await cleanup_room_terminal_state(
                 db,
                 room,

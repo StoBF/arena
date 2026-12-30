@@ -166,6 +166,10 @@ class Settings:
     # Body logging is disabled by default; requires explicit opt-in.
     HTTP_TRACE_BODIES: bool = os.getenv("HTTP_TRACE_BODIES", "false").lower() in ("1", "true", "yes")
 
+    # HP lost in PvP and raids stays lost and returns with time. Off: every
+    # battle starts at full HP and the medical centre restores HP for free.
+    HERO_HP_PERSISTENCE_ENABLED: bool = _env_bool("HERO_HP_PERSISTENCE_ENABLED", "false")
+
     # Tactical battle room: planning phase length before auto-start (seconds).
     AUTOMATIC_DUEL_EXECUTION_ENABLED: bool = _env_bool("AUTOMATIC_DUEL_EXECUTION_ENABLED", "true")
     # Admission only: switching back to legacy never changes an existing job.

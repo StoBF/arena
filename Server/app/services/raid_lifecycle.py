@@ -590,6 +590,11 @@ class RaidRoomService:
             raise RaidLifecycleError("RAID_HERO_OWNERSHIP_FORBIDDEN", "Authenticated actor does not own this hero.", 403)
         from app.services.hero_activity import require_owner_epoch
         require_owner_epoch(hero, expected_owner_epoch)
+        from app.services import hero_hp
+        if hero_hp.enabled() and not (hero.is_deleted or hero.is_dead):
+            from app.services.hero_operational_state import validate_hero_for_combat_engagement
+            await validate_hero_for_combat_engagement(self.session, hero)
+            await hero_hp.admit_to_raid(self.session, hero)
         if bool(getattr(hero, "is_deleted", False)) or bool(getattr(hero, "is_dead", False)) or int(getattr(hero, "current_hp", 0)) < int(getattr(hero, "max_hp_override", None) or getattr(hero, "current_hp", 0)):
             raise RaidLifecycleError("RAID_HERO_NOT_ELIGIBLE", "Hero is not at full eligible health.")
         from app.services.hero_operational_state import validate_hero_for_raid_engagement
@@ -745,6 +750,7 @@ class RaidRoomService:
         # never re-reads mutable Hero rows after this point.  This deliberately
         # captures only authority inputs; contribution/reward data is absent.
         combatants: list[dict[str, Any]] = []
+        from app.services import hero_hp
         from app.services.combat_v2.snapshot_builder import CombatSnapshotBuilder
         loaded = await CombatSnapshotBuilder(self.session)._load_roster_heroes([p.hero_id for p in participants])
         resolved_roster = []
@@ -760,6 +766,7 @@ class RaidRoomService:
                 hero = loaded[participant.hero_id]
                 captured = capture_hero_combat_input(hero, profile=RAID_LEGACY)
                 snapshot = resolve_hero_combat(captured, RaidProjectionContext(slot, participant.clan_id)).to_snapshot()
+            snapshot = hero_hp.at_battle_start(snapshot, loaded[participant.hero_id])
             combatants.append(snapshot.model_dump(mode="json"))
             resolved_roster.append(snapshot)
         lock_incarnation = await self.session.get(RaidBossIncarnation, room.incarnation_id)

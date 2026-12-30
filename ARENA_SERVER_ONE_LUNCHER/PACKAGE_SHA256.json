@@ -1,6 +1,6 @@
 {
   "ACCEPTANCE_UK.txt": "4e14a23520945f914421c79dca517294d4b0a8f84c680048d585934ca7021609",
-  "COMPATIBILITY_FILES.json": "c15c0656edc232de4f8546e81704793f4eed2e979cfabe593a6d32bc872a3562",
+  "COMPATIBILITY_FILES.json": "0d78544d4fab5156328ba756404da8b55378cf8a19af0d8234c53dc19a7ddede",
   "OPERATOR_GUIDE_UK.txt": "cb84c769c14cbde74a518c2d60ed8130ed49185ed1ff32e30c96dacdb9991c9a",
   "scripts/server_control/__init__.py": "0a37ee95f484b5145ffc3dd26d01543a820599313aac797fde5a4a3f1fe743fb",
   "scripts/server_control/advertising.py": "64f17e828f0ea03df0bbccfc1fdb101ad085b8e3516684b4e4465d672a0ba342",

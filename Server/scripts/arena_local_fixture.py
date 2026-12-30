@@ -25,8 +25,8 @@ marker=work/'owner.json'
 envfile=work/'qa.env'
 role=scope
 dbs={k:scope+'_'+k+'_test' for k in ("play","suite")}
-head='0062_dodge_lesson'
-pending='0061_stage1_finality'
+head='0063_hero_hp_recovery'
+pending='0062_dodge_lesson'
 host='127.0.0.1'
 sys.path.insert(0,str(launcher/'scripts'))
 

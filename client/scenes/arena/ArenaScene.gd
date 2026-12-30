@@ -16,6 +16,7 @@ const BattleExecutionStatusScript := preload("res://scripts/combat_replay/Battle
 const HeroDockScript := preload("res://scripts/ui/components/HeroDock.gd")
 const HeroInfoPanelScript := preload("res://scripts/ui/components/HeroInfoPanel.gd")
 const RaidClientFlowScript := preload("res://scripts/raid/RaidClientFlow.gd")
+const HeroHp := preload("res://scripts/ui/components/HeroHp.gd")
 const ChatPanelBindingScript := preload("res://scripts/ui/components/ChatPanelBinding.gd")
 const ArenaText := preload("res://scripts/arena/ArenaText.gd")
 const TacticMoments := preload("res://scripts/arena/ArenaTacticMoments.gd")
@@ -423,6 +424,10 @@ func _wait_for_healing() -> void:
 			wait = minf(wait, 60.0 if left == null else clampf(float(left) + 2.0, 5.0, 60.0))
 		elif activity == "practice":
 			wait = minf(wait, 10.0)
+		elif HeroHp.partial(hero):
+			# HP returns by itself; the player chooses heroes by what is shown here.
+			var hp_left: Variant = hero.hp_recovery.get("seconds_to_full")
+			if hp_left != null: wait = minf(wait, clampf(float(hp_left) + 1.0, 5.0, 60.0))
 	if is_inf(wait):
 		_healing_timer.stop()
 	else:
@@ -430,7 +435,7 @@ func _wait_for_healing() -> void:
 
 
 func _on_healing_timer() -> void:
-	if not _arena_roster.any(func(hero: Dictionary) -> bool: return str(hero.get("activity", "")) in ["healing", "practice"]):
+	if not _arena_roster.any(func(hero: Dictionary) -> bool: return str(hero.get("activity", "")) in ["healing", "practice"] or HeroHp.partial(hero)):
 		return
 	_healing_timer.start(10.0) # Replaced by the answer; kept when there is none.
 	if NetworkManager.polling_allowed():
@@ -2232,6 +2237,7 @@ func _on_mode_raid_selected() -> void:
 		_show_arena_feedback("arena_raid_unavailable")
 		return
 	_raid_active = true
+	_refresh_kept_hp()
 	var backdrop := get_node_or_null("OrbitalBackdrop")
 	if backdrop != null:
 		backdrop.set_route("Raid")
@@ -2254,6 +2260,18 @@ func _on_mode_raid_selected() -> void:
 			_render_raid_catalog(catalog)
 	_raid_busy = false
 	_sync_raid_buttons()
+
+
+## The raid lobby offers heroes from the hero list, which is not read again after a battle.
+func _heroes_with_hp() -> Array:
+	return HeroManager.get_heroes().map(func(hero: Variant) -> Variant:
+		var kept := HeroHp.of(_find_hero_in_collection(_arena_roster, int(hero.get("id", 0)))) if hero is Dictionary else {}
+		return hero if kept.is_empty() else hero.merged({"hp_recovery": kept, "current_hp": kept.get("current_hp")}, true))
+
+
+func _refresh_kept_hp() -> void:
+	if _arena_roster.any(func(hero: Dictionary) -> bool: return not HeroHp.of(hero).is_empty()):
+		_fetch_arena_options()
 
 
 func _hide_canonical_raid() -> void:
@@ -2573,10 +2591,11 @@ func _render_raid_room_state(_next_state: String, room_snapshot: Dictionary) -> 
 	boss.merge({"id":2147483000,"owner_id":0,"name":str(boss.get("name",ArenaText.text("arena_mode_raid")))},true)
 	var board_room := {"team_a_ids":[0],"team_b_ids":owners,"team_a_hero_ids":[2147483000],"team_b_hero_ids":raid_ids,
 		"team_a_heroes":[boss],"team_b_heroes":raid_heroes,"team_a_capacity":1,"ready_a":[0],"ready_b":ready_owners,
-		"status":"planning" if state == "PREPARING" else "simulating","pending":_raid_busy}
+		"status":"planning" if state == "PREPARING" else "simulating","pending":_raid_busy,
+		"hp_notice":state in ["LOCKED","READY_COUNTDOWN"]}
 	if room_snapshot.get("execution") is Dictionary: board_room["execution"] = room_snapshot.execution
 	if room_snapshot.has("execution_admission_error"): board_room["execution_admission_error"] = room_snapshot.execution_admission_error
-	raid_board.render(board_room,HeroManager.get_heroes(),AppState.user_id(),"raid")
+	raid_board.render(board_room,_heroes_with_hp(),AppState.user_id(),"raid")
 	raid_board.hero_selected.connect(func(hero_id: int) -> void:
 		if state == "PREPARING" and hero_id not in raid_ids: _on_reserve_canonical_raid_hero(room_id,hero_id)
 	)
@@ -2602,7 +2621,7 @@ func _render_raid_room_state(_next_state: String, room_snapshot: Dictionary) -> 
 			ready.text = hero_name.left(14)+" / "+ready.text
 			ready.tooltip_text = hero_name
 	if state == "PREPARING":
-		for raw: Variant in HeroManager.get_heroes():
+		for raw: Variant in _heroes_with_hp():
 			if not raw is Dictionary:
 				continue
 			var hero: Dictionary = raw
@@ -2612,6 +2631,12 @@ func _render_raid_room_state(_next_state: String, room_snapshot: Dictionary) -> 
 				continue
 			var reserve := _raid_button("raid_reserve", "RaidReserveHero_%d" % hero_id, _on_reserve_canonical_raid_hero.bind(room_id, hero_id), participants.size() >= 5 or not bool(hero.get("available_for_gameplay", false)))
 			reserve.text += " " + str(hero.get("name", "#%d" % hero_id))
+			if not HeroHp.of(hero).is_empty():
+				# The button is narrow: the share and the name come first, the action may be cut.
+				var hero_name := str(hero.get("name", "#%d" % hero_id))
+				reserve.text = "%d%% %s / %s" % [HeroHp.percent(hero), hero_name, ArenaText.text("raid_reserve")]
+				reserve.tooltip_text = "%s · %s\n%s" % [hero_name, HeroHp.detail(hero), HeroHp.warning([hero])]
+				reserve.tooltip_text = reserve.tooltip_text.strip_edges()
 	var leader := int(room_snapshot.get("raid_leader_user_id", 0)) == AppState.user_id()
 	if leader and state == "PREPARING":
 		_raid_button("raid_queue", "RaidQueueRoom", _on_queue_canonical_raid_room.bind(room_id), participants.size() < 2 or str(room_snapshot.get("queue_status", "NONE")) != "NONE")
@@ -2706,6 +2731,7 @@ func _render_raid_result(result_payload: Dictionary) -> void:
 	var target := str(result_payload.get("room_id", ""))
 	_configure_raid_sponsor(target, "raid_result_credit", str(result_payload.get("battle_uuid", "")))
 	if target != _raid_projection_room_id:
+		_refresh_kept_hp()
 		_raid_projection_room_id = target
 		_raid_projection_loading = false
 		_raid_projection_loaded = false

@@ -217,13 +217,19 @@ def serialize_enemy_hero_limited(hero_preview: Dict[str, Any]) -> Dict[str, Any]
     Strip sensitive fields from a full planning hero preview for opponent visibility.
     Removes stats, skill_codes, owner_id.
     """
-    return {
+    limited = {
         "id": hero_preview.get("id"),
         "name": hero_preview.get("name"),
         "primary_role": hero_preview.get("primary_role"),
         "hero_generation_level": hero_preview.get("hero_generation_level"),
         "current_hp": hero_preview.get("current_hp"),
     }
+    recovery = hero_preview.get("hp_recovery")
+    if recovery is not None:
+        # Only while lost HP is kept: both sides see how healthy the others
+        # are, but not another owner's healing price or timer.
+        limited["hp_recovery"] = {key: recovery[key] for key in ("current_hp", "max_hp", "percent", "full")}
+    return limited
 
 
 def redact_enemy_order(order: Dict[str, Any]) -> Dict[str, Any]:

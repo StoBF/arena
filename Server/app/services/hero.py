@@ -311,6 +311,8 @@ class HeroService(BaseService):
 
     async def heal_hero(self, hero_id: int, user_id: int, *, expected_owner_epoch=None):
         """Restore HP while preserving legacy anatomy and paid treatment orders."""
+        from app.services.hero_hp import require_free_heal_allowed, utc_now
+        require_free_heal_allowed()
         uid = int(user_id)
         hero = await self.session.scalar(select(Hero).where(Hero.id == hero_id, Hero.is_deleted == False)
                                          .with_for_update(of=Hero).execution_options(populate_existing=True))
@@ -329,6 +331,9 @@ class HeroService(BaseService):
         parts = (await self.session.scalars(select(HeroBodyPart).where(HeroBodyPart.hero_id == hero_id))).all()
         health = health_reference(hero)
         hero.current_hp = health.max_hp
+        if hero.battle_hp_ppm is not None:
+            # A share left from the time when the HP switch was on.
+            hero.battle_hp_ppm, hero.hp_marked_at = None, utc_now()
         hero.condition = legacy_condition(hero, [part.status for part in parts])
         await self.commit_or_rollback()
         await self.session.refresh(hero)
@@ -479,6 +484,10 @@ class HeroService(BaseService):
         hero_dict = HeroOut.model_validate(hero, from_attributes=True).model_dump()
         hero_dict.update(owner_epoch=hero.owner_epoch, life_version=hero.life_version,
                          state_version=hero.state_version)
+        from app.services.hero_hp import hero_view
+        hero_dict["hp_recovery"] = hero_view(hero)
+        if hero_dict["hp_recovery"] is not None:
+            hero_dict["current_hp"] = hero_dict["hp_recovery"]["current_hp"]
         hero_dict["stats"] = stats_out
         hero_dict["skills"] = skills_out
         hero_dict["tags"] = tags_out

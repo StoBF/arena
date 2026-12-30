@@ -328,12 +328,23 @@ class HeroEquipmentStatsOut(BaseModel):
     pvp: HeroPvpEquipmentProjectionOut
 
 
+class HpRecoveryOut(BaseModel):
+    """Present only while lost HP is kept between battles; server time decides."""
+    current_hp: int
+    max_hp: int
+    percent: int
+    full: bool
+    seconds_to_full: Optional[int] = None
+    restore_gold: Optional[int] = None
+
+
 class HeroRead(HeroOut):
     # Historic generation receipts may predate these server-issued revisions.
     # Missing proof is never synthesized using the current owner.
     owner_epoch: Optional[int] = None
     life_version: Optional[int] = None
     state_version: Optional[int] = None
+    hp_recovery: Optional[HpRecoveryOut] = None
     stats: Optional[HeroStatsOut] = None
     equipment_stats: Optional[HeroEquipmentStatsOut] = None
     skills: List[SkillDetailOut] = Field(default_factory=list)
@@ -422,6 +433,7 @@ class HeroStatusResponse(BaseModel):
     is_permadead: bool
     current_hp: int
     max_hp: int | None = None
+    hp_recovery: Optional[HpRecoveryOut] = None
     resurrection_count: int
     death_cause: Optional[str] = None
     dead_at: Optional[datetime] = None
